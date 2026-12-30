@@ -240,7 +240,7 @@ void ReportPages::fitTables() {
       }
       const double times = share / now;
       now = share;
-      eachBlock(table, [this, times](const QTextBlock& block) {
+      eachBlock(table, [times](const QTextBlock& block) {
         if (block.begin().atEnd()) {
           return; // an empty cell
         }

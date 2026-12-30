@@ -336,7 +336,7 @@ CommandDef MainWindow::loudspeakerResultsCommand() {
           .withOnChange(settle)
           .withTooltip(tr("The bass of the box, its air and walls, the sound around it, or the drivers' sum")),
       noteInput(QStringLiteral("missing"),
-                [this, remedy](const CommandState& state) {
+                [remedy](const CommandState& state) {
                   InputNote note;
                   if (pageSolved(state)) {
                     return note;
