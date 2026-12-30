@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A design linked with its components and options (mitcad#2695;
-//! `reference/linked-designs.md`, "A whole design linked with its components" and "Options
+//! `reference/linked-designs.md`, "A design linked with its components" and "Options
 //! of inserted components"; `docs/configurations.md`, decision 8).
 //!
 //! `insert_component` of a design with components (`link_tree.rs`) with
@@ -60,9 +60,12 @@ use super::component_options::{
     trial_values_in,
 };
 use super::component_reuse::{ProductKey, per_occurrence_texts, renamed_after_values};
-use super::components::{check_transform, design_digest, file_label, recorded_link_path};
+use super::components::{check_transform, file_label, recorded_link_path};
 use super::copy::CopySource;
+use super::design_digest::{design_digest, digest_now};
 use super::link_tree::{TreeUpdate, single_component, top_now};
+use super::linked_component_names::DesignName;
+use super::linked_looks::{grain_line, wants_grain};
 use super::mounts::Inserted;
 use super::{
     ComponentOptions, DocState, Document, InsertOptions, LibraryChange, LibraryPart, ModelError,
@@ -362,6 +365,30 @@ fn tree_file(state: &DocState, component: ComponentUid, path: &str) -> String {
     }
 }
 
+/// What a component linking the design file `path` with its components and
+/// options is named: the design's `base`; a second one of the file, in other
+/// options, after its row `config` too (decision 8). `except`: the component
+/// itself, when it is there already.
+pub(super) fn tree_name(
+    state: &DocState,
+    base: &str,
+    path: &str,
+    config: Option<&str>,
+    except: Option<ComponentUid>,
+) -> String {
+    let another = state.assembly.components.iter().any(|c| {
+        Some(c.uid) != except
+            && c.library.is_none()
+            && c.link
+                .as_ref()
+                .is_some_and(|l| l.path == path && l.tree.is_some())
+    });
+    match config {
+        Some(row) if another => format!("{base} ({row})"),
+        _ => base.to_owned(),
+    }
+}
+
 /// Whether `component` is a library part linked with its components and
 /// options (mitcad#2948): its source is the one the design keeps, which
 /// another version replaces.
@@ -526,29 +553,21 @@ impl<K: Kernel> Document<K> {
                 ),
             }));
         }
-        // The bodies it shows that could not be built (mitcad#7200).
-        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
+        // What failed in it (mitcad#7200, mitcad#7658).
+        let failures = self
+            .take_link_failures(read.parts.as_deref())
+            .unwrap_or_default();
         let chosen_parts = read.parts.clone();
         let bodies = std::mem::take(&mut read.root);
         let looks = std::mem::take(&mut read.root_looks);
         // Kept in the read too: the frames of its parts ride on the
         // components built for them (mitcad#4955).
         let mounts = read.mounts.clone();
-        // Named after the file; a second component of the file, in other
-        // options, after its row too (decision 8).
-        let another = self.state.assembly.components.iter().any(|c| {
-            c.library.is_none()
-                && c.link
-                    .as_ref()
-                    .is_some_and(|l| l.path == recorded && l.tree.is_some())
+        // Named after the design (mitcad#7917).
+        let named = DesignName::of(design, path);
+        let wanted = options.name.clone().unwrap_or_else(|| {
+            tree_name(&self.state, &named.base, &recorded, config.as_deref(), None)
         });
-        let wanted = options
-            .name
-            .clone()
-            .unwrap_or_else(|| match (&config, another) {
-                (Some(row), true) => format!("{stem} ({row})"),
-                _ => stem.clone(),
-            });
         let plan = match &options.mount {
             Some(mount) => Some(self.plan_mount(&mounts, mount, &wanted)?),
             None => None,
@@ -614,6 +633,7 @@ impl<K: Kernel> Document<K> {
                 envelope: None,
                 frames: Vec::new(),
                 looks: true,
+                grain: true,
                 given: Vec::new(),
                 // Its chosen parts (mitcad#3958), each with its name now.
                 parts: chosen_parts,
@@ -623,6 +643,8 @@ impl<K: Kernel> Document<K> {
                 references: None,
                 policy: true,
                 overlaps,
+                failures,
+                naming: Some(named.naming(options.name.is_some(), &wanted)),
             });
             // With a mechanism that can move in its row: Flexible
             // (mitcad#3608).
@@ -646,7 +668,7 @@ impl<K: Kernel> Document<K> {
             };
             Ok((undo, inserted))
         })?;
-        self.say_unbuilt(inserted.component, &unbuilt);
+        self.say_failures(inserted.component);
         Ok(inserted)
     }
 
@@ -754,8 +776,8 @@ impl<K: Kernel> Document<K> {
             None,
             single.as_ref(),
         )?;
-        // The bodies it shows that could not be built (mitcad#7200).
-        let unbuilt = self.take_unbuilt_bodies().unwrap_or_default();
+        // What failed in it (mitcad#7200, mitcad#7658).
+        let failures = self.take_link_failures(None).unwrap_or_default();
         let bodies = std::mem::take(&mut tree_read.root);
         let looks = std::mem::take(&mut tree_read.root_looks);
         // Kept in the read too: the frames of its parts ride on the
@@ -836,6 +858,7 @@ impl<K: Kernel> Document<K> {
                 envelope: None,
                 frames: Vec::new(),
                 looks: true,
+                grain: true,
                 given: Vec::new(),
                 parts: None,
                 unlinked: Vec::new(),
@@ -844,6 +867,9 @@ impl<K: Kernel> Document<K> {
                 references: None,
                 policy: true,
                 overlaps,
+                failures,
+                // By its designation.
+                naming: None,
             });
             component.library = Some(reference);
             let joint = match &plan {
@@ -867,7 +893,7 @@ impl<K: Kernel> Document<K> {
         })?;
         // Threads that stay cosmetic (mitcad#6716).
         self.link_messages.extend(kept);
-        self.say_unbuilt(inserted.component, &unbuilt);
+        self.say_failures(inserted.component);
         Ok(inserted)
     }
 
@@ -885,9 +911,8 @@ impl<K: Kernel> Document<K> {
         changes: &[LibraryChange],
     ) -> Result<Vec<String>, ModelError> {
         let mut planned = Vec::with_capacity(changes.len());
-        // The bodies the parts' designs show that could not be built
-        // (mitcad#7200).
-        let mut unbuilt = Vec::new();
+        // The lines of what failed in the parts' designs (mitcad#7200).
+        let mut failed = Vec::new();
         for change in changes {
             let component = change.component;
             let c = self
@@ -994,7 +1019,8 @@ impl<K: Kernel> Document<K> {
                     top.as_ref(),
                 )
                 .map_err(|e| invalid(format!("{name}: {e}")))?;
-            unbuilt.extend(self.unbuilt_lines(&name, None));
+            let failures = self.take_link_failures(None).unwrap_or_default();
+            failed.extend(self.state.failure_lines(component, &failures));
             let update = TreeUpdate {
                 component,
                 digest: design_digest(&read.text),
@@ -1012,6 +1038,7 @@ impl<K: Kernel> Document<K> {
                         modeled_threads: options.modeled_threads,
                     },
                 }),
+                failures,
             };
             let old_per = self.per_occurrence_texts_of(component);
             // Its design policy at the version (mitcad#6600).
@@ -1035,8 +1062,10 @@ impl<K: Kernel> Document<K> {
             [(uid, ..)] => format!("Update {}", self.state.assembly.name(*uid)),
             _ => "Update Library Components".to_owned(),
         };
-        self.apply(|state| {
-            let mut lines = Vec::with_capacity(planned.len());
+        let mut lines = Vec::with_capacity(planned.len());
+        let mut next = self.state_to_edit();
+        {
+            let state = &mut next;
             for (component, update, config, configured, old_per, line, policy) in planned {
                 lines.push(line);
                 state.update_link_tree(update, &mut lines)?;
@@ -1059,9 +1088,95 @@ impl<K: Kernel> Document<K> {
                     );
                 }
             }
-            lines.extend(unbuilt);
+        }
+        // What uses the faces of the parts stays on them, as Update Link
+        // keeps it (mitcad#7934).
+        lines.extend(self.follow_updated_faces(&self.state, &mut next)?);
+        lines.extend(failed);
+        self.apply(|state| {
+            *state = next;
             Ok((label, lines))
         })
+    }
+
+    /// The library parts linked with their components and options that were
+    /// saved before their bodies took the grain directions their designs
+    /// give them (mitcad#7659; part of `update_links`): each is read again
+    /// in place, once, from the source the design keeps for it, into
+    /// `trees`, with a line when it gives any. One whose values its rules
+    /// refuse waits until they are allowed.
+    pub(super) fn library_tree_grain_updates(
+        &self,
+        messages: &mut Vec<String>,
+        trees: &mut Vec<TreeUpdate>,
+    ) -> Result<(), ModelError> {
+        for c in &self.state.assembly.components {
+            let (Some(library), Some((link, tree, options))) =
+                (&c.library, tree_options_of(&self.state, c.uid))
+            else {
+                continue;
+            };
+            let Some(source) = self
+                .state
+                .library_sources
+                .get(options.source)
+                .filter(|s| s.design.text().is_some_and(|t| wants_grain(&link, t)))
+            else {
+                continue;
+            };
+            let Some(configured) = self
+                .state
+                .component_options(c.uid)
+                .filter(|options| options.error.is_none())
+                .and_then(|options| options.configured)
+            else {
+                continue;
+            };
+            let origin = self.tree_origin(&self.state, c.uid);
+            // Its threads as they are, said when they were read.
+            let read = self
+                .with_modeled_threads(
+                    &configured.state,
+                    options.modeled_threads,
+                    &source.label(),
+                    &mut Vec::new(),
+                )
+                .and_then(|modeled| {
+                    let state = modeled.as_ref().unwrap_or(&configured.state);
+                    let top = top_now(&tree, state);
+                    self.design_tree(
+                        state,
+                        &link.path,
+                        &origin.copy_source(),
+                        link.parts.as_deref(),
+                        Some((c.uid, &tree)),
+                        top.as_ref(),
+                    )
+                });
+            match read {
+                Ok(read) => {
+                    if read.gives_grain() {
+                        let from = format!("{} {}", library.library, library.version_text());
+                        messages.push(grain_line(&c.name, &from));
+                    }
+                    trees.push(TreeUpdate {
+                        component: c.uid,
+                        digest: link.digest.clone(),
+                        file: tree_file(&self.state, c.uid, &link.path),
+                        read: Some(read),
+                        envelopes: Vec::new(),
+                        options: None,
+                        failures: link.failures.clone(),
+                    });
+                }
+                Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
+                Err(e) => messages.push(format!(
+                    "{}: {e}; it keeps the bodies saved with the design",
+                    c.name
+                )),
+            }
+        }
+        Ok(())
     }
 
     /// Changes the options of a design linked with its components
@@ -1112,7 +1227,7 @@ impl<K: Kernel> Document<K> {
             None => {
                 let (text, design) = self.read_link(&link, None)?;
                 let source = file_source(&link.path, &design, &file_stem(&link.path))?;
-                (source, true, design_digest(&text))
+                (source, true, digest_now(&link.digest, &text))
             }
         };
         let label = source.label();
@@ -1166,13 +1281,20 @@ impl<K: Kernel> Document<K> {
         // name and its per-occurrence values; a library part's its
         // designation and those values (with its record, below).
         let old_per = self.per_occurrence_texts_of(component);
-        let renamed = if is_library_tree_with_options(&self.state, component) {
+        // A name given in this design stays (mitcad#7917).
+        let renamed = if is_library_tree_with_options(&self.state, component)
+            || self.state.has_own_name(component)
+        {
             None
         } else {
+            let base = self
+                .state
+                .source_name_base(component)
+                .unwrap_or(&source.name);
             renamed_after_values(
                 &name,
-                (&source.name, &old_per),
-                (&source.name, &per_occurrence_texts(&made.configured.state)),
+                (base, &old_per),
+                (base, &per_occurrence_texts(&made.configured.state)),
             )
         };
         let options = TreeOptions {
@@ -1193,7 +1315,7 @@ impl<K: Kernel> Document<K> {
         // the command's, once the step is taken (mitcad#4253).
         let mut messages = Vec::new();
         // Read in the options, but for a value the rules do not allow.
-        let (read, envelopes) = if broken.is_none() {
+        let (read, envelopes, failures) = if broken.is_none() {
             let modeled = self.with_modeled_threads(
                 &made.configured.state,
                 options.modeled_threads,
@@ -1218,11 +1340,14 @@ impl<K: Kernel> Document<K> {
                 &tree,
                 read.top.as_ref(),
             )?;
-            // The bodies that could not be built in them (mitcad#7200).
-            messages.extend(self.unbuilt_lines(&name, link.parts.as_deref()));
-            (Some(read), envelopes)
+            // What failed in them (mitcad#7200, mitcad#7658).
+            let failures = self
+                .take_link_failures(link.parts.as_deref())
+                .unwrap_or_default();
+            messages.extend(self.state.failure_lines(component, &failures));
+            (Some(read), envelopes, failures)
         } else {
-            (None, Vec::new())
+            (None, Vec::new(), Vec::new())
         };
         // A library part's record follows its row and designation
         // (mitcad#2948), as a derived part's does.
@@ -1243,17 +1368,19 @@ impl<K: Kernel> Document<K> {
                 source: fresh.then_some(source),
                 options,
             }),
+            failures,
         };
         let undo = format!("Change Options of {name}");
-        let changed = self.apply(|state| {
+        let mut next = self.state_to_edit();
+        let changed = {
+            let state = &mut next;
             state.update_link_tree(update, &mut messages)?;
-            state.take_linked_policies(policy);
             if let Some(wanted) = &renamed {
-                let free = state.free_component_name(wanted);
-                if let Some(c) = state.assembly.component_mut(component) {
-                    c.name = free;
-                }
+                state.name_by_model(component, wanted);
             }
+            // With the policy the design's Component name, which the new
+            // values' name then goes by (mitcad#7917).
+            state.take_linked_policies(policy);
             if let Some((source, row)) = &record {
                 super::component_options::refresh_library_record(
                     state,
@@ -1269,7 +1396,7 @@ impl<K: Kernel> Document<K> {
                 .component(component)
                 .and_then(|c| c.link.as_ref())
                 .map_or(link.feature, |l| l.feature);
-            let changed = OptionsChanged {
+            OptionsChanged {
                 component,
                 part,
                 moves,
@@ -1277,8 +1404,14 @@ impl<K: Kernel> Document<K> {
                 occurrence: None,
                 reused: false,
                 removed: None,
-            };
-            Ok((undo, changed))
+            }
+        };
+        // What uses the faces of its bodies stays on them, as Update Link
+        // keeps it (mitcad#7934).
+        messages.extend(self.follow_updated_faces(&self.state, &mut next)?);
+        self.apply(|state| {
+            *state = next;
+            Ok((undo, ()))
         })?;
         self.link_messages.extend(messages);
         Ok(changed)
@@ -1480,8 +1613,11 @@ impl<K: Kernel> Document<K> {
                     )?;
                     Ok((read, envelopes))
                 });
-            // The bodies that could not be built in them (mitcad#7200).
-            let unbuilt = self.unbuilt_lines(&next.assembly.name(component), link.parts.as_deref());
+            // What failed in them (mitcad#7200, mitcad#7658).
+            let failures = self
+                .take_link_failures(link.parts.as_deref())
+                .unwrap_or_default();
+            let failed_lines = next.failure_lines(component, &failures);
             let mut trial = next.clone();
             let file = tree_file(next, component, &link.path);
             let old_per = self.per_occurrence_texts_of(component);
@@ -1496,6 +1632,7 @@ impl<K: Kernel> Document<K> {
                         source: None,
                         options: now,
                     }),
+                    failures,
                 };
                 let mut lines = Vec::new();
                 trial.update_link_tree(update, &mut lines)?;
@@ -1509,6 +1646,9 @@ impl<K: Kernel> Document<K> {
                     state,
                     &old_per,
                 );
+                // What uses the faces of its bodies stays on them
+                // (mitcad#7934).
+                lines.extend(self.follow_updated_faces(next, &mut trial)?);
                 Ok(lines)
             });
             match outcome {
@@ -1519,7 +1659,7 @@ impl<K: Kernel> Document<K> {
                     // keeps the tree as it was.
                     messages.extend(kept);
                     messages.extend(lines);
-                    messages.extend(unbuilt);
+                    messages.extend(failed_lines);
                 }
                 Err(ModelError::Cancelled) => return Err(ModelError::Cancelled),
                 Err(e) => changed |= failed(next, e.to_string(), made.values),

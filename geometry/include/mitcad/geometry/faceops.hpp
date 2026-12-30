@@ -75,7 +75,8 @@ struct ShellSpec {
 // wall_crossing.hpp): the kernel's own wall gives way to the cavity, and
 // where that is no sound wall either the shell is refused, the faces whose
 // walls they are painted. A wall with faces that cannot be drawn (no
-// triangles can be made of them) is kept with a note on those faces.
+// triangles can be made of them) is kept with a note on those faces, and so
+// is one whose check did not finish, with a note that says so (mitcad#7333).
 //
 // Faces with a thickness of their own (mitcad#2443) are offset by it in the
 // geometry kernel's own offset (a thickness for each face). The kernel
@@ -95,7 +96,11 @@ struct ShellSpec {
 // With `tangent_chain`, a chain that reaches every face of the body is
 // refused in words that name it; one that removes more than half of the
 // body's faces makes a failure of the shell say so, the faces left painted
-// and the shell's own failure in the detail (mitcad#3070).
+// and the shell's own failure in the detail (mitcad#3070). Where such a
+// chain leaves many groups of faces that share no edge, a group no larger
+// than twice the wall, or a face that meets one it took almost smoothly, the
+// cavity above is not tried once the geometry kernel's wall fails: the shell
+// says so at once (mitcad#7190).
 ShapePtr shell(const std::string& feature, const Shape& body, const ShellSpec& spec);
 
 // Tilts the faces about their intersection with the fixed plane by `angle`.
@@ -263,5 +268,20 @@ ShapePtr replace_faces_carrying_tangent(const std::string& feature, const Shape&
 // roundings that cannot be taken away or made again, are refused in words.
 ShapePtr offset_faces_carrying_tangent(const std::string& feature, const Shape& body,
                                        const std::vector<std::string>& faces, double distance);
+
+// Offset of faces alone with the roundings beside them kept (mitcad#7919,
+// Linear Dimension and Radial Dimension): the faces move as offset_faces
+// moves them without the tangent chain, a cylinder's together with the faces
+// on the same cylinder it is joined to (the two halves a file may store a
+// bore's wall as). The roundings they run smoothly into (round a flat face,
+// along a bore's rim, at a boss's foot) stay roundings of their own radius
+// between the moved face and the face on their other side, taken away and
+// made again as offset_faces_carrying_tangent does. The faces keep their
+// names. A piece of a flat face beside its other piece in the same plane
+// moves alone, a step between them. A round face joined smoothly to faces
+// that run along its axis (a rounding of an edge, a slot's end) is refused in
+// words: it keeps its axis only if those move too.
+ShapePtr offset_faces_keeping_rounds(const std::string& feature, const Shape& body,
+                                     const std::vector<std::string>& faces, double distance);
 
 } // namespace mitcad::geometry

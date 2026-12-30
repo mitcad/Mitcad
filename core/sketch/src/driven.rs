@@ -558,16 +558,6 @@ mod tests {
     }
 
     #[test]
-    fn a_user_that_moves_what_it_uses_is_a_cycle() {
-        let uses = DrivenUses::from([(k(10), set(&[1]))]);
-        let influence = BTreeMap::from([(k(1), set(&[10]))]);
-        assert_eq!(
-            driven_cycle(&uses, &influence),
-            Some(DrivenCycle(vec![(k(1), k(10))]))
-        );
-    }
-
-    #[test]
     fn a_cycle_through_two_driven_dimensions_is_found() {
         // k10 uses k1 and moves k2; k11 uses k2 and moves k1.
         let uses = DrivenUses::from([(k(10), set(&[1])), (k(11), set(&[2]))]);

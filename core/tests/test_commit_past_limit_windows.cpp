@@ -12,7 +12,10 @@
 // rate show whether it keeps ahead of such growth and the one without a pause
 // what an allocation meets that comes before the growth. A step that fails is
 // tried again, the same size, for up to two seconds. The log has a line for
-// each step and the limit before and after.
+// each step and the limit before and after. The lines that start with
+// `finding: ` give it in short, or why the test skipped itself: the runner
+// prints the first ten of them, each up to 300 characters, in the run's
+// output too (tools/testrun/README.md), so a pass has two at most.
 //
 // What Windows answers is the finding and fails nothing. The test fails when
 // it does not give its own memory back.
@@ -256,14 +259,19 @@ void print_step(std::size_t number, const Step& step) {
   std::printf("\n");
 }
 
-void print_summary(const std::vector<Step>& steps, const SystemCommit& before, std::uint64_t limit_after) {
+void print_summary(const char* pass, const std::vector<Step>& steps, const SystemCommit& before,
+                   std::uint64_t limit_after, bool cut_short) {
   int past = 0;
   int waited = 0;
   int failed = 0;
   int came_later = 0;
   double longest_wait = 0.0;
   double longest_retry = 0.0;
+  const Step* first_failed = nullptr;
   for (const Step& step : steps) {
+    if (step.error != 0 && first_failed == nullptr) {
+      first_failed = &step;
+    }
     past += step.past_limit() ? 1 : 0;
     waited += step.waited() ? 1 : 0;
     failed += step.error != 0 ? 1 : 0;
@@ -271,29 +279,37 @@ void print_summary(const std::vector<Step>& steps, const SystemCommit& before, s
     longest_wait = std::max(longest_wait, step.waited() ? step.took_ms : 0.0);
     longest_retry = std::max(longest_retry, step.came_after_ms);
   }
-  std::printf("  finding: %zu steps, %d past the limit of their moment; %d waited (the longest %.0f ms), %d failed, of "
-              "which %d came when tried again (the last after %.0f ms); the limit went from %.2f to %.2f GiB\n",
-              steps.size(), past, waited, longest_wait, failed, came_later, longest_retry, gib(before.limit),
-              gib(limit_after));
+  std::printf("  finding: %s: %zu steps, %d past the limit of their moment; %d waited (the longest %.0f ms), %d "
+              "failed, of which %d came when tried again (the longest after %.0f ms); the limit went from %.2f to "
+              "%.2f GiB%s\n",
+              pass, steps.size(), past, waited, longest_wait, failed, came_later, longest_retry, gib(before.limit),
+              gib(limit_after), cut_short ? "; ended by its time" : "");
+  if (first_failed != nullptr) {
+    std::printf("  finding: %s: the first that failed was %.0f MiB with %.0f MiB left of %.2f GiB, %.0f ms after the "
+                "pass's first step (error %lu)\n",
+                pass, mib(first_failed->size), mib(first_failed->before.left), gib(first_failed->before.limit),
+                first_failed->at_ms, static_cast<unsigned long>(first_failed->error));
+  }
 }
 
 // One pass at `rate` bytes a second (0: without a pause); whether the test's
 // own part of it was right.
 bool run_pass(std::uint64_t rate, std::uint64_t first_limit) {
-  if (rate == 0) {
-    std::printf("Pass without a pause between the steps\n");
-  } else {
-    std::printf("Pass at %.1f GiB a second\n", gib(rate));
+  char pass[48] = "without a pause";
+  if (rate != 0) {
+    std::snprintf(pass, sizeof pass, "at %.1f GiB a second", gib(rate));
   }
+  std::printf("Pass %s\n", pass);
   const std::optional<SystemCommit> before = system_commit();
   if (!before) {
-    std::printf("  not made: the system's commit cannot be read\n");
+    std::printf("  finding: %s: not made, the system's commit cannot be read\n", pass);
     return true;
   }
   print_commit("before", *before);
   if (before->limit + kPast > first_limit + kMostPast) {
-    std::printf("  not made: the limit has grown by %.2f GiB in the passes before, as far as this test goes\n",
-                gib(before->limit - first_limit));
+    std::printf("  finding: %s: not made, the limit has grown by %.2f GiB in the passes before, as far as this test "
+                "goes\n",
+                pass, gib(before->limit - first_limit));
     return true;
   }
   std::fflush(stdout);
@@ -335,8 +351,8 @@ bool run_pass(std::uint64_t rate, std::uint64_t first_limit) {
   const std::uint64_t own_after = own_committed();
 
   if (filler_error != 0) {
-    std::printf("  the first %.2f GiB, up to %.0f %% of the limit, failed after %.3f ms (error %lu)\n", gib(filler),
-                100.0 * kStartShare, filler_ms, static_cast<unsigned long>(filler_error));
+    std::printf("  finding: %s: the first %.2f GiB, up to %.0f %% of the limit, failed after %.3f ms (error %lu)\n",
+                pass, gib(filler), 100.0 * kStartShare, filler_ms, static_cast<unsigned long>(filler_error));
   } else {
     std::printf("  the first %.2f GiB, up to %.0f %% of the limit, came after %.3f ms\n", gib(filler),
                 100.0 * kStartShare, filler_ms);
@@ -344,10 +360,7 @@ bool run_pass(std::uint64_t rate, std::uint64_t first_limit) {
   for (std::size_t i = 0; i < steps.size(); ++i) {
     print_step(i + 1, steps[i]);
   }
-  print_summary(steps, *before, limit_after);
-  if (cut_short) {
-    std::printf("  ended by its time of %.0f s, before it was past the limit it began with\n", kLongestPassMs / 1000.0);
-  }
+  print_summary(pass, steps, *before, limit_after, cut_short);
   if (const std::optional<SystemCommit> after = system_commit()) {
     print_commit("after giving it back", *after);
   }
@@ -369,7 +382,7 @@ bool run_pass(std::uint64_t rate, std::uint64_t first_limit) {
 }
 
 int skip(const char* why) {
-  std::printf("skipped: %s\n", why);
+  std::printf("finding: not measured, the test skipped itself: %s\n", why);
   return kSkipped;
 }
 
@@ -387,8 +400,9 @@ MITCAD_BUNDLED_TEST(commit_past_limit_windows) {
   }
   const std::uint64_t growth =
       use.commit_limit_most > use.commit_limit ? use.commit_limit_most - use.commit_limit : 0;
-  std::printf("  the page files can grow by %.2f GiB, to a limit of %.2f GiB\n", gib(growth),
-              gib(use.commit_limit_most));
+  std::printf("  finding: at the start %.2f GiB of a limit of %.2f GiB were committed (memory %.2f GiB); the page "
+              "files can grow by %.2f GiB, to a limit of %.2f GiB\n",
+              gib(first->total), gib(first->limit), gib(first->physical), gib(growth), gib(use.commit_limit_most));
   if (growth == 0) {
     return skip("no page file can grow: there is none, each is at its maximum size, or its disk is full");
   }

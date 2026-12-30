@@ -18,8 +18,7 @@
 #   6. Help › Diagnostics shows the OpenGL renderer the 3D view logged at
 #      its start (the Docked readout's `OpenGL: <renderer>`).
 # Run by tools/ui-status-items-test.sh (Linux),
-# tools/ui-windows-status-items-test.ps1 (Windows) and
-# tools/ui-macos-status-items-test.sh (macOS), in both layouts.
+# in both layouts.
 expect-ever 'View area' 30
 wait-idle
 focus-main

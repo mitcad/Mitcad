@@ -16,17 +16,20 @@
 //! (the same curve for a side face), as a profile's region key does and
 //! features' references do (`features/renamed.rs`, which has the rule);
 //! unlike a feature's reference, a tie finds every face of it. The name
-//! kept is the one assigned.
+//! kept is the one assigned, but for the wall of a hole cut into a sheet,
+//! which is kept by the cut's own name (`cut_wall_faces.rs`). Setting and
+//! clearing a renamed face's look act on that one entry
+//! (`face_look_entries.rs`).
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::str::FromStr;
 use std::sync::Arc;
 
+use super::face_look_entries::{ClaimedFaces, FaceLookChange};
 use super::{DocState, Document, ModelError, invalid};
 use crate::features::FeatureDef;
-use crate::features::renamed::faces_found;
+use crate::features::cut_walls::FaceFinder;
 use crate::ids::{BodyUid, ComponentUid, FeatureUid};
-use crate::kernel::{Kernel, KernelError};
+use crate::kernel::Kernel;
 use crate::topo::FaceName;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,7 +53,9 @@ pub struct BodyAttributes {
     /// The direction in the body's own coordinates that points down onto
     /// the print bed (mitcad#2910, `print_bed.rs`): the body's print
     /// orientation when it is no face. A body has a face or a direction,
-    /// not both; None with `print_bed_face` None: none.
+    /// not both; None with `print_bed_face` None: none. Before what moves
+    /// the body, as `grain`: [`Document::print_orientation`] gives it as it
+    /// is now.
     pub print_down: Option<PrintDown>,
     // Bindings (mitcad#800, `bindings.rs`): expressions of parameters that
     // the values above follow; None (or no entry) for a value set by hand.
@@ -73,7 +78,9 @@ pub struct BodyAttributes {
     /// The way the body's wood grain runs (mitcad#4366, `body_grain.rs`):
     /// a unit vector in the body's own coordinates that its textures laid
     /// along the grain follow; None: each face's longest side (or its
-    /// Build panel's Grain).
+    /// Build panel's Grain). As the body lay before the features that move
+    /// it (mitcad#7673, `body_directions.rs`): [`Document::body_own_grain`]
+    /// gives it as it is now.
     pub grain: Option<PrintDown>,
     /// The filament materials of single faces (mitcad#5758): material ids
     /// by the face's topological name as assigned (canonical text), each
@@ -114,8 +121,13 @@ impl Default for BodyAttributes {
 /// equal when their numbers are the same bits, so that the attributes stay
 /// comparable as a whole. A body's grain direction (mitcad#4366) is kept
 /// the same way.
+///
+/// Both are kept as the body lay before the features that move it
+/// (mitcad#7673, `body_directions.rs`, which gives them as they are on it
+/// now), but for one of a design saved before that, which is as the body
+/// lies ([`PrintDown::is_as_it_lies`], the second field).
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct PrintDown(pub [f64; 3]);
+pub struct PrintDown(pub [f64; 3], bool);
 
 impl Eq for PrintDown {}
 
@@ -134,7 +146,20 @@ impl PrintDown {
         } else {
             mitcad_vec3::unit(direction)?
         };
-        Some(Self(unit.map(|c| c + 0.0)))
+        Some(Self(unit.map(|c| c + 0.0), false))
+    }
+
+    /// The same numbers as a direction on the body as it lies now, whatever
+    /// moved it (mitcad#7673).
+    #[must_use]
+    pub(crate) fn as_it_lies(self) -> Self {
+        Self(self.0, true)
+    }
+
+    /// Whether it is on the body as it lies now and no move turns it: read
+    /// from a design saved before mitcad#7673, until the next edit.
+    pub(crate) fn is_as_it_lies(self) -> bool {
+        self.1
     }
 
     /// Its numbers as bits, for comparing what a result read.
@@ -175,6 +200,18 @@ impl BodyAttributes {
     /// where it stays.
     #[doc(hidden)]
     pub fn rename_faces(&mut self, rename: &dyn Fn(&str) -> Option<String>) {
+        self.rename_face_looks(rename);
+        if let Some(face) = self.print_bed_face.as_deref().and_then(rename) {
+            self.print_bed_face = Some(face);
+        }
+        if let Some(print) = self.print_appearance.as_mut() {
+            *print = print.renamed(|face| Some(rename(face).unwrap_or_else(|| face.to_owned())));
+        }
+    }
+
+    /// [`Self::rename_faces`] of the faces' appearances, their expressions
+    /// and their filament materials alone.
+    pub(super) fn rename_face_looks(&mut self, rename: &dyn Fn(&str) -> Option<String>) {
         for faces in [
             &mut self.face_appearances,
             &mut self.face_appearance_exprs,
@@ -185,11 +222,116 @@ impl BodyAttributes {
                 .map(|(face, value)| (rename(&face).unwrap_or(face), value))
                 .collect();
         }
-        if let Some(face) = self.print_bed_face.as_deref().and_then(rename) {
-            self.print_bed_face = Some(face);
+    }
+
+    /// The faces in everything [`Self::rename_faces`] renames by new names,
+    /// where a name may stand for several faces now or for none
+    /// (mitcad#7676): `names` gives them, none for a face that is gone,
+    /// which loses what it has. The print bed face is the first of them.
+    pub(super) fn name_faces(&mut self, names: &dyn Fn(&str) -> Vec<String>) {
+        self.name_painted_faces(names);
+        self.print_bed_face = self
+            .print_bed_face
+            .take()
+            .and_then(|face| names(&face).into_iter().next());
+        if let Some(print) = self.print_appearance.as_mut() {
+            print.faces = print.faces.iter().flat_map(|face| names(face)).collect();
+            print.kinds = print
+                .kinds
+                .iter()
+                .flat_map(|(face, kinds)| {
+                    names(face)
+                        .into_iter()
+                        .map(move |name| (name, kinds.clone()))
+                })
+                .collect();
+        }
+    }
+
+    /// [`Self::name_faces`] of the faces' appearances, the expressions they
+    /// follow and their filament materials alone. A face that two of the
+    /// old names stand for takes all it has from the last of them, whose
+    /// appearance it shows ([`Document::face_appearances`]).
+    pub(super) fn name_painted_faces(&mut self, names: &dyn Fn(&str) -> Vec<String>) {
+        let painted: BTreeSet<&String> = self
+            .face_appearances
+            .keys()
+            .chain(self.face_appearance_exprs.keys())
+            .collect();
+        let named: BTreeMap<String, String> = painted
+            .into_iter()
+            .flat_map(|old| names(old).into_iter().map(move |new| (new, old.clone())))
+            .collect();
+        for faces in [
+            &mut self.face_appearances,
+            &mut self.face_appearance_exprs,
+            &mut self.face_materials,
+        ] {
+            *faces = named
+                .iter()
+                .filter_map(|(new, old)| Some((new.clone(), faces.get(old)?.clone())))
+                .collect();
+        }
+    }
+
+    /// Whether anything is kept by a face's name.
+    pub(super) fn names_faces(&self) -> bool {
+        !self.face_appearances.is_empty()
+            || !self.face_appearance_exprs.is_empty()
+            || self.print_bed_face.is_some()
+            || self
+                .print_appearance
+                .as_ref()
+                .is_some_and(|print| !print.faces.is_empty() || !print.kinds.is_empty())
+    }
+
+    /// Follows the faces in everything kept by a face's name, as
+    /// [`Self::rename_faces`] does, where one name's faces may have several
+    /// names now (mitcad#7708): `faces` gives them, None where the name
+    /// stays. The print bed face is then the first of them when `one_plane`,
+    /// which says that they are all in its plane, and stays otherwise.
+    pub(super) fn follow_faces(
+        &mut self,
+        faces: &dyn Fn(&str) -> Option<Vec<String>>,
+        one_plane: bool,
+    ) {
+        let each = |face: &str| faces(face).unwrap_or_else(|| vec![face.to_owned()]);
+        // In the names' order, the later one being what a face shows. An
+        // expression goes where another name's appearance took its face.
+        let mut shown: BTreeMap<String, String> = BTreeMap::new();
+        for (face, look) in std::mem::take(&mut self.face_appearances) {
+            for new in each(&face) {
+                self.face_appearances.insert(new.clone(), look.clone());
+                shown.insert(new, face.clone());
+            }
+        }
+        for (face, expr) in std::mem::take(&mut self.face_appearance_exprs) {
+            for new in each(&face) {
+                if shown.get(&new).is_none_or(|by| *by == face) {
+                    self.face_appearance_exprs.insert(new, expr.clone());
+                }
+            }
+        }
+        for (face, material) in std::mem::take(&mut self.face_materials) {
+            for new in each(&face) {
+                self.face_materials.insert(new, material.clone());
+            }
+        }
+        if let Some(names) = self.print_bed_face.as_deref().and_then(faces)
+            && let [first, rest @ ..] = names.as_slice()
+            && (one_plane || rest.is_empty())
+        {
+            self.print_bed_face = Some(first.clone());
         }
         if let Some(print) = self.print_appearance.as_mut() {
-            *print = print.renamed(|face| Some(rename(face).unwrap_or_else(|| face.to_owned())));
+            for face in std::mem::take(&mut print.faces) {
+                print.faces.extend(each(&face));
+            }
+            for (face, kinds) in std::mem::take(&mut print.kinds) {
+                for new in each(&face) {
+                    print.kinds.insert(new, kinds.clone());
+                }
+            }
         }
     }
 
@@ -466,7 +608,8 @@ impl<K: Kernel> Document<K> {
     /// Gives faces of a body an appearance by id, or with None takes their
     /// own away (they show the body's again): one undo step, which
     /// recomputes nothing, unless nothing changes. The faces are
-    /// topological names of faces of the body at the marker.
+    /// topological names of faces of the body at the marker, or those a look
+    /// was assigned by (`face_look_entries.rs`).
     pub fn set_face_appearance(
         &mut self,
         uid: BodyUid,
@@ -509,8 +652,17 @@ impl<K: Kernel> Document<K> {
                 return Err(invalid(format!("there is no material {id}")));
             }
         }
-        let names = self.checked_faces(uid, faces)?;
-        let mut attributes = self.body_attributes(uid);
+        let change = match appearance {
+            Some(_) => FaceLookChange::Lay {
+                plain: material == FaceMaterial::Clear,
+            },
+            None => FaceLookChange::Take,
+        };
+        let ClaimedFaces {
+            mut attributes,
+            names,
+            given,
+        } = self.claim_face_looks(uid, faces, change)?;
         for name in &names {
             match appearance {
                 Some(id) => {
@@ -538,43 +690,11 @@ impl<K: Kernel> Document<K> {
         }
         attributes.retain_face_materials();
         let verb = if appearance.is_some() {
-            format!("Set Appearance of {} of", faces_label(names.len()))
+            format!("Set Appearance of {} of", faces_label(given))
         } else {
-            format!("Clear Appearance of {} of", faces_label(names.len()))
+            format!("Clear Appearance of {} of", faces_label(given))
         };
         self.set_attributes(uid, &verb, attributes)
-    }
-
-    /// The canonical names of faces of a body at the marker, each checked
-    /// to find a face there.
-    pub(super) fn checked_faces(
-        &self,
-        uid: BodyUid,
-        faces: &[String],
-    ) -> Result<Vec<String>, ModelError> {
-        if faces.is_empty() {
-            return Err(invalid("no faces are given"));
-        }
-        let shape = self
-            .body_shape(uid)
-            .ok_or_else(|| invalid(format!("body {uid} does not exist at the timeline marker")))?;
-        let mut names = Vec::with_capacity(faces.len());
-        for face in faces {
-            let name = FaceName::from_str(face.trim())
-                .map_err(|e| invalid(format!("{face} is no face name: {e}")))?;
-            match self.kernel().count_faces(shape, &name) {
-                Ok(0) => {
-                    return Err(invalid(format!(
-                        "{} has no face {name} at the timeline marker",
-                        self.body_name(uid)
-                    )));
-                }
-                Ok(_) | Err(KernelError::Unsupported(_)) => {}
-                Err(e) => return Err(invalid(e.to_string())),
-            }
-            names.push(name.to_string());
-        }
-        Ok(names)
     }
 
     /// Takes the appearances of all faces of a body away, those that
@@ -606,7 +726,7 @@ impl<K: Kernel> Document<K> {
     /// every reader, [`Document::face_appearance_indices`] too: where two
     /// would name a face, the later one is what it shows.
     pub fn face_appearances(&self, uid: BodyUid) -> Vec<FaceAppearance> {
-        let Some(looks) = self.body_face_looks(uid) else {
+        let Some(looks) = self.face_looks().body_face_looks(uid) else {
             return Vec::new();
         };
         // The faces' own filament materials (mitcad#5758).
@@ -637,38 +757,10 @@ impl<K: Kernel> Document<K> {
     /// face indices), a later entry being what a face shows. First, by
     /// appearance, the faces that show the appearance of a face they came
     /// from (Keep Appearances, mitcad#5759, [`Document::kept_face_looks`]),
-    /// then [`Document::own_face_appearance_indices`].
+    /// then those that have appearances of their own or of a feature they
+    /// follow (`face_looks.rs`).
     pub(crate) fn face_appearance_indices(&self, uid: BodyUid) -> Vec<(String, Vec<usize>)> {
-        let own = self.own_face_appearance_indices(uid);
-        let kept = self.kept_looks_besides(uid, &own);
-        if kept.is_empty() {
-            return own;
-        }
-        let mut by_look: BTreeMap<String, Vec<usize>> = BTreeMap::new();
-        for look in kept {
-            by_look.entry(look.appearance).or_default().push(look.index);
-        }
-        by_look.into_iter().chain(own).collect()
-    }
-
-    /// The faces of a body's shape that have appearances of their own or
-    /// of a feature they follow (mitcad#5754), by their index in
-    /// [`Kernel::faces`]' order: (appearance id, face indices) per face
-    /// appearance that finds faces, as [`Document::face_appearances`] finds
-    /// them and in its order (a later entry is what a face shows).
-    pub(crate) fn own_face_appearance_indices(&self, uid: BodyUid) -> Vec<(String, Vec<usize>)> {
-        let Some(looks) = self.body_face_looks(uid) else {
-            return Vec::new();
-        };
-        let linked = looks
-            .linked
-            .into_iter()
-            .map(|link| (link.appearance, link.faces));
-        let own = looks.own.into_iter().filter_map(|own| {
-            let found: Vec<usize> = own.found.into_iter().map(|(i, _)| i).collect();
-            (!found.is_empty()).then_some((own.appearance, found))
-        });
-        linked.chain(own).collect()
+        self.face_looks().face_appearance_indices(uid)
     }
 
     /// The faces of a body's shape that have filament materials of their
@@ -686,7 +778,7 @@ impl<K: Kernel> Document<K> {
         else {
             return Vec::new();
         };
-        let Some(looks) = self.body_face_looks(uid) else {
+        let Some(looks) = self.face_looks().body_face_looks(uid) else {
             return Vec::new();
         };
         looks
@@ -698,61 +790,6 @@ impl<K: Kernel> Document<K> {
                 (!found.is_empty()).then(|| (material.clone(), found))
             })
             .collect()
-    }
-
-    /// The appearances of a body's faces at the marker: its own face
-    /// appearances with the faces each finds, and the links of features
-    /// with the faces each paints (`feature_appearances.rs`). None when
-    /// the body has neither.
-    fn body_face_looks(&self, uid: BodyUid) -> Option<BodyFaceLooks> {
-        let assigned = self
-            .state
-            .body_attributes
-            .get(&uid)
-            .map(|a| &a.face_appearances)
-            .filter(|a| !a.is_empty());
-        // A link paints only a body its feature or a later one set: the
-        // others' face names are not read for it (mitcad#5800).
-        let linked_here = self.links_may_paint(uid);
-        if assigned.is_none() && !linked_here {
-            return None;
-        }
-        // The names of the body's faces, each face's names together.
-        let names = self.body_face_names(uid);
-        let faces: Vec<Vec<FaceName>> = names
-            .iter()
-            .map(|face| {
-                face.iter()
-                    .filter_map(|n| FaceName::from_str(n).ok())
-                    .collect()
-            })
-            .collect();
-        let own: Vec<OwnFaceLook> = assigned
-            .into_iter()
-            .flatten()
-            .map(|(face, appearance)| OwnFaceLook {
-                face: face.clone(),
-                appearance: appearance.clone(),
-                found: FaceName::from_str(face)
-                    .map(|name| {
-                        faces_found(&faces, &name)
-                            .into_iter()
-                            .map(|(i, name)| (i, name.to_string()))
-                            .collect()
-                    })
-                    .unwrap_or_default(),
-            })
-            .collect();
-        let taken: BTreeSet<usize> = own
-            .iter()
-            .flat_map(|o| o.found.iter().map(|(i, _)| *i))
-            .collect();
-        let linked = if linked_here {
-            self.linked_faces(uid, &names, &taken)
-        } else {
-            Vec::new()
-        };
-        (!own.is_empty() || !linked.is_empty()).then_some(BodyFaceLooks { own, linked })
     }
 
     /// Sets a body's attributes as one undo step that recomputes nothing
@@ -820,20 +857,6 @@ impl<K: Kernel> Document<K> {
     }
 }
 
-/// A face appearance of a body's own with the faces it finds at the
-/// marker: (index, name) of each.
-struct OwnFaceLook {
-    face: String,
-    appearance: String,
-    found: Vec<(usize, String)>,
-}
-
-/// The appearances of a body's faces ([`Document::body_face_looks`]).
-struct BodyFaceLooks {
-    own: Vec<OwnFaceLook>,
-    linked: Vec<super::feature_appearances::LinkedFaces>,
-}
-
 /// The undo label of a change of transparency (mitcad#1093): `Make Body1
 /// Transparent`, `Make Bracket:1 Opaque`.
 pub(super) fn transparency_label(name: &str, transparent: bool) -> String {
@@ -850,11 +873,12 @@ pub(super) fn faces_label(count: usize) -> String {
     }
 }
 
-/// A name of each face that `reference` finds among the faces (each face's
-/// names): those it names (all pieces without `#k`), else those of the same
-/// feature and role whose key has most in common with it.
-pub(super) fn faces_named(faces: &[Vec<FaceName>], reference: &FaceName) -> Vec<String> {
-    faces_found(faces, reference)
+/// A name of each face that `reference` finds: those it names (all pieces
+/// without `#k`), else those of the same feature and role whose key has most
+/// in common with it.
+pub(super) fn faces_named(finder: &FaceFinder<'_, '_>, reference: &FaceName) -> Vec<String> {
+    finder
+        .found(reference)
         .into_iter()
         .map(|(_, name)| name.to_string())
         .collect()

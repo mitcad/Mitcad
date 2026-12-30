@@ -2,8 +2,7 @@
 # The Undercut controls of Thread and of Hole's tapped threads
 # (mitcad#3137, mitcad#3309): a normal undercut on an M6x1 thread at a
 # shoulder and a short recess in an M10x1.5 tapped hole, a typed width
-# kept through a size change. The Linux test's shared input script
-# (tools/ui-thread-undercut-test.sh).
+# kept through a size change. The Linux test's shared input script.
 add_test(NAME app.ui-windows-thread-undercut
   COMMAND powershell -NoProfile -ExecutionPolicy Bypass
           -File "${CMAKE_SOURCE_DIR}/tools/ui-windows-thread-undercut-test.ps1"

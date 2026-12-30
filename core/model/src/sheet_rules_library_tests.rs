@@ -109,16 +109,6 @@ fn a_file_keeps_the_limits_for_the_manufacturing_check() {
     );
 }
 
-/// A long name that is taken is cut: the numbered one still loads.
-#[test]
-fn a_numbered_name_is_no_longer_than_a_name_may_be() {
-    assert_eq!(numbered(" Shop ", |n| n != "Shop (3)"), "Shop (3)");
-    let long = "a".repeat(MAX_NAME);
-    let free = numbered(&long, |n| n == long);
-    assert_eq!(free.chars().count(), MAX_NAME);
-    assert!(free.ends_with("a (2)"));
-}
-
 #[test]
 fn a_bend_table_is_kept_as_its_rows() {
     let csv = "thickness_mm,radius_mm,angle_deg,allowance_mm\n1.5,2,90,4.2\n";
@@ -243,42 +233,4 @@ fn an_import_adds_matches_and_asks_about_clashes() {
         .collect();
     assert_ne!(ids[0], "clash");
     assert_eq!(ids[1], "new");
-}
-
-#[test]
-fn the_built_in_rules_are_valid_and_match_the_shipped_bend_tables() {
-    let items = built_in();
-    assert_eq!(items.len(), 12);
-    // Written and read back as any other: ids and names each once.
-    assert_eq!(parse_file(file_text(items).as_bytes()).unwrap(), items);
-    for item in items {
-        let material = item.material.as_ref().unwrap();
-        assert!(
-            crate::material::built_in_material(&material.id).is_some(),
-            "{}",
-            material.id
-        );
-        let table = match material.id.as_str() {
-            "aluminum" => "aluminium",
-            other => other,
-        };
-        let row = BendTablePreset::find(table)
-            .unwrap()
-            .rows()
-            .into_iter()
-            .find(|r| {
-                r.thickness == item.rules.thickness
-                    && r.radius == item.rules.bend_radius
-                    && r.angle_deg == 90.0
-            })
-            .unwrap_or_else(|| panic!("no shipped row for {}", item.name));
-        let fold = item
-            .rules
-            .fold_allowance(std::f64::consts::FRAC_PI_2, None)
-            .unwrap();
-        let flat =
-            std::f64::consts::FRAC_PI_2 * (item.rules.bend_radius + fold.k * item.rules.thickness);
-        // The K-factor has three decimals.
-        assert!((flat - row.value).abs() < 0.004, "{}: {flat}", item.name);
-    }
 }

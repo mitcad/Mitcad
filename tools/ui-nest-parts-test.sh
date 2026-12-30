@@ -3,14 +3,13 @@
 # check-all sources: app/cam/MainWindowCamNest.cpp app/cam/MainWindowCamNestView.cpp app/MainWindowJoints.cpp app/MainWindowMotion.cpp app/MainWindowExplode.cpp app/cam/NestPartsDialog.cpp app/OcctViewer.cpp core/model-cam/src/document/cam/nest.rs core/model-api/src/cut_sheets/nest.rs core/model-drawing/src/nesting.rs app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/nest-parts.mitcad-ui tools/ui-scripts/nest-parts.json
 # Nest Parts (mitcad#3698, follow-up of mitcad#3362) through the real UI:
-# the shared input script tools/ui-scripts/nest-parts.mitcad-ui (also run
-# by tools/ui-windows-nest-parts-test.ps1 and tools/ui-macos-nest-parts-test.sh)
-# on a design that mitcad-cli makes (tools/ui-scripts/nest-parts.json). The
-# Nest Parts dialog lays two boards out on a stock sheet, three copies with
-# a setup for the sheet; the copies are drawn in the view, and a face
-# clicked on a copy selects its board's own face, highlighted on the copies
-# only while the board is hidden; a joint's animation and a motion study's
-# playback keep the copies drawn on their sheets (mitcad#3758).
+# the shared input script tools/ui-scripts/nest-parts.mitcad-ui on a design
+# that mitcad-cli makes (tools/ui-scripts/nest-parts.json). The Nest Parts
+# dialog lays two boards out on a stock sheet, three copies with a setup for
+# the sheet; the copies are drawn in the view, and a face clicked on a copy
+# selects its board's own face, highlighted on the copies only while the board
+# is hidden; a joint's animation and a motion study's playback keep the copies
+# drawn on their sheets (mitcad#3758).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-nest-parts-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-nest-parts.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-nest-parts.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/nest-parts.mitcad-ui

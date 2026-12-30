@@ -7,17 +7,14 @@
 # check-all sources: app/framework/ToolbarPins.cpp app/framework/ToolbarPins.hpp
 # The command layout's user layer (mitcad#1951, mitcad#1991) through the
 # real UI, the shared input scripts tools/ui-scripts/command-layout.mitcad-ui
-# and command-layout-restart.mitcad-ui (also run by
-# tools/ui-windows-command-layout-test.ps1 and
-# tools/ui-macos-command-layout-test.sh), in the Floating and the Docked
-# layout: Sweep moved from Create to Modify, then shown in both groups;
-# Revolve's button removed by its right-click (still in Create's menu) and
-# Inspect moved after Modify; Draft pinned in Modify, its pin copied with
-# Also Show in Group and moved with Move to Group, unpinned in one group
-# alone (mitcad#2996); after a restart all kept, Show on Toolbar
-# from Create's caption brings the button back, Remove from Toolbar from
-# Revolve's row takes it away, and Preferences › Restore Default Layout
-# puts everything back.
+# and command-layout-restart.mitcad-ui, in the Floating and the Docked layout:
+# Sweep moved from Create to Modify, then shown in both groups; Revolve's
+# button removed by its right-click (still in Create's menu) and Inspect moved
+# after Modify; Draft pinned in Modify, its pin copied with Also Show in Group
+# and moved with Move to Group, unpinned in one group alone (mitcad#2996);
+# after a restart all kept, Show on Toolbar from Create's caption brings the
+# button back, Remove from Toolbar from Revolve's row takes it away, and
+# Preferences › Restore Default Layout puts everything back.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-command-layout-test.sh

@@ -6,10 +6,14 @@
 
 use std::collections::BTreeSet;
 
-use mitcad_wing::keys::{MAX_EXTRA, MAX_GROUP, MAX_SPAR};
+use mitcad_wing::keys::{MAX_EXTRA, MAX_GROUP, MAX_PART, MAX_SPAR};
 use mitcad_wing::{Boundary, Given, Refusal, RibKey, RibRef, Within};
 
 use super::WingStructureDef;
+use super::built::{
+    ControlDef, ControlKindDef, EdgeSectionDef, EdgeSideDef, EdgeStockDef, JointDef, SkinFormDef,
+    SkinPartDef, SpanPlaceDef,
+};
 use super::parts::{
     ExcludedRib, RibDistribution, RibGroupDef, RibOrientation, RibOverrideDef, SparDef, SparEndDef,
     SparPathDef,
@@ -223,11 +227,23 @@ pub fn named_panels<P>(def: &WingStructureDef<P>) -> Vec<u32> {
         .spars
         .iter()
         .flat_map(|spar| [&spar.start.panel, &spar.end.panel]);
+    let stock = def
+        .edges
+        .iter()
+        .flat_map(|edge| [&edge.start.panel, &edge.end.panel]);
+    let controls = def
+        .controls
+        .iter()
+        .flat_map(|control| [&control.start.panel, &control.end.panel]);
     let named: BTreeSet<u32> = def
         .panels
         .iter()
         .chain(groups)
         .chain(ends)
+        .chain(stock)
+        .chain(def.skins.iter().flat_map(|skin| &skin.panels))
+        .chain(def.joints.iter().map(|joint| &joint.at))
+        .chain(controls)
         .filter_map(|id| parse_number(id, "p"))
         .collect();
     named.into_iter().collect()
@@ -252,15 +268,25 @@ pub fn chosen_panels<P>(def: &WingStructureDef<P>, source: &[u32]) -> Result<Vec
         .collect())
 }
 
+/// Whether a definition has nothing that a body is made of.
+pub fn is_empty<P>(def: &WingStructureDef<P>) -> bool {
+    let bars = def.ribs.is_empty() && def.spars.is_empty();
+    bars && def.edges.is_empty()
+        && def.skins.is_empty()
+        && def.joints.is_empty()
+        && def.controls.is_empty()
+}
+
 /// The definition names things that are there, each once. `source`: the
 /// numbers of the source's panels.
 pub fn check<P>(def: &WingStructureDef<P>, source: &[u32]) -> Result<(), Refusal> {
-    if def.ribs.is_empty() && def.spars.is_empty() {
-        return Err("a wing structure needs a rib group or a spar"
+    if is_empty(def) {
+        return Err("a wing structure needs a rib group, a spar or another part"
             .to_owned()
             .into());
     }
     let panels = chosen_panels(def, source)?;
+    check_built(def, &panels)?;
     let mut spars = BTreeSet::new();
     for spar in &def.spars {
         let number = spar_number(&spar.id)?;
@@ -310,7 +336,192 @@ pub fn check<P>(def: &WingStructureDef<P>, source: &[u32]) -> Result<(), Refusal
                 return Err(Refusal::spar(Refusal::rib(why, rib.key), number));
             }
         }
+        let mut lightened = BTreeSet::new();
+        for own in &one.lightening {
+            let number =
+                part_number(&own.lightening, 'l').map_err(|why| Refusal::rib(why, rib.key))?;
+            if !lightened.insert(number) {
+                let why = "a rib changes the same lightening openings twice".to_owned();
+                return Err(Refusal::part(Refusal::rib(why, rib.key), 'l', number));
+            }
+        }
         named.push(rib);
+    }
+    Ok(())
+}
+
+/// The number of the id of a part that is neither a rib nor a spar: `letter`
+/// and 1 to 499.
+pub fn part_number(id: &str, letter: char) -> Result<u32, String> {
+    let mut prefix = [0; 4];
+    number(id, letter.encode_utf8(&mut prefix), MAX_PART).ok_or_else(|| {
+        said(
+            "a part of the wing structure has an id that is not one's",
+            format!("the id is {letter}1 to {letter}{MAX_PART}, not \"{id}\""),
+        )
+    })
+}
+
+/// What edge stock, a skin, a joint, a control surface and lightening
+/// openings without a name are called.
+pub fn edge_name<P>(edge: &EdgeStockDef<P>) -> &str {
+    given(&edge.name).unwrap_or(match edge.side {
+        EdgeSideDef::Leading => "Leading Edge",
+        EdgeSideDef::Trailing => "Trailing Edge",
+    })
+}
+
+pub fn skin_name<P>(skin: &SkinPartDef<P>) -> &str {
+    given(&skin.name).unwrap_or(match skin.form {
+        SkinFormDef::Sheet => "Skin",
+        SkinFormDef::Shell => "Shell",
+    })
+}
+
+pub fn joint_name<P>(joint: &JointDef<P>) -> &str {
+    given(&joint.name).unwrap_or("Joiner")
+}
+
+pub fn control_name<P>(control: &ControlDef<P>) -> &str {
+    given(&control.name).unwrap_or(match control.kind {
+        ControlKindDef::Aileron => "Aileron",
+        ControlKindDef::Flap => "Flap",
+    })
+}
+
+/// The numbers of `ids`, each there once.
+fn once<'a>(ids: impl Iterator<Item = &'a String>, letter: char) -> Result<BTreeSet<u32>, Refusal> {
+    let mut numbers = BTreeSet::new();
+    for id in ids {
+        let number = part_number(id, letter)?;
+        if !numbers.insert(number) {
+            let why = said(
+                "two parts of the wing structure have the same id",
+                format!("two parts have the id {id}"),
+            );
+            return Err(Refusal::part(why, letter, number));
+        }
+    }
+    Ok(numbers)
+}
+
+/// One place of two ways to give it.
+fn one_of<A>(distance: &Option<A>, ratio: &Option<A>, what: &str) -> Result<(), String> {
+    if distance.is_some() == ratio.is_some() {
+        Err(format!(
+            "{what} is given by a distance or by a ratio, one of them"
+        ))
+    } else {
+        Ok(())
+    }
+}
+
+fn check_place<P>(place: &SpanPlaceDef<P>, name: &str, panels: &[u32]) -> Result<(), String> {
+    panel_number(&place.panel, panels)?;
+    one_of(
+        &place.at_distance,
+        &place.at_ratio,
+        &format!("each end of {name}"),
+    )
+}
+
+/// The parts that are neither ribs nor spars name things that are there.
+fn check_built<P>(def: &WingStructureDef<P>, panels: &[u32]) -> Result<(), Refusal> {
+    once(def.edges.iter().map(|edge| &edge.id), 'e')?;
+    once(def.skins.iter().map(|skin| &skin.id), 'k')?;
+    once(def.lightening.iter().map(|one| &one.id), 'l')?;
+    once(def.joints.iter().map(|joint| &joint.id), 'j')?;
+    once(def.controls.iter().map(|control| &control.id), 'c')?;
+    for edge in &def.edges {
+        let about = |why: String| Refusal::edge(why, part_number(&edge.id, 'e').unwrap_or(0));
+        for place in [&edge.start, &edge.end] {
+            check_place(place, edge_name(edge), panels).map_err(about)?;
+        }
+        if matches!(edge.section, EdgeSectionDef::Triangular { .. })
+            && edge.side == EdgeSideDef::Leading
+        {
+            return Err(about(
+                "triangular stock is for a trailing edge: use fitted stock at the leading edge"
+                    .to_owned(),
+            ));
+        }
+    }
+    for skin in &def.skins {
+        let about = |why: String| Refusal::part(why, 'k', part_number(&skin.id, 'k').unwrap_or(0));
+        for id in &skin.panels {
+            panel_number(id, panels).map_err(about)?;
+        }
+        for limit in [&skin.start, &skin.end].into_iter().flatten() {
+            let given = [
+                limit.ratio.is_some(),
+                limit.distance.is_some(),
+                limit.spar.is_some(),
+            ];
+            if given.iter().filter(|given| **given).count() != 1 {
+                return Err(about(format!(
+                    "{} starts and ends on the chord at a ratio, a distance or a spar, one of \
+                     them",
+                    skin_name(skin)
+                )));
+            }
+            if let Some(spar) = &limit.spar
+                && !def.spars.iter().any(|one| one.id == *spar)
+            {
+                return Err(about(said(
+                    "a skin ends at a spar that the structure does not have",
+                    format!("a skin ends at {spar}, which the structure does not have"),
+                )));
+            }
+        }
+    }
+    for one in &def.lightening {
+        let about = |why: String| Refusal::part(why, 'l', part_number(&one.id, 'l').unwrap_or(0));
+        for id in &one.ribs {
+            if !def.ribs.iter().any(|group| group.id == *id) {
+                return Err(about(said(
+                    "lightening openings are for a rib group that the structure does not have",
+                    format!("{id} is not a rib group of the structure"),
+                )));
+            }
+        }
+        for rib in &one.exclude {
+            rib_key(rib).map_err(about)?;
+        }
+        let mut kept = BTreeSet::new();
+        for part in &one.kept {
+            if !kept.insert(extra_number(&part.id).map_err(about)?) {
+                return Err(about(
+                    "two parts of the chord that stay whole have the same id".to_owned(),
+                ));
+            }
+        }
+    }
+    for joint in &def.joints {
+        let about = |why: String| Refusal::part(why, 'j', part_number(&joint.id, 'j').unwrap_or(0));
+        let name = joint_name(joint);
+        if joint.at != "root" {
+            panel_number(&joint.at, panels).map_err(about)?;
+        }
+        one_of(&joint.chord_distance, &joint.chord_ratio, name).map_err(about)?;
+        let mut pins = BTreeSet::new();
+        for pin in &joint.pins {
+            if !pins.insert(extra_number(&pin.id).map_err(about)?) {
+                return Err(about("two pins of a joint have the same id".to_owned()));
+            }
+            one_of(
+                &pin.chord_distance,
+                &pin.chord_ratio,
+                &format!("a pin of {name}"),
+            )
+            .map_err(about)?;
+        }
+    }
+    for control in &def.controls {
+        let about =
+            |why: String| Refusal::part(why, 'c', part_number(&control.id, 'c').unwrap_or(0));
+        for place in [&control.start, &control.end] {
+            check_place(place, control_name(control), panels).map_err(about)?;
+        }
     }
     Ok(())
 }

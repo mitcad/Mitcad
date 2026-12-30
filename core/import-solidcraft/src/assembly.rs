@@ -39,6 +39,7 @@ use super::params::Reads;
 use super::positions::Position;
 use super::report::{JointReport, Outcome};
 use mitcad_import_base::geom::{distance, dot, scale, sub};
+use mitcad_import_base::notes::KEPT_FAILED;
 
 /// SolidCraft's names of a kind's values, and MitCad's motions for them.
 fn motions(kind: &str) -> Option<(&'static str, &'static [&'static str])> {
@@ -126,7 +127,9 @@ fn motion_links<K: Kernel>(im: &mut Importer<'_, '_, K>) {
                     .doc
                     .feature(uid)
                     .map_or_else(|| report.name.clone(), |f| f.name.clone());
-                if !notes.is_empty() {
+                if im.doc.status(uid).is_some_and(|s| s.error().is_some()) {
+                    report.outcome = Outcome::Kept;
+                } else if !notes.is_empty() {
                     report.outcome = Outcome::Partial;
                 }
                 report.notes = notes;
@@ -207,6 +210,12 @@ fn link<K: Kernel>(
         _ => false,
     });
     if let Some(e) = failed {
+        // Kept to be repaired (mitcad#7372).
+        if im.keep.on {
+            im.params.adopt(im.doc, &added);
+            notes.insert(0, format!("{KEPT_FAILED}: {e}"));
+            return Ok((added.uid, notes));
+        }
         im.doc.undo();
         return Err(e);
     }
@@ -750,9 +759,9 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
         {
             // As built: the two occurrences joined where they are.
             let path = |side: &Value| side.get("occurrence").cloned().unwrap_or(json!(""));
-            let def = json!({"type": "as_built_joint", "kind": def["kind"], "a": path(&def["a"]),
-                "b": path(&def["b"]), "limits": def["limits"]});
-            match im.add(&def, Some(&name), ComponentUid::ROOT) {
+            let as_built = json!({"type": "as_built_joint", "kind": def["kind"],
+                "a": path(&def["a"]), "b": path(&def["b"]), "limits": def["limits"]});
+            match im.add(&as_built, Some(&name), ComponentUid::ROOT) {
                 Ok(uid) => {
                     report.feature = Some(uid.to_string());
                     report.outcome = Outcome::Partial;
@@ -763,6 +772,24 @@ fn joint<K: Kernel>(im: &mut Importer<'_, '_, K>, j: &Value) -> JointReport {
                 Err(e) => {
                     report.outcome = Outcome::Failed;
                     report.notes.push(format!("{why}; as built: {e}"));
+                    // Kept to be repaired (mitcad#7372).
+                    if im.keep.on {
+                        im.keep.keeping.set(true);
+                        let kept = im.add(&def, Some(&name), ComponentUid::ROOT);
+                        im.keep.keeping.set(false);
+                        match kept {
+                            // It builds, but moves the parts.
+                            Ok(_) if moved(im, &before) => {
+                                im.doc.undo();
+                            }
+                            Ok(uid) => {
+                                report.feature = Some(uid.to_string());
+                                report.outcome = Outcome::Kept;
+                                report.notes.insert(0, KEPT_FAILED.to_owned());
+                            }
+                            Err(_) => {}
+                        }
+                    }
                 }
             }
         }

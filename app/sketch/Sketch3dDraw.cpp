@@ -1132,12 +1132,29 @@ std::optional<Xyz> endTangent(const Sketch3dModel& model, const QString& curveId
   return std::nullopt;
 }
 
+namespace {
+
+// The curves a Tangent Arc can continue at an end, by their type.
+bool continuableType(const Sketch3dCurve& curve) {
+  return curve.type == QStringLiteral("line") || curve.type == QStringLiteral("arc") ||
+         curve.type == QStringLiteral("spline") || curve.type == QStringLiteral("fitted_spline");
+}
+
+} // namespace
+
+bool hasContinuableCurve(const Sketch3dModel& model) {
+  return std::any_of(model.curves.begin(), model.curves.end(), [&model](const Sketch3dCurve& curve) {
+    return continuableType(curve) &&
+           std::any_of(curve.points.begin(), curve.points.end(),
+                       [&](const QString& point) { return endTangent(model, curve.id, point).has_value(); });
+  });
+}
+
 QStringList continuableCurves(const Sketch3dModel& model, const QString& point) {
   QStringList free;
   QStringList joined;
   for (const Sketch3dCurve& curve : model.curves) {
-    if (curve.type != QStringLiteral("line") && curve.type != QStringLiteral("arc") &&
-        curve.type != QStringLiteral("spline") && curve.type != QStringLiteral("fitted_spline")) {
+    if (!continuableType(curve)) {
       continue;
     }
     if (!endTangent(model, curve.id, point)) {

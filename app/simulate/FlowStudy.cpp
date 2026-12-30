@@ -104,7 +104,31 @@ const NamedKey kNames[] = {
     {"span", QT_TRANSLATE_NOOP("FlowStudy", "Wing span")},
     {"rough_surface", QT_TRANSLATE_NOOP("FlowStudy", "Rough surface")},
     {"extra_drag_area", QT_TRANSLATE_NOOP("FlowStudy", "Extra drag area")},
-    {"target_margin", QT_TRANSLATE_NOOP("FlowStudy", "Wanted stability margin")}};
+    {"target_margin", QT_TRANSLATE_NOOP("FlowStudy", "Wanted stability margin")},
+    // Loudspeaker (mitcad#7998).
+    {"lower_limit", QT_TRANSLATE_NOOP("FlowStudy", "3 dB down at")},
+    {"tuning", QT_TRANSLATE_NOOP("FlowStudy", "Tuning")},
+    {"volume", QT_TRANSLATE_NOOP("FlowStudy", "Volume")},
+    {"lowest_impedance", QT_TRANSLATE_NOOP("FlowStudy", "Lowest impedance")},
+    {"largest_excursion", QT_TRANSLATE_NOOP("FlowStudy", "Largest excursion")},
+    {"port_speed", QT_TRANSLATE_NOOP("FlowStudy", "Air speed in the port")},
+    {"panel_frequency", QT_TRANSLATE_NOOP("FlowStudy", "A panel moves the most at")},
+    {"panel_speed", QT_TRANSLATE_NOOP("FlowStudy", "Its speed")},
+    {"walls_sound", QT_TRANSLATE_NOOP("FlowStudy", "Walls beside the drivers")},
+    {"level", QT_TRANSLATE_NOOP("FlowStudy", "Level")},
+    {"impedance", QT_TRANSLATE_NOOP("FlowStudy", "Impedance")},
+    {"excursion", QT_TRANSLATE_NOOP("FlowStudy", "Excursion")},
+    {"level_with_walls", QT_TRANSLATE_NOOP("FlowStudy", "Level with air and walls")},
+    {"level_around", QT_TRANSLATE_NOOP("FlowStudy", "Level by the radiation")},
+    {"directivity_index", QT_TRANSLATE_NOOP("FlowStudy", "Directivity index")},
+    {"frequency", QT_TRANSLATE_NOOP("FlowStudy", "Frequency")},
+    {"voltage", QT_TRANSLATE_NOOP("FlowStudy", "Voltage")},
+    {"distance", QT_TRANSLATE_NOOP("FlowStudy", "Distance")},
+    {"in_wall", QT_TRANSLATE_NOOP("FlowStudy", "In a large wall")},
+    {"surroundings", QT_TRANSLATE_NOOP("FlowStudy", "Surroundings")},
+    {"losses.absorption", QT_TRANSLATE_NOOP("FlowStudy", "Q by absorption")},
+    {"losses.leak", QT_TRANSLATE_NOOP("FlowStudy", "Q by leaks")},
+    {"losses.port", QT_TRANSLATE_NOOP("FlowStudy", "Q by the port")}};
 
 // A share from 0 to 1, shown in percent.
 bool isShare(const QString& name, const QString& unit) {
@@ -206,6 +230,8 @@ bool takesUnpicked(const QString& kind, bool mesh, bool reference) {
   return isFlowKind(kind) || (!mesh && !reference);
 }
 
+bool listsParameters(const QString& kind) { return isFlowKind(kind) || kind == QLatin1String("loudspeaker"); }
+
 bool solvesAtOnce(const QString& kind) { return isFlowKind(kind) && kind != QLatin1String("airflow"); }
 
 ParameterKind parameterKind(const QString& unit) {
@@ -235,6 +261,12 @@ QuantityUnit flowUnit(const QString& unit, const Units& units, const QString& ki
       return {QStringLiteral("kW"), 1000.0};
     }
     return {unit, 1.0};
+  }
+  if (unit == QLatin1String("L")) {
+    return {QStringLiteral("ft³"), 28.316846592}; // 0.3048³ m³
+  }
+  if (unit == QLatin1String("mm/s")) {
+    return {QStringLiteral("in/s"), 25.4};
   }
   // Exact by definition: the foot, the inch, the pound, the pound-force
   // (4.4482216152605 N), the US gallon (231 in³); the horsepower is 550
@@ -513,6 +545,8 @@ NoteChart FlowComparison::chart(const QString& key, const Units& units, int only
   const QuantityUnit xUnit = shownUnit(over, curve.value(QStringLiteral("over_unit")).toString(), units, m_kind);
   out.xTitle = axisTitle(flowName(over, QStringLiteral("over")), xUnit.name);
   out.yTitle = axisTitle(flowName(name, m_kind), yUnit.name);
+  // A loudspeaker's curves (mitcad#7998).
+  out.frequencies = over == QLatin1String("frequency");
   const QJsonArray lines = curve.value(QStringLiteral("lines")).toArray();
   std::vector<int> shown;
   for (int row = 0; row < rows() && row < lines.size(); ++row) {

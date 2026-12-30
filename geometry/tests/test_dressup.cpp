@@ -1431,13 +1431,15 @@ ShapePtr imported_frustum() {
 }
 
 void test_fillets_of_circles_in_pieces() {
-  // OCCT's fillet fails on the top rim of the imported frustum, a whole
-  // circle in two arcs (mitcad#107); it rounds the rim once its pieces are
-  // merged into one edge, and both pieces name the rounding.
+  // The top rim of the imported frustum, a whole circle in two arcs
+  // (mitcad#107), rounded; both arcs name the rounding. OCCT's fillet failed
+  // on the arcs, and MitCad's rounded the rim with the two merged into one
+  // edge. Since port patch 7535 OCCT makes the same body of the arcs.
   const ShapePtr frustum = imported_frustum();
   const std::vector<std::string> rim = {edge("F1:import(0)", "F1:import(1)") + "#0",
                                         edge("F1:import(0)", "F1:import(1)") + "#1"};
   CHECK(frustum->find_edges(rim[0]).size() == 1 && frustum->find_edges(rim[1]).size() == 1);
+  double arcs_volume = 0;
   {
     const ShapePtr copy = mitcad::geometry::detail::working_copy(*frustum);
     BRepFilletAPI_MakeFillet plain(copy->occt());
@@ -1448,7 +1450,13 @@ void test_fillets_of_circles_in_pieces() {
       }
     }
     plain.Build();
-    CHECK(!plain.IsDone()); // why the pieces are merged; if OCCT learns it, this test can go
+    CHECK(plain.IsDone());
+    if (plain.IsDone()) {
+      CHECK(mitcad::geometry::detail::is_valid(plain.Shape()));
+      GProp_GProps props;
+      BRepGProp::VolumeProperties(plain.Shape(), props, 1.0e-9);
+      arcs_volume = props.Mass();
+    }
   }
   const ShapePtr rounded = fillet("F5", *frustum, rim, 0.5);
   CHECK(mitcad::geometry::detail::is_valid(rounded->occt()));
@@ -1466,6 +1474,7 @@ void test_fillets_of_circles_in_pieces() {
     }
   }
   CHECK_NEAR(volume(*rounded), volume(*fillet("F5", *whole, {top}, 0.5)));
+  CHECK_NEAR(arcs_volume, accurate_volume(*fillet("F5", *whole, {top}, 0.5)));
 }
 
 // A block 5 x 10 x 10 and, beside it, a wedge as high whose front face

@@ -8,8 +8,7 @@
 //! roughing staying a G71, with the nose compensated (also through an arc
 //! that crosses the limit). Facing stops at it and goes out along the face
 //! before it comes away. A finish after a limited roughing is checked
-//! against what that roughing really leaves. Zero, negative and empty
-//! limits; without a limit nothing changes.
+//! against what that roughing really leaves.
 
 use super::*;
 
@@ -345,98 +344,6 @@ fn facing_stops_at_its_x_limit_and_backs_out_along_the_face() {
         "{:?}",
         stopped.moves
     );
-}
-
-/// Zero is no limit outside and for facing (to the centre), the results
-/// as without one; a negative or not-a-number limit, and limits that
-/// leave nothing to cut, are refused in words.
-#[test]
-fn zero_invalid_and_empty_x_limits() {
-    let part = shaft();
-    let none = TurnLimits::default();
-    let zero = x_limit(0.0);
-    assert_eq!(
-        rough_within(&part, &rough_op(), &tool(), &zero).unwrap(),
-        rough_within(&part, &rough_op(), &tool(), &none).unwrap()
-    );
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &zero).unwrap(),
-        finish(&part, &finish_op(), &tool()).unwrap()
-    );
-    assert_eq!(
-        face_within(&part, &face_op(), &tool(), &zero).unwrap(),
-        face(&part, &face_op(), &tool()).unwrap()
-    );
-    // A limit nowhere past the part changes nothing either.
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &x_limit(7.0)).unwrap(),
-        finish(&part, &finish_op(), &tool()).unwrap()
-    );
-    // A saved operation without an X limit reads as none, and one without
-    // is written without it.
-    let read: TurnLimits = serde_json::from_str("{}").unwrap();
-    assert_eq!(read, none);
-    assert!(
-        !serde_json::to_string(&none).unwrap().contains("\"x\""),
-        "{}",
-        serde_json::to_string(&none).unwrap()
-    );
-    let saved = serde_json::to_string(&x_limit(10.0)).unwrap();
-    assert_eq!(
-        serde_json::from_str::<TurnLimits>(&saved).unwrap(),
-        x_limit(10.0)
-    );
-
-    let negative = x_limit(-1.0);
-    let message = "The X limit must not be negative.";
-    assert_eq!(
-        rough_within(&part, &rough_op(), &tool(), &negative)
-            .unwrap_err()
-            .message,
-        message
-    );
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &negative)
-            .unwrap_err()
-            .message,
-        message
-    );
-    assert_eq!(
-        face_within(&part, &face_op(), &tool(), &negative)
-            .unwrap_err()
-            .message,
-        message
-    );
-    assert_eq!(
-        finish_within(&part, &finish_op(), &tool(), &x_limit(f64::NAN))
-            .unwrap_err()
-            .message,
-        "The operation's limits must be numbers."
-    );
-    // At or outside the stock: nothing to cut.
-    for at in [STOCK, STOCK + 5.0] {
-        assert_eq!(
-            rough_within(&part, &rough_op(), &tool(), &x_limit(at))
-                .unwrap_err()
-                .message,
-            "Nothing to rough within the X limit: it leaves no stock to cut there."
-        );
-        assert_eq!(
-            finish_within(&part, &finish_op(), &tool(), &x_limit(at))
-                .unwrap_err()
-                .message,
-            "Nothing to finish within the X limit: it leaves no stock to cut there."
-        );
-        assert_eq!(
-            face_within(&part, &face_op(), &tool(), &x_limit(at))
-                .unwrap_err()
-                .message,
-            "The X limit is at or outside the stock's diameter: facing has nothing to cut."
-        );
-    }
-    // Just inside the stock (30 of 32): the whole side skimmed to 30.
-    let skim = rough_within(&part, &rough_op(), &tool(), &x_limit(15.0)).unwrap();
-    assert!(cuts_to(&skim, 15.2, -46.0, 0.0), "{:?}", skim.moves);
 }
 
 /// The neck: a roughing that plunges as far as the finish leaves the

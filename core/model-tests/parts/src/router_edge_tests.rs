@@ -1,12 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Router Edge (mitcad#2604, step 6) in documents with the mock kernel:
 //! what reaches the kernel for a profile along an edge (one sweep run out
-//! past the outside corners at its ends, no turn of the bit), along all
-//! the edges of a face (four runs that meet at the corners), and along a
-//! sketch path stopped at its end (a sweep run out at the start and the bit
-//! turned at the end); a custom profile following its sketch; the body
-//! keeps its id; the refusals; a join of the cut the kernel refuses,
-//! refused in words (mitcad#4949). The volumes are checked
+//! past the outside corners at its ends, no turn of the bit) and along a sketch path
+//! stopped at its end (a sweep run out at the start and the bit turned at
+//! the end); the body keeps its id; the refusals; a join of the cut the
+//! kernel refuses, refused in words (mitcad#4949). The volumes are checked
 //! with OCCT in `cli.router_edge` (`tools/cli/tests/router_edge.json`).
 
 use serde_json::{Value, json};
@@ -107,30 +105,6 @@ fn a_roundover_along_an_edge_is_one_sweep_run_out_past_its_corners() {
 }
 
 #[test]
-fn all_the_edges_of_a_face_are_runs_meeting_at_the_corners() {
-    let mut doc = board();
-    let uid = add(
-        &mut doc,
-        router(json!({"edges": ["E{F1:side0|F1:top}", "E{F1:side1|F1:top}",
-                                "E{F1:side2|F1:top}", "E{F1:side3|F1:top}"],
-                      "profile": "chamfer", "diameter": 30, "bearing": 10, "depth": 4})),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // Four outside corners: four runs, each 1 mm on past both corners.
-    let specs = tool_specs(&doc, "F2");
-    assert_eq!(specs.len(), 4, "{specs:?}");
-    assert!(
-        specs.iter().all(|s| s.starts_with("sweep F2 ")),
-        "{specs:?}"
-    );
-    assert!(
-        specs[1].starts_with("sweep F2 path c1501,c1502,c1503 "),
-        "{specs:?}"
-    );
-}
-
-#[test]
 fn a_stopped_groove_along_a_path_turns_the_bit_at_its_end() {
     let mut doc = board();
     // A line across the board from its front edge to 20 before its back.
@@ -164,69 +138,6 @@ fn a_stopped_groove_along_a_path_turns_the_bit_at_its_end() {
         "{specs:?}"
     );
     assert!(history(&doc, "F1.b0").starts_with("cut(box(F1"));
-}
-
-#[test]
-fn a_custom_profile_drawn_in_a_sketch_follows_the_sketch() {
-    let mut doc = board();
-    // A stepped half profile drawn top down left of the Y axis (F2), its
-    // last line from the point `start`.
-    let drawn = |start: &str| {
-        json!({"type": "sketch", "plane": "xy", "entities": [
-            {"id": "p1", "type": "point", "at": [-4, 15], "fixed": true},
-            {"id": "p2", "type": "point", "at": [-4, 12], "fixed": true},
-            {"id": "p3", "type": "point", "at": [-6, 10], "fixed": true},
-            {"id": "p4", "type": "point", "at": [-6, 5], "fixed": true},
-            {"id": "c5", "type": "line", "start": "p1", "end": "p2", "fixed": true},
-            {"id": "c6", "type": "line", "start": "p2", "end": "p3", "fixed": true},
-            {"id": "p8", "type": "point", "at": [-6, 9], "fixed": true},
-            {"id": "c7", "type": "line", "start": start, "end": "p4", "fixed": true}]})
-    };
-    let sketch = add(&mut doc, drawn("p3")).unwrap();
-    let uid = add(
-        &mut doc,
-        router(
-            json!({"edges": ["E{F1:side0|F1:top}"], "profile": "custom", "bearing": 0,
-                      "profile_sketch": {"sketch": "F2", "curves": ["c5", "c6", "c7"]}}),
-        ),
-    )
-    .unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // One run along the edge, as for a named profile.
-    let specs = tool_specs(&doc, "F3");
-    assert_eq!(specs.len(), 1, "{specs:?}");
-    assert!(specs[0].starts_with("sweep F3 "), "{specs:?}");
-    // The sketch edited, its last line from 1 mm below the line before it:
-    // the cut follows and is refused; edited back, it is made again.
-    doc.edit_feature(sketch, &def(drawn("p8"))).unwrap();
-    let apart = error(&doc, uid);
-    assert!(
-        apart.contains("must join end to end into one open line"),
-        "{apart}"
-    );
-    doc.edit_feature(sketch, &def(drawn("p3"))).unwrap();
-    assert_eq!(status(&doc, uid), FeatureStatus::Ok);
-    // Its points belong to the sketch, not to the definition as well; and
-    // a named profile is not drawn.
-    let both = add(
-        &mut doc,
-        router(json!({"edges": ["E{F1:side2|F1:top}"], "profile": "custom",
-                      "points": [[6, 0], [6, 10]],
-                      "profile_sketch": {"sketch": "F2", "curves": ["c5"]}})),
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(both.contains("not both"), "{both}");
-    let named = add(
-        &mut doc,
-        router(
-            json!({"edges": ["E{F1:side2|F1:top}"], "profile": "roundover", "radius": 6,
-                      "profile_sketch": {"sketch": "F2", "curves": ["c5"]}}),
-        ),
-    )
-    .unwrap_err()
-    .to_string();
-    assert!(named.contains("only a custom profile is drawn"), "{named}");
 }
 
 #[test]

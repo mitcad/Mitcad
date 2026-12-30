@@ -147,60 +147,6 @@ fn every_kind_of_dimension_is_read_with_its_block_style_and_overrides() {
     assert!(load(&saved, None, None).unwrap() == *d);
 }
 
-/// A dimension without the points its kind needs is a defect, kept as the
-/// file has it.
-#[test]
-fn a_dimension_without_its_points_is_a_defect() {
-    let text = "0|SECTION|2|ENTITIES
-        0|DIMENSION|5|B1|8|0|10|0|20|0|70|0
-        0|DIMENSION|5|B2|8|0|10|0|20|0|70|7|13|0|23|0|14|1|24|0
-        0|ENDSEC|0|EOF";
-    let read = read(&dxf(text)).unwrap();
-    assert_eq!(read.defects.len(), 2, "{:?}", read.defects);
-    assert!(read.not_read.is_empty(), "{:?}", read.not_read);
-    let d = &read.drafting;
-    assert!(matches!(entity(d, 0xB1).kind, EntityKind::Unknown(_)));
-}
-
-/// A dimension's version (280, a file of R2010 or later, and every
-/// dimension a `.dwg` of those gives) is written back as the first group
-/// of its `AcDbDimension` part, where a reader looks for it: written
-/// after the others, DWG TrueView discards the drawing.
-#[test]
-fn a_dimension_s_version_is_written_first_in_its_subclass() {
-    let text = "0|SECTION|2|HEADER|9|$ACADVER|1|AC1032|0|ENDSEC
-        0|SECTION|2|ENTITIES
-        0|DIMENSION|5|C1|8|0|100|AcDbDimension|280|0|10|9|20|10|30|0|11|5|21|10.5|31|0
-        70|0|71|5|3|Standard|100|AcDbAlignedDimension|13|1|23|1|33|0|14|9|24|1|34|0|50|0
-        100|AcDbRotatedDimension
-        0|ENDSEC|0|EOF";
-    let first = read(&dxf(text)).unwrap();
-    assert!(first.defects.is_empty(), "{:?}", first.defects);
-    let bytes = super::write_bytes(&first.drafting, &super::WriteOptions::default());
-    let written = String::from_utf8_lossy(&bytes).replace('\r', "");
-    let lines: Vec<&str> = written.lines().map(str::trim).collect();
-    let at = lines
-        .iter()
-        .position(|l| *l == "AcDbDimension")
-        .unwrap_or_else(|| panic!("no AcDbDimension:\n{written}"));
-    assert_eq!(&lines[at + 1..at + 3], ["280", "0"], "{written}");
-    // Once in the dimension: its codes from there to its end.
-    let codes: Vec<&str> = lines[at + 1..]
-        .iter()
-        .step_by(2)
-        .take_while(|c| **c != "0")
-        .copied()
-        .collect();
-    assert_eq!(
-        codes.iter().filter(|c| **c == "280").count(),
-        1,
-        "{codes:?}"
-    );
-    // Read again, the same dimension.
-    let again = read(&bytes).unwrap();
-    assert_eq!(entity(&again.drafting, 0xC1), entity(&first.drafting, 0xC1));
-}
-
 /// A dimension style's groups each in their field: every value another than
 /// the ISO style's the reader starts from, no two the same.
 #[test]

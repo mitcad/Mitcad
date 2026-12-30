@@ -63,7 +63,7 @@ struct FlowResults {
   QString name;    // "Propeller Results"
   QString tooltip;
   QStringList keywords;
-  // The kind's own inputs, first in the panel. With Color Scale among them
+  // The kind's own inputs, first in the panel. With Palette among them
   // (MainWindow::simulationColorScaleInput, mitcad#6725) the panel fills it
   // and puts its key in the display as "colors", which `show` reads with
   // colorScaleOf.

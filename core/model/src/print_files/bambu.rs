@@ -1048,6 +1048,14 @@ fn differs_from_preset(config: &mut Map<String, Value>, entry: usize, key: &str)
     keys.push_str(key);
 }
 
+/// The presets' names, which are no print values: the project's are the
+/// first part's, and a part has none.
+const PRESET_NAMES: &[&str] = &[
+    "printer_settings_id",
+    "print_settings_id",
+    "filament_settings_id",
+];
+
 /// The project's settings and the parts' filaments and overrides, by the
 /// build's objects (`objects`, mitcad#856; none: one object named
 /// `model_name` of every part).
@@ -1073,11 +1081,6 @@ pub(super) fn export(
             }
         }
     }
-    let ids = [
-        "printer_settings_id",
-        "print_settings_id",
-        "filament_settings_id",
-    ];
     let raw_inherits = raw
         .and_then(|r| r.get("@inherits"))
         .and_then(Value::as_str)
@@ -1088,41 +1091,53 @@ pub(super) fn export(
     let mut process_keys: Vec<String> = Vec::new();
     // The process's keys written, listed or not.
     let mut process_written: Vec<String> = Vec::new();
+    // Each part's values that it does not share.
+    let on_plates = plates.iter().any(|p| !p.build);
+    let own: Vec<OwnTexts> = (0..shared.parts.len())
+        .map(|i| own_texts(shared, i, on_plates, &mut warnings))
+        .collect();
+    // The values every part has alike, then one of each that the slicer
+    // keeps for the whole project and the parts differ in (mitcad#7496).
+    let mut values: Vec<ProjectText> = Vec::new();
     for set in [PrintSet::Printer, PrintSet::Process] {
         for (def, value) in defs_in(set, &shared.values) {
-            let Some(dk) = def.dialect(dialect) else {
-                continue;
-            };
             for (key, text) in dialect_texts(dialect, def, value, &shared.values, &mut warnings) {
-                let block = match set {
-                    PrintSet::Printer => &blocks.printer,
-                    _ => &blocks.process,
-                };
-                let listed = block
-                    .as_ref()
-                    .is_none_or(|b| b.lists(key, Some(text.as_str())));
-                let value = if dk.list && key == dk.key {
-                    list_of(key, config.get(key), text, &mut warnings)
-                } else if def.kind == Kind::Points {
-                    Value::Array(text.split(',').map(|p| json!(p)).collect())
-                } else {
-                    json!(text)
-                };
-                config.insert(key.to_owned(), value);
-                // The bed surface is the project's, no preset's setting
-                // (mitcad#5785).
-                if !ids.contains(&key) && key != BED_TYPE {
-                    let keys = match set {
-                        PrintSet::Printer => &mut printer_keys,
-                        _ => {
-                            process_written.push(key.to_owned());
-                            &mut process_keys
-                        }
-                    };
-                    if listed {
-                        keys.push(key.to_owned());
-                    }
+                values.push((set, def, key, text));
+            }
+        }
+    }
+    values.extend(project_values(dialect, &own, &mut keyed));
+    for (set, def, key, text) in values {
+        let Some(dk) = def.dialect(dialect) else {
+            continue;
+        };
+        let block = match set {
+            PrintSet::Printer => &blocks.printer,
+            _ => &blocks.process,
+        };
+        let listed = block
+            .as_ref()
+            .is_none_or(|b| b.lists(key, Some(text.as_str())));
+        let value = if dk.list && key == dk.key {
+            list_of(key, config.get(key), text, &mut warnings)
+        } else if def.kind == Kind::Points {
+            Value::Array(text.split(',').map(|p| json!(p)).collect())
+        } else {
+            json!(text)
+        };
+        config.insert(key.to_owned(), value);
+        // The bed surface is the project's, no preset's setting
+        // (mitcad#5785).
+        if !PRESET_NAMES.contains(&key) && key != BED_TYPE {
+            let keys = match set {
+                PrintSet::Printer => &mut printer_keys,
+                _ => {
+                    process_written.push(key.to_owned());
+                    &mut process_keys
                 }
+            };
+            if listed {
+                keys.push(key.to_owned());
             }
         }
     }
@@ -1278,8 +1293,10 @@ pub(super) fn export(
         Value::Array(different),
     );
     // The slicer's own keys: the profiles' and levels' as they are, the
-    // materials' per slot (mitcad#2008: in the project's form, an entry
-    // each).
+    // first part's (the first slot's) with a warning where the parts differ
+    // (mitcad#7722), the materials' per slot (mitcad#2008: in the project's
+    // form, an entry each).
+    keyed.extend(shared.kept_keys_differ());
     let mut dropped: BTreeSet<String> = BTreeSet::new();
     if let Some(keys) = shared
         .slot_settings
@@ -1388,9 +1405,11 @@ pub(super) fn export(
         serde_json::to_string_pretty(&Value::Object(config)).expect("settings serialize");
     project.push('\n');
     // Each object's parts: each part's filament and the values it does not
-    // share.
+    // share (`own`), those the slicer reads from the object on it
+    // (mitcad#7492).
     let mut model = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<config>\n");
-    let on_plates = plates.iter().any(|p| !p.build);
+    // The objects whose parts differ in values of the object, by the keys.
+    let mut differing: BTreeMap<Vec<&'static str>, Vec<&str>> = BTreeMap::new();
     for (index, (name, parts)) in listed.iter().enumerate() {
         let _ = writeln!(
             model,
@@ -1410,8 +1429,23 @@ pub(super) fn export(
                 .and_then(|&i| shared.slots.get(i))
                 .map_or(1, |s| s + 1)
         );
+        let (values, differ) = object_values(dialect, parts, &own);
+        for (key, text) in values {
+            let _ = writeln!(
+                model,
+                "    <metadata key=\"{}\" value=\"{}\"/>",
+                xml_escape(key),
+                xml_escape(text)
+            );
+        }
+        if !differ.is_empty() {
+            let names = differing.entry(differ).or_default();
+            if !names.contains(name) {
+                names.push(name);
+            }
+        }
         for &i in parts.iter() {
-            write_part(&mut model, shared, i, on_plates, &mut warnings);
+            write_part(&mut model, shared, i, &own[i]);
         }
         model.push_str("  </object>\n");
     }
@@ -1421,6 +1455,11 @@ pub(super) fn export(
         write_plate(&mut model, shared, index, plate, laid, &mut warnings);
     }
     model.push_str("</config>\n");
+    keyed.extend(
+        differing
+            .into_iter()
+            .map(|(keys, names)| parts_differ(keys, &names, objects.is_empty())),
+    );
     let application = match dialect {
         Dialect::QidiStudio => format!("QIDIStudio-{VERSION}"),
         _ => format!("BambuStudio-{VERSION}"),
@@ -1600,8 +1639,9 @@ fn material_keys(
 /// The keys a project keeps as one text for all its filaments
 /// ([`source::PROJECT_SCALARS`], mitcad#6656), always written as a text:
 /// the project's own value (`config` has it: a level's or a profile's of
-/// the first slot, else the printer's block), else one another slot's
-/// levels or profiles set, else the one the materials agree on (an older
+/// the first part, else the printer's block), else one another part's
+/// levels or profiles set, also one that shares its slot with an earlier
+/// part (mitcad#7722), else the one the materials agree on (an older
 /// import copied the project's into every material; a material without one
 /// has no say). Values that differ are left out with a warning (`keyed`),
 /// and the slicer takes its default.
@@ -1612,11 +1652,14 @@ fn project_scalars(
 ) {
     let dialect = shared.dialect;
     for &key in source::PROJECT_SCALARS {
-        // The slots' different texts, the materials' or the others'.
+        // The parts' and slots' different texts, the materials' or the
+        // others'.
         let kept = |materials: bool| -> Vec<String> {
             let texts: Vec<Value> = shared
-                .slot_settings
+                .parts
                 .iter()
+                .map(|part| part.settings)
+                .chain(shared.slot_settings.iter().copied())
                 .filter_map(|settings| settings.slicer.get(dialect.id())?.get(key))
                 .filter(|(_, from)| matches!(from, PrintFrom::Material(_)) == materials)
                 .flat_map(|(text, _)| source::distinct_texts(&kept_value(text)))
@@ -2297,16 +2340,177 @@ fn write_plate(
     model.push_str("  </plate>\n");
 }
 
-/// A part of an object in `model_settings.config`: its filament and the
-/// values it does not share; on print plates (`on_plates`, mitcad#1050)
-/// not those the family keeps per plate.
-fn write_part(
-    model: &mut String,
+/// Values as `model_settings.config` has them: the slicer's keys and
+/// their texts.
+type OwnTexts = Vec<(&'static str, String)>;
+
+/// The values a part does not share, as the slicer's keys and texts; on
+/// print plates (`on_plates`, mitcad#1050) not those the family keeps per
+/// plate, and never the project's one bed surface ([`bed_surface`]) or the
+/// presets' names.
+fn own_texts(
     shared: &Shared<'_>,
     i: usize,
     on_plates: bool,
     warnings: &mut Vec<String>,
-) {
+) -> OwnTexts {
+    let context: BTreeMap<String, Value> = shared.parts[i]
+        .settings
+        .values
+        .iter()
+        .map(|(k, (v, _))| (k.clone(), v.clone()))
+        .collect();
+    let mut texts = OwnTexts::new();
+    for set in [PrintSet::Printer, PrintSet::Process] {
+        for (def, value) in defs_in(set, &shared.overrides[i]) {
+            if on_plates && crate::print_plates::BAMBU_PLATE_KEYS.contains(&def.key) {
+                continue;
+            }
+            if def.key == BED_KEY || PRESET_NAMES.contains(&def.key) {
+                continue;
+            }
+            texts.extend(dialect_texts(
+                shared.dialect,
+                def,
+                value,
+                &context,
+                warnings,
+            ));
+        }
+    }
+    texts
+}
+
+/// A value of the project: its layer, its key of the map, the slicer's key
+/// and its text.
+type ProjectText = (PrintSet, &'static print_keys::KeyDef, &'static str, String);
+
+/// The project's values that the slicer keeps once for all of it
+/// (mitcad#7496, [`Dialect::per_project`]) and that the parts do not all
+/// have alike (`own`, by part): the first part's, whose process and printer
+/// the project names too; none where the first part has none, and the
+/// slicer keeps its own. A warning (`keyed`) names those the parts differ
+/// in.
+fn project_values(
+    dialect: Dialect,
+    own: &[OwnTexts],
+    keyed: &mut Vec<KeyedWarning>,
+) -> Vec<ProjectText> {
+    let mut values = Vec::new();
+    let mut differ: Vec<String> = Vec::new();
+    for set in [PrintSet::Printer, PrintSet::Process] {
+        for def in print_keys::keys_in(set) {
+            let Some(dk) = def.dialect(dialect) else {
+                continue;
+            };
+            if !dialect.per_project(dk.key) {
+                continue;
+            }
+            let mut texts = own.iter().map(|texts| {
+                texts
+                    .iter()
+                    .find(|(key, _)| *key == dk.key)
+                    .map(|(_, text)| text.as_str())
+            });
+            let Some(first) = texts.next() else {
+                continue; // no parts
+            };
+            if texts.any(|text| text != first) {
+                differ.push(dk.key.to_owned());
+            }
+            if let Some(text) = first {
+                values.push((set, def, dk.key, text.to_owned()));
+            }
+        }
+    }
+    if !differ.is_empty() {
+        differ.sort_unstable();
+        keyed.push(KeyedWarning::new(
+            differ,
+            "the bodies print with different values, and the slicer keeps one value for the \
+             whole project: the first body's is used, or the slicer's own where the first body \
+             has none; send the bodies on separate plates with a file per plate, or give them \
+             the same values"
+                .to_owned(),
+        ));
+    }
+    values
+}
+
+/// The values of an object of `parts` that the slicer reads from the
+/// object alone (mitcad#7492, [`Dialect::per_object`]), of the parts' own
+/// (`own`, by part): those every part of it has alike, and the keys of
+/// those its parts differ in. A part without a value prints with the
+/// slicer's, which is not known here, so it differs from one that has it.
+fn object_values<'a>(
+    dialect: Dialect,
+    parts: &[usize],
+    own: &'a [OwnTexts],
+) -> (Vec<(&'static str, &'a str)>, Vec<&'static str>) {
+    let mut keys: Vec<&'static str> = Vec::new();
+    for &i in parts {
+        for (key, _) in &own[i] {
+            if dialect.per_object(key) && !keys.contains(key) {
+                keys.push(*key);
+            }
+        }
+    }
+    let mut values = Vec::new();
+    let mut differ = Vec::new();
+    for key in keys {
+        let mut texts = parts.iter().map(|&i| {
+            own[i]
+                .iter()
+                .find(|(k, _)| *k == key)
+                .map(|(_, text)| text.as_str())
+        });
+        match texts.next().flatten() {
+            Some(first) if texts.all(|text| text == Some(first)) => values.push((key, first)),
+            _ => differ.push(key),
+        }
+    }
+    // One order, whichever part has a key first: a warning per set of keys.
+    differ.sort_unstable();
+    (values, differ)
+}
+
+/// At most this many objects are named in a warning; the rest are counted.
+const NAMED_OBJECTS: usize = 3;
+
+/// The warning that the parts of objects (`names`; `one`: the one object
+/// of every part) differ in values the slicer keeps once per object
+/// (`keys`), which are left out there (mitcad#7492).
+fn parts_differ(keys: Vec<&'static str>, names: &[&str], one: bool) -> KeyedWarning {
+    let keys = keys.into_iter().map(str::to_owned).collect();
+    if one {
+        return KeyedWarning::new(
+            keys,
+            "the bodies are sent as one object and print with different values, and the slicer \
+             keeps one value for a whole object: left out, so the slicer uses the project's \
+             value or its default; send the bodies as separate objects, or give them the same \
+             values"
+                .to_owned(),
+        );
+    }
+    let mut objects = names[..names.len().min(NAMED_OBJECTS)].join(", ");
+    if names.len() > NAMED_OBJECTS {
+        let _ = write!(objects, " and {} more", names.len() - NAMED_OBJECTS);
+    }
+    KeyedWarning::new(
+        keys,
+        format!(
+            "the bodies of {objects} print with different values, and the slicer keeps one value \
+             for a whole object: left out there, so the slicer uses the project's value or its \
+             default; send the bodies as separate objects, or give them the same values"
+        ),
+    )
+}
+
+/// A part of an object in `model_settings.config`: its filament and the
+/// values it does not share (`own`), without those the slicer reads from
+/// the object ([`object_values`]) or keeps once for the whole project
+/// ([`project_values`]).
+fn write_part(model: &mut String, shared: &Shared<'_>, i: usize, own: &[(&'static str, String)]) {
     let part = &shared.parts[i];
     let _ = writeln!(
         model,
@@ -2323,30 +2527,16 @@ fn write_part(
         "      <metadata key=\"extruder\" value=\"{}\"/>",
         shared.slots[i] + 1
     );
-    let context: BTreeMap<String, Value> = part
-        .settings
-        .values
-        .iter()
-        .map(|(k, (v, _))| (k.clone(), v.clone()))
-        .collect();
-    for set in [PrintSet::Printer, PrintSet::Process] {
-        for (def, value) in defs_in(set, &shared.overrides[i]) {
-            if on_plates && crate::print_plates::BAMBU_PLATE_KEYS.contains(&def.key) {
-                continue;
-            }
-            // The project's one bed surface ([`bed_surface`]).
-            if def.key == BED_KEY {
-                continue;
-            }
-            for (key, text) in dialect_texts(shared.dialect, def, value, &context, warnings) {
-                let _ = writeln!(
-                    model,
-                    "      <metadata key=\"{}\" value=\"{}\"/>",
-                    xml_escape(key),
-                    xml_escape(&text)
-                );
-            }
+    for (key, text) in own {
+        if shared.dialect.per_object(key) || shared.dialect.per_project(key) {
+            continue;
         }
+        let _ = writeln!(
+            model,
+            "      <metadata key=\"{}\" value=\"{}\"/>",
+            xml_escape(key),
+            xml_escape(text)
+        );
     }
     model.push_str("    </part>\n");
 }

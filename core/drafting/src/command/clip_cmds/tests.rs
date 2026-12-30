@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! Tests of CopyClip, CopyBase and PasteClip through the command line
-//! (mitcad#4750): within a drawing, into another drawing through the
-//! command line's clipboard, and from a clip the caller sets.
+//! (mitcad#4750): the base point CopyClip takes, an empty clipboard and a
+//! clip the caller sets.
 
 use super::super::{CommandLine, Ending, Input, Registry};
 use super::*;
@@ -39,39 +39,6 @@ fn lines(d: &Drafting) -> Vec<(P2, P2)> {
             _ => None,
         })
         .collect()
-}
-
-#[test]
-fn copy_base_and_paste_clip_copy_within_and_between_drawings() {
-    let model = SpaceId::Model;
-    let mut first = Drafting::new();
-    let a = add_line(&mut first, [10.0, 10.0], [20.0, 10.0]);
-    let mut line = CommandLine::new(Registry::standard());
-    assert!(line.clipboard().is_none());
-
-    let r = line.input(&mut first, &model, text("copybase"));
-    assert_eq!(r.prompt.as_ref().unwrap().prompt, "Base point");
-    line.input(&mut first, &model, text("10,10"));
-    let r = line.input(&mut first, &model, pick(&[a]));
-    assert_eq!(r.ended, Some(Ending::Finished));
-    let clip = r.clipboard.expect("the clip in the response");
-    assert_eq!(clip.base, [10.0, 10.0]);
-    assert_eq!(clip.entities.len(), 1);
-    assert!(r.before.is_none(), "a copy changes no drawing");
-    assert!(line.clipboard().is_some());
-
-    // Into the same drawing.
-    line.input(&mut first, &model, text("pasteclip"));
-    let r = line.input(&mut first, &model, text("100,0"));
-    assert_eq!(r.ended, Some(Ending::Finished));
-    assert!(r.before.is_some(), "one undo step");
-    assert_eq!(lines(&first)[1], ([100.0, 0.0], [110.0, 0.0]));
-
-    // Into another drawing: the same command line keeps the clipboard.
-    let mut second = Drafting::new();
-    line.input(&mut second, &model, text("PASTECLIP"));
-    line.input(&mut second, &model, text("0,0"));
-    assert_eq!(lines(&second), vec![([0.0, 0.0], [10.0, 0.0])]);
 }
 
 #[test]

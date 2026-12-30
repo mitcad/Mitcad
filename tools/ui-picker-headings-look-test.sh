@@ -27,6 +27,8 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 if [ -n "${MITCAD_UI_LOG_DIR:-}" ]; then
   pictures=$MITCAD_UI_LOG_DIR/ui-picker-headings-look
 else
+  # Work folder in the build tree, read after the run: a look review takes the
+  # pictures from there.
   pictures=$root/build/ui-picker-headings-look
 fi
 mkdir -p "$pictures"

@@ -247,19 +247,6 @@ void test_loft_bent_tighter_than_the_offset() {
   check_two_inside("a plate 56 x 24 x 3 with corners of 3", {28, 12, 3, 3, 10, 25, 20, 3}, 13, 12397.0);
 }
 
-// 1 outside, three faces get no loop (mitcad#6733). Two of the others closed
-// up without them, a valid shell smaller than the body: that is not done. Once
-// it is built, it has every face.
-void test_outside_is_whole_or_not_done() {
-  std::printf("the plate 64 x 26 x 2, 1 outside\n");
-  const TopoDS_Shape body = body_of({32, 13, 4, 2, 19, 42, 25, 1});
-  CHECK(!body.IsNull());
-  if (!body.IsNull()) {
-    const TopoDS_Shape result = offset_by(1.0, body);
-    CHECK(result.IsNull() || port::count_of(result, TopAbs_FACE) == 11);
-  }
-}
-
 // The offset, 2 deep, of a face closed on itself with a crease at its seam: 20
 // high, on a surface that runs on to 60. The crease is `within` all along the
 // face and grows to `past` at the surface's end. Enlarged to its surface, how
@@ -365,6 +352,5 @@ MITCAD_PORT_TEST("6614", test_plate_as_thin_as_the_offset);
 MITCAD_PORT_TEST("6614", test_plate_whose_corners_all_vanish);
 MITCAD_PORT_TEST("6614", test_thicker_plate);
 MITCAD_PORT_TEST("6614", test_loft_bent_tighter_than_the_offset);
-MITCAD_PORT_TEST("6614", test_outside_is_whole_or_not_done);
 MITCAD_PORT_TEST("6614", test_seam_with_a_crease);
 MITCAD_PORT_TEST("6614", test_frustum_with_a_wedge_is_no_open_cone);

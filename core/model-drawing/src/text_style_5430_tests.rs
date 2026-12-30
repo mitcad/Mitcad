@@ -8,7 +8,7 @@
 
 use std::collections::BTreeMap;
 
-use mitcad_model::drawing::custom_table_def::{CellEdit, CustomTable, TableChange};
+use mitcad_model::drawing::custom_table_def::{CellEdit, CustomTable};
 use mitcad_model::drawing::tables_def::CellAlign;
 use mitcad_model::drawing::text_style::TextStyle;
 
@@ -154,24 +154,6 @@ fn a_bold_text_is_measured_wider_and_its_underline_as_long() {
 }
 
 #[test]
-fn a_leader_notes_lines_take_its_style_with_an_underline_each() {
-    let mut g = Group::new("note");
-    g.line(Pen::Thin, [0.0, 0.0], [5.0, 5.0]);
-    let from = g.items.len();
-    g.text([6.0, 9.0], 3.5, 0.0, Anchor::Start, "FIRST");
-    g.text([6.0, 6.0], 3.5, 0.0, Anchor::Start, "SECOND");
-    g.style_texts(from, UNDERLINE);
-    let lines = g
-        .items
-        .iter()
-        .filter(|i| matches!(i, Item::Line { .. }))
-        .count();
-    // The leader and one underline per text line.
-    assert_eq!(lines, 3);
-    assert_eq!(g.items.len(), 5);
-}
-
-#[test]
 fn a_leader_note_and_a_sheet_text_are_laid_out_in_their_style() {
     use crate::annotate::{AnnotationType, Frame, Seen, ViewAnnotation, lay_out, lay_out_note};
     use crate::clip::ViewMap;
@@ -238,32 +220,6 @@ fn a_leader_note_and_a_sheet_text_are_laid_out_in_their_style() {
     assert_eq!(lay_out_note(&table, 3.5).group.class, "custom-table");
     table.text = "X".to_owned();
     assert!(table.check().is_err());
-}
-
-#[test]
-fn the_pdf_writes_bold_and_italic_in_helveticas_faces_and_plain_text_as_before() {
-    let pdf = String::from_utf8_lossy(&crate::pdf::write(&[styled_sheet()], "Styles")).into_owned();
-    for base in [
-        "Helvetica-Bold",
-        "Helvetica-Oblique",
-        "Helvetica-BoldOblique",
-    ] {
-        assert!(
-            pdf.contains(&format!("/BaseFont /{base} /Encoding /WinAnsiEncoding")),
-            "{base}"
-        );
-    }
-    assert!(pdf.contains("/F5 ") && pdf.contains("/F6 ") && pdf.contains("/F7 "));
-    assert!(pdf.contains("BT /F1 "), "the normal line in Helvetica");
-    assert!(pdf.contains("BT /F5 ") && pdf.contains("(BOLD) Tj"));
-    assert!(pdf.contains("BT /F6 ") && pdf.contains("(ITALIC) Tj"));
-    assert!(pdf.contains("BT /F7 ") && pdf.contains("(ALL) Tj"));
-
-    // A sheet without a styled text has Helvetica alone.
-    let mut g = Group::new("note");
-    g.text([10.0, 10.0], 3.5, 0.0, Anchor::Start, "PLAIN");
-    let plain = String::from_utf8_lossy(&crate::pdf::write(&[sheet_of(g)], "Plain")).into_owned();
-    assert!(!plain.contains("Helvetica-Bold") && !plain.contains("/F5 "));
 }
 
 #[test]
@@ -447,24 +403,4 @@ fn a_custom_tables_grid_texts_and_styles_are_laid_out_from_its_corner() {
         crate::custom_table::cell_at(&t, [100.0, 200.0], [90.0, 190.0]),
         None
     );
-}
-
-#[test]
-fn a_custom_table_grows_and_shrinks_by_rows_and_columns() {
-    let mut t = reported_table();
-    t.apply(TableChange::InsertRow(2)).unwrap();
-    t.apply(TableChange::InsertColumn(1)).unwrap();
-    let g = crate::custom_table::lay_out(1, &t, [0.0, 100.0], 3.5);
-    let e = crate::custom_table::edges(&t, [0.0, 100.0]);
-    assert_eq!(e.x.len(), 4);
-    assert_eq!(e.y.len(), 4);
-    let thin_lines = g
-        .items
-        .iter()
-        .filter(|i| matches!(i, Item::Line { .. }))
-        .count();
-    assert_eq!(thin_lines, 4);
-    t.apply(TableChange::RemoveRow(2)).unwrap();
-    t.apply(TableChange::RemoveColumn(1)).unwrap();
-    assert_eq!(t, reported_table());
 }

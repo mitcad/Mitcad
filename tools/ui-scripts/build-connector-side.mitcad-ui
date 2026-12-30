@@ -19,9 +19,7 @@
 #      step 4, connected flipped: it goes back as placed by default, its
 #      wall (the body b2) towards the middle; Flip again turns it, and once
 #      more puts it back. One undo step each, the panel saying which.
-# Run by tools/ui-build-connector-side-test.sh (Linux),
-# tools/ui-windows-build-connector-side-test.ps1 (Windows) and
-# tools/ui-macos-build-connector-side-test.sh (macOS).
+# Run by tools/ui-build-connector-side-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990

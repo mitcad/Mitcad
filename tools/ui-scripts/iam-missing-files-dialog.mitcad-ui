@@ -8,9 +8,8 @@
 # Folder... of moved/ finds moved/library/missing.ipt by name; Import
 # imports with it, the part found in the searched folder, which is
 # remembered.
-# Run by tools/ui-iam-missing-files-test.sh (Linux),
-# tools/ui-windows-iam-missing-files-test.ps1 (Windows) and
-# tools/ui-macos-iam-missing-files-test.sh (macOS), with MITCAD_TEST_WORK
+# Run by tools/ui-iam-missing-files-test.sh (Linux) and
+# tools/ui-windows-iam-missing-files-test.ps1 (Windows), with MITCAD_TEST_WORK
 # the folder of iam/ and moved/ (forward slashes). ASCII only.
 expect-ever 'View area' 600
 wait-idle 600

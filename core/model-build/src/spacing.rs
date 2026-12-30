@@ -504,6 +504,7 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
         base.part = crate::PartInput {
             source: Some(id),
             config,
+            standards_region: input.part.standards_region,
             ..crate::PartInput::default()
         };
         let def = SetDef {
@@ -590,6 +591,8 @@ impl<K: Kernel> SpacingCrateOps<K> for Document<K> {
             .and_then(|v| serde_json::from_value(v).ok())
             .ok_or_else(|| refuse(format!("{} is in no spacing set", info.name)))?;
         let mut spacing = def.spacing.merged(edit);
+        let before = def.spacing.fastener.as_ref();
+        crate::place::keep_region(self.state(), &mut spacing.fastener, before);
         spacing.fastener = spacing.fastener.map(|f| self.kept_fastener(&f));
         let mut base = def.base.clone();
         crate::parts::rebase_row(self, &mut base, config.map(String::as_str), parameters)?;

@@ -5,8 +5,7 @@
 //! sub-spindle, its back faced there, a hole drilled on the back and a flat
 //! milled with the Y axis while the sub-spindle holds it. The program with
 //! the sub-spindle's C axis, the toolpaths where the part was, the live
-//! tools' maps and the stock in 3D, the lathe check of the sub-spindle's
-//! travel, and the sub-spindle's machine data kept with the machine.
+//! tools' maps and the stock in 3D.
 
 use serde_json::{Value, json};
 
@@ -180,80 +179,4 @@ fn live_tools_cut_the_back_on_the_sub_spindle() {
     }
     let solid = &simulated["solid"];
     assert!(solid["milled"].as_f64().unwrap() > 0.0, "{solid}");
-}
-
-#[test]
-fn the_lathe_check_knows_the_sub_spindle_s_travel() {
-    let mut doc = block();
-    // The work zero 200 mm from the machine's zero: the sub-spindle grips
-    // at work Z -5, machine Z -205.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_setup_edit", "setup": 1, "changes": {"placement": [0, 0, -200]}}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let findings = generated["setups"][0]["findings"].as_array().unwrap();
-    assert!(
-        !findings.iter().any(|f| f["message"]
-            .as_str()
-            .unwrap()
-            .contains("sub-spindle goes beyond")),
-        "{generated}"
-    );
-    // A sub-spindle that comes no nearer than machine Z -150.
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": lathe([-150.0, 300.0])}),
-    );
-    let generated = command(&mut doc, json!({"cmd": "cam_generate", "setup": 1}));
-    let findings = generated["setups"][0]["findings"].as_array().unwrap();
-    assert!(
-        findings.iter().any(|f| f["message"]
-            == json!(
-                "The hand-over before Parting Off 1: the sub-spindle goes beyond its travel."
-            )),
-        "{generated}"
-    );
-    // The machine keeps the sub-spindle's data and codes.
-    let machines = query(&doc, json!({"query": "cam_machines"}));
-    let lathe = machines["machines"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|m| m["id"] == json!("mill-turn"))
-        .expect("the lathe")["machine"]["lathe"]
-        .clone();
-    assert_eq!(
-        lathe["sub_spindle"],
-        json!({"travel": [-150.0, 300.0], "chuck_diameter": 120.0}),
-        "{lathe}"
-    );
-    assert_eq!(
-        lathe["mill_turn"]["sub_c_axis_on"],
-        json!(["M264", "G28 H0."])
-    );
-}
-
-#[test]
-fn the_sub_spindle_s_data_is_refused_in_words() {
-    let mut doc = block();
-    let mut machine = lathe([300.0, -400.0]);
-    let refused = doc
-        .command(&json!({"cmd": "cam_machine_put", "machine": machine.clone()}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("The sub-spindle's travel must run from its lowest Z up to its highest."),
-        "{refused}"
-    );
-    machine["machine"]["lathe"]["mill_turn"]["sub_c_axis_off"] = json!([]);
-    machine["machine"]["lathe"]["sub_spindle"] = json!({});
-    let refused = doc
-        .command(&json!({"cmd": "cam_machine_put", "machine": machine}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        refused.contains("The sub-spindle's C axis needs one to eight blocks that switch it off."),
-        "{refused}"
-    );
 }

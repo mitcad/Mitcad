@@ -245,11 +245,28 @@ def check_sketch_lock(bridge, say):
     say("ok   in the sketch the rotation is locked as for a 3D mouse: a turn holds still, a pan moves the view")
 
 
+def check_pick_and_bounds(bridge, say):
+    """ui_pick and ui_bounds on the cube, from straight above (mitcad#3224)."""
+    camera = bridge.tool("ui_camera", {"eye": [10, 10, 1000], "target": [10, 10, 20], "up": [0, 1, 0],
+                                       "height": 100, "projection": "orthographic"})["camera"]
+    # 5 mm right of the middle and 5 mm up.
+    known = [10 / camera["width"], 0.1]
+    hit, miss = bridge.tool("ui_pick", {"at": [known, [-0.9, -0.9]]})["picks"]
+    check(miss is None and hit is not None and near3(hit["point"], [15, 15, 20], 1e-6)
+          and near3(hit["normal"], [0, 0, 1], 1e-9) and hit["uid"] == "F1.b0",
+          "ui_pick at a known point and beside the cube: %r, %r" % (hit, miss))
+    shown = bridge.tool("ui_bounds", {})
+    check(shown["of"] == "shown" and near3(shown["bounds"]["min"], [0, 0, 0], 1e-6)
+          and near3(shown["bounds"]["max"], [20, 20, 20], 1e-6), "ui_bounds of what is shown: " + repr(shown))
+    say("ok   ui_pick hits (15, 15, 20) on the cube and nothing beside it; ui_bounds gives the cube's box")
+
+
 def run_flow(bridge, say=print):
     tools = {tool["name"] for tool in bridge.request("tools/list")["result"]["tools"]}
     check("ui_navigate" in tools, "the live catalog: " + repr(sorted(tools)))
     before, modified = history(bridge)
     check_refusals(bridge, say)
+    check_pick_and_bounds(bridge, say)
     check_stream_and_settle(bridge, say)
     check_zero_stops(bridge, say)
     check_camera_set_ends(bridge, say)

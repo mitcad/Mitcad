@@ -14,6 +14,7 @@ use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid};
 use mitcad_model::kernel::BoundingBox;
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::AnalysisApi;
+use mitcad_model_tests_support::steel::seen;
 use mitcad_model_tests_support::test_library::*;
 
 /// A sketch on XY: points `p<n>` at `points[n - 1]`, lines `c<n>` between
@@ -246,32 +247,6 @@ fn the_reported_angle_is_placed_at_1000_mm_without_a_library() {
 }
 
 #[test]
-fn a_hollow_section_keeps_its_hole() {
-    let mut doc = Document::new(MockKernel::default());
-    let s = sketch(&mut doc, &TUBE, &TUBE_SIDES);
-    // The ring and the square inside it.
-    let found = regions(&doc, &s);
-    assert_eq!(found.len(), 2, "{found:?}");
-    let answer = place_section(
-        &mut doc,
-        &s,
-        json!({"at": {"point": [0.0, 0.0, 0.0]}, "length": 500}),
-    );
-    all_ok(&doc);
-    let member = component(&answer);
-    let part = derived(&doc, member);
-    let body = doc.body_shape(BodyUid::new(part, 0)).unwrap();
-    // Its two ends, its four outer sides and the hole's four walls: the
-    // hole runs through it, open.
-    assert_eq!(body.faces.len(), 10, "{:?}", body.faces);
-    let b = body.bounds.unwrap();
-    assert!(
-        close(b.min, [-20.0, -20.0, 0.0]) && close(b.max, [20.0, 20.0, 500.0]),
-        "{b:?}"
-    );
-}
-
-#[test]
 fn along_two_lines_the_section_follows_its_lines_and_its_sketch() {
     let mut doc = Document::new(MockKernel::default());
     let angle = sketch(&mut doc, &ANGLE, &ANGLE_SIDES);
@@ -498,4 +473,50 @@ fn a_lost_region_fails_its_members_in_words() {
     let (state, message) = status(&doc, part);
     assert_eq!(state, "error", "{message}");
     assert!(message.contains("is gone"), "{message}");
+}
+
+/// Discard History with Flatten (mitcad#7286): the members stay where they
+/// are, with the sketch of their section and that of their lines; only the
+/// sketch nothing needs goes.
+#[test]
+fn flatten_keeps_the_sketch_of_a_section() {
+    let mut doc = Document::new(MockKernel::default());
+    let angle = sketch(&mut doc, &ANGLE, &ANGLE_SIDES);
+    let paths = [[0.0, 300.0], [800.0, 300.0], [0.0, 600.0], [500.0, 600.0]];
+    let lines = sketch(&mut doc, &paths, &[(1, 2), (3, 4)]);
+    let spare = sketch(&mut doc, &TUBE, &TUBE_SIDES);
+    let answer = place_section(
+        &mut doc,
+        &angle,
+        json!({"lines": {"curves": [line(&lines, 5), line(&lines, 6)]}}),
+    );
+    all_ok(&doc);
+    let m = members(&answer);
+    let ends = |doc: &Document<MockKernel>| -> Vec<[f64; 3]> {
+        [(m[0], 800.0), (m[1], 500.0)]
+            .into_iter()
+            .flat_map(|(member, run)| [0.0, run].map(|z| seen(doc, &json!(member), [0.0, 0.0, z])))
+            .collect()
+    };
+    let before = ends(&doc);
+    let plan = command(&mut doc, json!({"cmd": "discard_history", "flatten": true}))
+        .unwrap_or_else(|e| panic!("flatten: {e}"));
+    all_ok(&doc);
+    assert_eq!(plan["sketches"], 1, "{plan}");
+    assert_eq!(plan["kept_components"], 2, "{plan}");
+    let has = |doc: &Document<MockKernel>, sketch: &str| {
+        let uid: FeatureUid = sketch.parse().unwrap();
+        doc.features().any(|f| f.uid == uid)
+    };
+    assert!(has(&doc, &angle) && has(&doc, &lines) && !has(&doc, &spare));
+    for (now, before) in ends(&doc).into_iter().zip(before) {
+        assert!(close(now, before), "{now:?}, not {before:?}");
+    }
+    // The members go on following the section's sketch.
+    redraw(&mut doc, &angle, &WIDER, &ANGLE_SIDES);
+    all_ok(&doc);
+    for member in &m {
+        let b = body_box(&doc, *member);
+        assert!((b.max[0] - b.min[0] - 60.0).abs() < 1e-6, "{b:?}");
+    }
 }

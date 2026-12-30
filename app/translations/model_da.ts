@@ -1602,14 +1602,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 (%2) måler nu cirklens dybde over linjen, %3 i stedet for %4: %5 bruger det</translation>
     </message>
     <message>
-        <source>%1 (%2) on a face (Ø%3)</source>
-        <translation>%1 (%2) på en flade (Ø%3)</translation>
-    </message>
-    <message>
-        <source>%1 (%2) on face %3 (Ø%4)</source>
-        <translation>%1 (%2) på forside %3 (Ø%4)</translation>
-    </message>
-    <message>
         <source>%1 (%2) uses %3 and can move what the driven dimension %4 (%5) measures</source>
         <translation>%1 (%2) bruger %3 og kan flytte, hvad den drevne dimension %4 (%5) måler</translation>
     </message>
@@ -3224,16 +3216,8 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 has dof %2</translation>
     </message>
     <message>
-        <source>%1 has drawings in its Drawings folder; delete them first, or keep the new-component operation</source>
-        <translation>%1 har tegninger i mappen Tegninger. Slet dem først, eller behold handlingen med ny komponent</translation>
-    </message>
-    <message>
         <source>%1 has features or occurrences of its own</source>
         <translation>%1 har funktioner eller forekomster af sin egen</translation>
-    </message>
-    <message>
-        <source>%1 has features or occurrences of its own; delete them first, or keep the new-component operation</source>
-        <translation>%1 har egenskaber eller forekomster af sig selv; slet dem først, eller behold ny-komponent operationen</translation>
     </message>
     <message>
         <source>%1 has features, occurrences or drawings of its own; delete them first, or keep Result Components</source>
@@ -5996,10 +5980,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 er ikke et projekt id (dets første commit i hexadecimal)</translation>
     </message>
     <message>
-        <source>%1 is not a propeller, pump, external flow or aircraft study: only these list the design&apos;s parameters and keep results</source>
-        <translation>%1 er ikke et propel-, pumpe- eller flystudie eller et studie af ekstern strømning: kun disse viser designets parametre og bevarer resultater</translation>
-    </message>
-    <message>
         <source>%1 is not a pulley</source>
         <translation>%1 er ikke en remskive</translation>
     </message>
@@ -6894,10 +6874,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 is placed on a fixed plane</source>
         <translation>%1 er placeret på et fast plan</translation>
-    </message>
-    <message>
-        <source>%1 is placed on end %2 of %3: an end cap needs a free end</source>
-        <translation>%1 er placeret på ende %2 af %3: en endehætte har brug for en fri ende</translation>
     </message>
     <message>
         <source>%1 is plain text: anyone on the network between this computer and the broker can read the messages (names and the designs open)</source>
@@ -8396,10 +8372,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 tager materialerne fra %2</translation>
     </message>
     <message>
-        <source>%1 takes the materials of %2 %3</source>
-        <translation>%1 tager materialerne fra %2 %3</translation>
-    </message>
-    <message>
         <source>%1 takes the mode %2, not %3</source>
         <translation>%1 tager tilstanden %2, ikke %3</translation>
     </message>
@@ -9126,10 +9098,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1&apos;s element is not one curve or point</source>
         <translation>%1&apos;s element er ikke en kurve eller et punkt</translation>
-    </message>
-    <message>
-        <source>%1&apos;s end %2 is left square: %3, which it met, is removed.</source>
-        <translation>%1&apos;s ende %2 er venstre firkant: %3, som det mødte, fjernes.</translation>
     </message>
     <message>
         <source>%1&apos;s end tangent leaves the sketch plane</source>
@@ -10740,10 +10708,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: build.%2%3 er %4 mm; det skal være %5</translation>
     </message>
     <message>
-        <source>%1: build.%2%3 is missing</source>
-        <translation>%1: build.%2%3 mangler</translation>
-    </message>
-    <message>
         <source>%1: build.%2.config is no row name</source>
         <translation>%1: build.%2.config er ingen række navn</translation>
     </message>
@@ -10822,10 +10786,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: build.%2profile %3 is none of %4</source>
         <translation>%1: build.%2profile %3 er ingen af %4</translation>
-    </message>
-    <message>
-        <source>%1: build.%2thread is no designation</source>
-        <translation>%1: build.%2thread er ingen betegnelse</translation>
     </message>
     <message>
         <source>%1: build.%2wood belongs to a fastener, not a %3</source>
@@ -11178,18 +11138,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: fixed in place (not linked: %2)</source>
         <translation>%1: fast på plads (ikke forbundet: %2)</translation>
-    </message>
-    <message>
-        <source>%1: flush with %2&apos;s end %3 instead</source>
-        <translation>%1: flush med %2&apos;s ende %3 i stedet</translation>
-    </message>
-    <message>
-        <source>%1: flush with end %2 instead</source>
-        <translation>%1: flush med ende %2 i stedet</translation>
-    </message>
-    <message>
-        <source>%1: flush with the end %2 of the face of %3 instead</source>
-        <translation>%1: flush med enden %2 af fladen på %3 i stedet</translation>
     </message>
     <message>
         <source>%1: frame %2 is a slot frame of kind %3</source>
@@ -11868,10 +11816,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: kun et fly kan forskydes, ikke %2</translation>
     </message>
     <message>
-        <source>%1: only a propeller, pump, external flow or aircraft study lists the design&apos;s parameters and keeps results</source>
-        <translation>%1: kun et propel-, pumpe- eller flystudie eller et studie af ekstern strømning viser designets parametre og bevarer resultater</translation>
-    </message>
-    <message>
         <source>%1: only a section view has arrows on a cutting line</source>
         <translation>%1: Kun en sektion har pile på en skærelinje</translation>
     </message>
@@ -12054,10 +11998,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1: the %2 %3 would be %4 mm, shorter than its timber&apos;s least length of %5 mm: left out</source>
         <translation>%1: den %2 %3 ville være %4 mm, kortere end dens tømmer mindste længde på %5 mm: udeladt</translation>
-    </message>
-    <message>
-        <source>%1: the %2 diameter is %3 %4 than the thread&apos;s %5 diameter</source>
-        <translation>%1: diameteren på %2 er %3 %4 end gevindets %5 diameter</translation>
     </message>
     <message>
         <source>%1: the %2 of a curve is natural; make it free or tangent first</source>
@@ -13710,16 +13650,8 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 Ø%2-bor til %3 %4.</translation>
     </message>
     <message>
-        <source>%1&apos;s design policy keeps it from referencing other components: its holes cannot follow %2; allow it to reference others</source>
-        <translation>%1&apos;s designpolitik forhindrer den i at referere til andre komponenter: dens huller kan ikke følge %2; tillad, at den refererer til andre</translation>
-    </message>
-    <message>
         <source>%1&apos;s design policy keeps other components from referencing it: %2 cannot be joined; allow references from others</source>
         <translation>%1&apos;s designpolitik forhindrer andre komponenter i at referere til den: %2 kan ikke sammenføjes; tillad referencer fra andre</translation>
-    </message>
-    <message>
-        <source>%1&apos;s design policy keeps other components from referencing it: the profile&apos;s holes cannot follow it; allow references from others</source>
-        <translation>%1&apos;s designpolitik forhindrer andre komponenter i at referere til den: profilens huller kan ikke følge den; tillad referencer fra andre</translation>
     </message>
     <message>
         <source>%1&apos;s operations must stand together in the setup: %2 is between them.</source>
@@ -14356,18 +14288,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 måles på designet: ændr det, den måler, i stedet</translation>
     </message>
     <message>
-        <source>%1 is no longer along its sketch line: edit it on its own</source>
-        <translation>%1 ligger ikke længere langs sin skitselinje: redigér det for sig</translation>
-    </message>
-    <message>
-        <source>%1 is no profile cut to length: the members of %2 are</source>
-        <translation>%1 er ikke en profil skåret til længde: elementerne i %2 er det</translation>
-    </message>
-    <message>
-        <source>%1 is no profile: a member along an edge or a line is a profile cut to length</source>
-        <translation>%1 er ikke en profil: et element langs en kant eller linje er en profil skåret til længde</translation>
-    </message>
-    <message>
         <source>%1 is no symbol library: design, my or mitcad</source>
         <translation>%1 er ikke et symbolbibliotek: design, my eller mitcad</translation>
     </message>
@@ -14418,10 +14338,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>%1 is not placed along a sketch line</source>
         <translation>%1 er ikke placeret langs en skitselinje</translation>
-    </message>
-    <message>
-        <source>%1 is not placed along a sketch line or an edge: another part is for those members</source>
-        <translation>%1 er ikke placeret langs en skitselinje eller kant: en anden del er til sådanne elementer</translation>
     </message>
     <message>
         <source>%1 is not placed along one sketch line</source>
@@ -16221,23 +16137,19 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     </message>
     <message>
         <source>%1: the thread cut a body into %2 pieces</source>
-        <translation>%1: tråden skærer et legeme i %2 stykker</translation>
+        <translation>%1: gevindet skar et legeme i %2 stykker</translation>
     </message>
     <message>
         <source>%1: the thread cut body %2 into %3 pieces</source>
-        <translation>%1: trådskåret legeme %2 i %3 stykker</translation>
-    </message>
-    <message>
-        <source>%1: the thread cut through the %2 wall behind the face</source>
-        <translation>%1: tråden skåret gennem %2 væggen bag fladen</translation>
+        <translation>%1: gevindet skar legemet %2 i %3 stykker</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of a body</source>
-        <translation>%1: tråden efterlod intet af et legeme</translation>
+        <translation>%1: gevindet efterlod intet af et legeme</translation>
     </message>
     <message>
         <source>%1: the thread left nothing of body %2</source>
-        <translation>%1: tråden efterlod intet af legemet %2</translation>
+        <translation>%1: gevindet efterlod intet af legemet %2</translation>
     </message>
     <message>
         <source>%1: the throat area must be positive</source>
@@ -24016,10 +23928,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>Droid Sans</source>
         <translation>Droid Sans</translation>
-    </message>
-    <message>
-        <source>Drop-down lists in Extrude</source>
-        <translation>Rullelister i Ekstrudér</translation>
     </message>
     <message>
         <source>Duplicate CAM Operation</source>
@@ -36640,10 +36548,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Tag %1 ud af sin gruppe</translation>
     </message>
     <message>
-        <source>Tangent Near and Tangent Far are taken against another pick: pick a straight edge or a point first</source>
-        <translation>Nær- og fjerntangenter er relative i forhold til en anden markering. Vælg først en lige kant eller et punkt</translation>
-    </message>
-    <message>
         <source>Tangent direction at the start point</source>
         <translation>Tangentretning i startpunktet</translation>
     </message>
@@ -41184,10 +41088,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Værktøjet går lige ned ved en forboret position: bor først et hul der, mindst %1 mm bredt og ned til Z%2 mm.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material in %1: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Værktøjet går lige ned i materialet (%1): der er ikke plads til en spiral. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
-    </message>
-    <message>
         <source>The tool has no diameter.</source>
         <translation>Værktøjet har ingen diameter.</translation>
     </message>
@@ -44766,10 +44666,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a SubD&apos;s control net is missing</source>
         <translation>a SubD&apos;s kontrolnet mangler</translation>
-    </message>
-    <message>
-        <source>a T takes Near Side, Far Side or Square: end %1 of %2 meets the side of %3</source>
-        <translation>a T tager Near Side, Far Side eller Square: ende %1 af %2 møder siden af %3</translation>
     </message>
     <message>
         <source>a TIFF file of the old LZW coding</source>
@@ -50856,10 +50752,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en hul sektion uden dens vægtykkelse</translation>
     </message>
     <message>
-        <source>a housing takes an end on a side (%1 is %2)</source>
-        <translation>et hus tager en ende på en side (%1 er %2)</translation>
-    </message>
-    <message>
         <source>a hypocycloid disc and a lantern gear of different modules do not mesh (%1 and %2 mm)</source>
         <translation>en hypocycloid disk og et lanterne gear af forskellige moduler ikke mesh (%1 og %2 mm)</translation>
     </message>
@@ -52374,10 +52266,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a mount preview needs a path or a library part, not both</source>
         <translation>en mount preview har brug for en sti eller en biblioteksdel, ikke begge</translation>
-    </message>
-    <message>
-        <source>a mounted component is measured from end A, end B or the middle</source>
-        <translation>en monteret komponent måles fra ende A, ende B eller midten</translation>
     </message>
     <message>
         <source>a mounted component is patterned by a Rectangular, Circular or Path Pattern or a Mirror, not by %1</source>
@@ -54420,16 +54308,8 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en profil offset har brug for en skitse på et plan; denne skitse ligger på et buet flade</translation>
     </message>
     <message>
-        <source>a profile placed in parallel is measured from end A, end B or the middle, not Middle of Gap</source>
-        <translation>en profil placeret parallelt måles fra ende A, ende B eller midten, ikke midten af Gap</translation>
-    </message>
-    <message>
         <source>a profile placed in parallel lies along another profile: pick its long side</source>
         <translation>en profil placeret parallelt ligger langs en anden profil: vælg dens lange side</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel lies along its target from its end A: it takes no `%1`</source>
-        <translation>en profil placeret parallelt ligger langs sit mål fra sin ende A: det tager ingen `%1`</translation>
     </message>
     <message>
         <source>a profile placed in parallel lies on a long side of %1, not on its end</source>
@@ -54438,10 +54318,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a profile placed in parallel lies on a long side of %1: pick one of its side faces</source>
         <translation>en profil placeret parallelt ligger på en langside af %1: vælg en af dens sideflader</translation>
-    </message>
-    <message>
-        <source>a profile placed in parallel runs along its target from its end A: it takes no flip</source>
-        <translation>en profil placeret parallelt løber langs sit mål fra sin ende A: det tager ingen flip</translation>
     </message>
     <message>
         <source>a profile placed in parallel takes the target&apos;s length or a typed one: its length cannot be bound</source>
@@ -58488,10 +58364,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en væg på begge sider har brug for tykkelse2</translation>
     </message>
     <message>
-        <source>a wall starts from end A, end B or the middle of the wall it is on</source>
-        <translation>en væg starter fra ende A, ende B eller midten af væggen den er på</translation>
-    </message>
-    <message>
         <source>a wall takes at most 12 locking tabs, got %1</source>
         <translation>en væg tager højst 12 låsetapper, fik %1</translation>
     </message>
@@ -59002,10 +58874,6 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>an Identifier of %1</source>
         <translation>en identifikator af %1</translation>
-    </message>
-    <message>
-        <source>an L takes Miter, Butt or Square: end %1 of %2 meets an end of %3</source>
-        <translation>et L tager Miter, Butt eller Square: ende %1 af %2 møder en ende af %3</translation>
     </message>
     <message>
         <source>an N word: the post numbers the lines itself, and its cycles refer to them</source>
@@ -61756,12 +61624,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en anden af samme art har samme størrelse: deres kanter skelnes ikke</translation>
     </message>
     <message>
+        <source> and no </source>
+        <translation> og heller ingen </translation>
+    </message>
+    <message>
         <source>%1 (before trial %2).mitcad</source>
         <translation>%1 (before trial %2).mitcad</translation>
     </message>
     <message>
         <source>%1 (before trial).mitcad</source>
         <translation>%1 (before trial).mitcad</translation>
+    </message>
+    <message>
+        <source>%1 L of closed space have no driver and no port and are left out.</source>
+        <translation>%1 L lukket rum har hverken enhed eller port og er udeladt.</translation>
     </message>
     <message>
         <source>%1 at 1 m/s (%2 m³/h of air)</source>
@@ -61776,12 +61652,292 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1 binær STL</translation>
     </message>
     <message>
+        <source>%1 cannot be opened in this version of MitCad; it stays in the design as it is, and can only be deleted</source>
+        <translation>%1 kan ikke åbnes i denne version af MitCad; det bliver i designet, som det er, og kan kun slettes</translation>
+    </message>
+    <message>
         <source>%1 cannot be patterned or mirrored as a feature: it also cuts the window in its mating body; add a snap fit at each place instead</source>
         <translation>%1 kan ikke mønstres eller spejles som funktion: den skærer også vinduet i sit modlegeme; tilføj i stedet en snaplås på hvert sted</translation>
     </message>
     <message>
+        <source>%1 cannot be written: its component is placed nowhere; hide the component to export the others</source>
+        <translation>%1 kan ikke skrives: dets komponent er ikke placeret nogen steder; skjul komponenten for at eksportere de andre</translation>
+    </message>
+    <message>
+        <source>%1 cannot be written: its mesh has points without a position; hide the body to export the others</source>
+        <translation>%1 kan ikke skrives: dets net har punkter uden position; skjul legemet for at eksportere de andre</translation>
+    </message>
+    <message>
+        <source>%1 dB from %2 to %3 Hz</source>
+        <translation>%1 dB fra %2 til %3 Hz</translation>
+    </message>
+    <message>
+        <source>%1 dB per octave</source>
+        <translation>%1 dB pr. oktav</translation>
+    </message>
+    <message>
+        <source>%1 gives the box no resonance of its own</source>
+        <translation>%1 giver ikke kabinettet nogen resonans i sig selv</translation>
+    </message>
+    <message>
+        <source>%1 has a driver that is not in the study: choose the drivers of this group again</source>
+        <translation>%1 har en enhed, der ikke er i studiet: vælg enhederne i denne gruppe igen</translation>
+    </message>
+    <message>
+        <source>%1 has a plate: remove it first</source>
+        <translation>%1 har en plade: fjern den først</translation>
+    </message>
+    <message>
+        <source>%1 has air of the box on both sides: pick the faces of its cone in Driver Data, so that its front is known</source>
+        <translation>%1 har luft fra kabinettet på begge sider: vælg membranens flader i Enhedsdata, så forsiden er kendt</translation>
+    </message>
+    <message>
+        <source>%1 has an end cap: remove it first</source>
+        <translation>%1 har en endehætte: fjern den først</translation>
+    </message>
+    <message>
+        <source>%1 has more than %2 filters</source>
+        <translation>%1 har mere end %2 filtre</translation>
+    </message>
+    <message>
+        <source>%1 has no coarse pitch: give its pitch too</source>
+        <translation>%1 har ingen grov stigning: angiv også stigningen</translation>
+    </message>
+    <message>
+        <source>%1 has no cone: pick the cone&apos;s faces in Driver Data, so that MitCad knows what moves</source>
+        <translation>%1 har ingen membran: vælg membranens flader i Enhedsdata, så MitCad ved, hvad der bevæger sig</translation>
+    </message>
+    <message>
+        <source>%1 has no curve to hold (%2)</source>
+        <translation>%1 har ingen kurve at omslutte (%2)</translation>
+    </message>
+    <message>
+        <source>%1 has no driver</source>
+        <translation>%1 har ingen enhed</translation>
+    </message>
+    <message>
+        <source>%1 has no driver data</source>
+        <translation>%1 har ingen enhedsdata</translation>
+    </message>
+    <message>
+        <source>%1 has no flat side behind the plate for its bolts</source>
+        <translation>%1 har ingen plan side bag pladen til dens bolte</translation>
+    </message>
+    <message>
+        <source>%1 has no parameter for its length: choose the design&apos;s parameter first</source>
+        <translation>%1 har ingen parameter for sin længde: vælg først designets parameter</translation>
+    </message>
+    <message>
+        <source>%1 has no resistor, inductor or capacitor in its crossover</source>
+        <translation>%1 har ingen modstand, spole eller kondensator i sit delefilter</translation>
+    </message>
+    <message>
+        <source>%1 has no section to cut to</source>
+        <translation>%1 har intet tværsnit at skære efter</translation>
+    </message>
+    <message>
         <source>%1 has no solved %2</source>
         <translation>%1 har ingen beregnet %2</translation>
+    </message>
+    <message>
+        <source>%1 has nothing to probe: its pictures are asked for by frequency</source>
+        <translation>%1 har intet at måle i: dets billeder hentes efter frekvens</translation>
+    </message>
+    <message>
+        <source>%1 is %2 mm long: a plate of %3 mm in its place leaves nothing of it</source>
+        <translation>%1 er %2 mm lang: en plade på %3 mm i dens sted efterlader intet af den</translation>
+    </message>
+    <message>
+        <source>%1 is a %2, not a %3: choose %4 to change it</source>
+        <translation>%1 er af typen %2, ikke %3: vælg %4 for at ændre den</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study</source>
+        <translation>%1 er et højttalerstudie</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study, which has a solve of its own</source>
+        <translation>%1 er et højttalerstudie, som har sin egen beregning</translation>
+    </message>
+    <message>
+        <source>%1 is a loudspeaker study: loudspeaker_picture gives its pictures by frequency</source>
+        <translation>%1 er et højttalerstudie: loudspeaker_picture giver dets billeder efter frekvens</translation>
+    </message>
+    <message>
+        <source>%1 is a passive radiator: it hangs on no amplifier</source>
+        <translation>%1 er en passiv radiator: den hænger ikke på nogen forstærker</translation>
+    </message>
+    <message>
+        <source>%1 is a slot profile: a cope is for tubes, bars and beams</source>
+        <translation>%1 er en slidsprofil: en udklinkning er til rør, stænger og bjælker</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % less than the %4 that the other values give</source>
+        <translation>%1 er angivet som %2, %3 % mindre end de %4, som de andre værdier giver</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 % more than the %4 that the other values give</source>
+        <translation>%1 er angivet som %2, %3 % mere end de %4, som de andre værdier giver</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB less than the %4 that the other values give</source>
+        <translation>%1 er angivet som %2, %3 dB mindre end de %4, som de andre værdier giver</translation>
+    </message>
+    <message>
+        <source>%1 is given as %2, %3 dB more than the %4 that the other values give</source>
+        <translation>%1 er angivet som %2, %3 dB mere end de %4, som de andre værdier giver</translation>
+    </message>
+    <message>
+        <source>%1 is in %2, not in %3, whose geometry the envelope holds</source>
+        <translation>%1 er i %2, ikke i %3, hvis geometri omhylningen omslutter</translation>
+    </message>
+    <message>
+        <source>%1 is in no driver group of the crossover</source>
+        <translation>%1 er ikke i nogen enhedsgruppe i delefilteret</translation>
+    </message>
+    <message>
+        <source>%1 is no component of the Build tab</source>
+        <translation>%1 er ingen komponent fra fanen Byg</translation>
+    </message>
+    <message>
+        <source>%1 is no frame and no member of one</source>
+        <translation>%1 er hverken en ramme eller et element i en ramme</translation>
+    </message>
+    <message>
+        <source>%1 is no member</source>
+        <translation>%1 er ikke et element</translation>
+    </message>
+    <message>
+        <source>%1 is no member of the Build tab</source>
+        <translation>%1 er ikke et element fra fanen Byg</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab</source>
+        <translation>%1 er ikke et element, der er placeret fra fanen Byg</translation>
+    </message>
+    <message>
+        <source>%1 is no member placed by the Build tab: a frame plate is put on one</source>
+        <translation>%1 er ikke et element, der er placeret fra fanen Byg: en rammeplade sættes på et sådant</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: a frame plate goes on a profile or a tube</source>
+        <translation>%1 er ikke en profil skåret til længde: en rammeplade sidder på en profil eller et rør</translation>
+    </message>
+    <message>
+        <source>%1 is no profile or tube</source>
+        <translation>%1 er hverken en profil eller et rør</translation>
+    </message>
+    <message>
+        <source>%1 is not a face, an edge, a vertex, a sketch curve or a point</source>
+        <translation>%1 er ikke en flade, en kant, et hjørne, en skitsekurve eller et punkt</translation>
+    </message>
+    <message>
+        <source>%1 is not a loudspeaker study</source>
+        <translation>%1 er ikke et højttalerstudie</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: an end is coped to one</source>
+        <translation>%1 er ikke en profil skåret til længde: en ende udklinkes til en sådan</translation>
+    </message>
+    <message>
+        <source>%1 is not a profile cut to length: it has no ends to cope</source>
+        <translation>%1 er ikke en profil skåret til længde: den har ingen ender at udklinke</translation>
+    </message>
+    <message>
+        <source>%1 is not available in this version of MitCad</source>
+        <translation>%1 er ikke tilgængelig i denne version af MitCad</translation>
+    </message>
+    <message>
+        <source>%1 is not in the component of the source: pick it again</source>
+        <translation>%1 er ikke i kildens komponent: vælg igen</translation>
+    </message>
+    <message>
+        <source>%1 is not in the frame</source>
+        <translation>%1 er ikke i rammen</translation>
+    </message>
+    <message>
+        <source>%1 is not solved for the design as it is now</source>
+        <translation>%1 er ikke beregnet for designet, som det er nu</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project</source>
+        <translation>%1 er uden for projektet</translation>
+    </message>
+    <message>
+        <source>%1 is picked more than once</source>
+        <translation>%1 er valgt mere end én gang</translation>
+    </message>
+    <message>
+        <source>%1 is solved in one go: it cannot stop after a time and go on later</source>
+        <translation>%1 beregnes i ét stræk: det kan ikke stoppe efter en tid og fortsætte senere</translation>
+    </message>
+    <message>
+        <source>%1 leads into no closed chamber of the box</source>
+        <translation>%1 fører ikke ind i noget lukket kammer i kabinettet</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member end to end: a splice plate lies over the joint of two in line</source>
+        <translation>%1 møder intet andet element ende mod ende: en laskeplade ligger over samlingen mellem to på linje</translation>
+    </message>
+    <message>
+        <source>%1 meets no other member: an end plate is bolted to one</source>
+        <translation>%1 møder intet andet element: en endeplade boltes til et</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2</source>
+        <translation>%1 må højst være %2</translation>
+    </message>
+    <message>
+        <source>%1 must be at most %2 %3</source>
+        <translation>%1 må højst være %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 must be greater than zero and at most 1, got %2</source>
+        <translation>%1 skal være større end nul og højst 1, fik %2</translation>
+    </message>
+    <message>
+        <source>%1 names no edge</source>
+        <translation>%1 nævner ingen kant</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: %2</source>
+        <translation>%1, der er valgt som kilde, findes ikke længere: %2</translation>
+    </message>
+    <message>
+        <source>%1 picked as the source is gone: pick it again</source>
+        <translation>%1, der er valgt som kilde, findes ikke længere: vælg igen</translation>
+    </message>
+    <message>
+        <source>%1 runs along the member: an end is coped to one it meets</source>
+        <translation>%1 løber langs elementet: en ende udklinkes til et element, den møder</translation>
+    </message>
+    <message>
+        <source>%1 stands free in a chamber: both sides of its cone are in the same air</source>
+        <translation>%1 står frit i et kammer: begge sider af dens membran er i den samme luft</translation>
+    </message>
+    <message>
+        <source>%1 takes the driver data of %2</source>
+        <translation>%1 overtager enhedsdata fra %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the flow data and the driver data of %2</source>
+        <translation>%1 overtager strømningsdata og enhedsdata fra %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items and the driver data of %2</source>
+        <translation>%1 overtager de indkøbte varer og enhedsdata fra %2</translation>
+    </message>
+    <message>
+        <source>%1 takes the purchased items, the flow data and the driver data of %2</source>
+        <translation>%1 overtager de indkøbte varer, strømningsdata og enhedsdata fra %2</translation>
+    </message>
+    <message>
+        <source>%1 to %2 Hz, %3 to an octave</source>
+        <translation>%1 til %2 Hz, %3 pr. oktav</translation>
+    </message>
+    <message>
+        <source>%1&apos;s design policy keeps other components from referencing it: the holes cannot follow it; allow references from others</source>
+        <translation>designpolitikken for %1 forhindrer andre komponenter i at referere til den: hullerne kan ikke følge den; tillad referencer fra andre</translation>
     </message>
     <message>
         <source>%1: %2a hollow loft that is closed, along a center line or through rails</source>
@@ -61800,6 +61956,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: en indvendig diameter på %2 er næppe rigtig; den angives i millimeter</translation>
     </message>
     <message>
+        <source>%1: a face it uses on %2 is not there in these options; it stays, marked as broken, until the options have the face again or it is given another face</source>
+        <translation>%1: en flade, det bruger på %2, findes ikke med disse indstillinger; det bliver stående, markeret som defekt, indtil indstillingerne har fladen igen, eller det får en anden flade</translation>
+    </message>
+    <message>
         <source>%1: a head of %2 is hardly right; it is in meters</source>
         <translation>%1: en løftehøjde på %2 er næppe rigtig; den angives i meter</translation>
     </message>
@@ -61808,12 +61968,36 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: en tabskoefficient på %2 er næppe rigtig; den hører til hastigheden i den angivne diameter</translation>
     </message>
     <message>
+        <source>%1: a part&apos;s value must be positive</source>
+        <translation>%1: en dels værdi skal være positiv</translation>
+    </message>
+    <message>
         <source>%1: a roughness of %2 is hardly right; it is in millimeters</source>
         <translation>%1: en ruhed på %2 er næppe rigtig; den angives i millimeter</translation>
     </message>
     <message>
+        <source>%1: a study of this type does not list the design&apos;s parameters and keeps no results to compare</source>
+        <translation>%1: et studie af denne type viser ikke designets parametre og gemmer ingen resultater til sammenligning</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: geometri, det bruger, findes ikke længere på den opdaterede komponent; det bliver stående, markeret som defekt, indtil det får anden geometri</translation>
+    </message>
+    <message>
+        <source>%1: geometry it uses on %2 is not there in these options; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: geometri, det bruger på %2, findes ikke med disse indstillinger; det bliver stående, markeret som defekt, indtil det får anden geometri</translation>
+    </message>
+    <message>
+        <source>%1: geometry that an annotation on %2 uses is no longer on the updated component; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: geometri, som en annotering på %2 bruger, findes ikke længere på den opdaterede komponent; den bliver stående, markeret som defekt, indtil den får anden geometri</translation>
+    </message>
+    <message>
         <source>%1: its flows do not rise from point to point</source>
         <translation>%1: dens strømninger stiger ikke fra punkt til punkt</translation>
+    </message>
+    <message>
+        <source>%1: its mass cannot be measured: %2</source>
+        <translation>%1: dens masse kan ikke måles: %2</translation>
     </message>
     <message>
         <source>%1: its positions do not rise from point to point</source>
@@ -61824,8 +62008,40 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>%1: dens andele stiger ikke fra punkt til punkt</translation>
     </message>
     <message>
+        <source>%1: only a loudspeaker study takes ports, damping material and a crossover</source>
+        <translation>%1: kun et højttalerstudie tager porte, dæmpemateriale og et delefilter</translation>
+    </message>
+    <message>
+        <source>%1: the drivers are in other groups than when it was solved</source>
+        <translation>%1: enhederne er i andre grupper, end da det blev beregnet</translation>
+    </message>
+    <message>
+        <source>%1: the fit lost a filter</source>
+        <translation>%1: tilpasningen mistede et filter</translation>
+    </message>
+    <message>
         <source>%1matching points of a loft along a center line</source>
         <translation>%1matchende punkter i et loft langs en midterlinje</translation>
+    </message>
+    <message>
+        <source>, its Xmax is %1</source>
+        <translation>, dens Xmax er %1</translation>
+    </message>
+    <message>
+        <source>3 dB down</source>
+        <translation>3 dB nede</translation>
+    </message>
+    <message>
+        <source>30° to the right, dB</source>
+        <translation>30° til højre, dB</translation>
+    </message>
+    <message>
+        <source>60° to the right, dB</source>
+        <translation>60° til højre, dB</translation>
+    </message>
+    <message>
+        <source>90° to the right, dB</source>
+        <translation>90° til højre, dB</translation>
     </message>
     <message>
         <source>; generated by %1
@@ -61834,6 +62050,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>; genereret af %1
 
 </translation>
+    </message>
+    <message>
+        <source>A cone counts as rigid. Above the frequency where its circumference is two wavelengths it breaks up into parts: give its measured curve in Driver Data.</source>
+        <translation>En membran regnes for stiv. Over den frekvens, hvor dens omkreds er to bølgelængder, brydes den op i dele: angiv dens målte kurve i Enhedsdata.</translation>
     </message>
     <message>
         <source>A point: the corner&apos;s chamfer (%1) does not fit on its lines.</source>
@@ -61852,8 +62072,56 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Et punkt: hjørnets radius skal være større end nul.</translation>
     </message>
     <message>
+        <source>A sensitivity read from a file is taken as given for 2.83 V, also where the file means 1 W.</source>
+        <translation>En følsomhed læst fra en fil regnes for angivet ved 2,83 V, også hvor filen mener 1 W.</translation>
+    </message>
+    <message>
+        <source>A wall is %1 mm behind the inner end of %2. If the port bends there, pick the rim of its inner end.</source>
+        <translation>En væg er %1 mm bag den indre ende af %2. Hvis porten bøjer dér, så vælg randen af dens indre ende.</translation>
+    </message>
+    <message>
+        <source>Above about %1 Hz the cone of %2 no longer moves as one piece: its own measured curve in Driver Data is better there.</source>
+        <translation>Over cirka %1 Hz bevæger membranen i %2 sig ikke længere som ét stykke: dens egen målte kurve i Enhedsdata er bedre dér.</translation>
+    </message>
+    <message>
         <source>Accept the trial terms first.</source>
         <translation>Accepter først prøvevilkårene.</translation>
+    </message>
+    <message>
+        <source>Active Delay</source>
+        <translation>Aktiv forsinkelse</translation>
+    </message>
+    <message>
+        <source>Active Equalizer</source>
+        <translation>Aktiv equalizer</translation>
+    </message>
+    <message>
+        <source>Active Gain</source>
+        <translation>Aktiv forstærkning</translation>
+    </message>
+    <message>
+        <source>Active High-Pass</source>
+        <translation>Aktivt højpas</translation>
+    </message>
+    <message>
+        <source>Active Low-Pass</source>
+        <translation>Aktivt lavpas</translation>
+    </message>
+    <message>
+        <source>Air and Walls</source>
+        <translation>Luft og vægge</translation>
+    </message>
+    <message>
+        <source>Air and Walls leaves out leaks and the friction in a port between two chambers; Box Response has both. Radiation leaves out the sound of the leaks, as it is not known where they are.</source>
+        <translation>Luft og vægge udelader utætheder og friktionen i en port mellem to kamre; Kabinetrespons har begge dele. Udstråling udelader lyden fra utæthederne, da det ikke vides, hvor de er.</translation>
+    </message>
+    <message>
+        <source>Air and Walls up to</source>
+        <translation>Luft og vægge op til</translation>
+    </message>
+    <message>
+        <source>All drivers</source>
+        <translation>Alle enheder</translation>
     </message>
     <message>
         <source>An angle is measured between two lines: pick a line.</source>
@@ -61868,16 +62136,312 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Mindst ét vandret område er for smalt til værktøjet og efterlades, som det er: finishbearbejd det med et mindre værktøj.</translation>
     </message>
     <message>
+        <source>Base Plate</source>
+        <translation>Fodplade</translation>
+    </message>
+    <message>
+        <source>Box Response</source>
+        <translation>Kabinetrespons</translation>
+    </message>
+    <message>
+        <source>Box Response, dB</source>
+        <translation>Kabinetrespons, dB</translation>
+    </message>
+    <message>
+        <source>By Box Response</source>
+        <translation>Efter Kabinetrespons</translation>
+    </message>
+    <message>
+        <source>By Radiation</source>
+        <translation>Efter Udstråling</translation>
+    </message>
+    <message>
         <source>Check the values against the supplier&apos;s data.</source>
         <translation>Kontrollér værdierne mod leverandørens data.</translation>
+    </message>
+    <message>
+        <source>Closed at the back</source>
+        <translation>Lukket bagtil</translation>
+    </message>
+    <message>
+        <source>Closed, even delay</source>
+        <translation>Lukket, jævn forsinkelse</translation>
+    </message>
+    <message>
+        <source>Coil wire</source>
+        <translation>Spoletråd</translation>
+    </message>
+    <message>
+        <source>Cone area (Sd)</source>
+        <translation>Membranareal (Sd)</translation>
+    </message>
+    <message>
+        <source>Connect half-lap</source>
+        <translation>Forbind: Bladsamling</translation>
+    </message>
+    <message>
+        <source>Connect housing</source>
+        <translation>Forbind: Indfældning</translation>
+    </message>
+    <message>
+        <source>Connect notch</source>
+        <translation>Forbind: Udskæring</translation>
+    </message>
+    <message>
+        <source>Cope of %1 taken off</source>
+        <translation>Udklinkning af %1 fjernet</translation>
+    </message>
+    <message>
+        <source>Cope of %1 to %2</source>
+        <translation>Udklinkning af %1 til %2</translation>
+    </message>
+    <message>
+        <source>Directivity index, dB</source>
+        <translation>Retningsindeks, dB</translation>
     </message>
     <message>
         <source>Dissolve the mount of %1</source>
         <translation>Opløs monteringen af %1</translation>
     </message>
     <message>
+        <source>Distortion, a warm voice coil, turbulence in a port and the room are left out.</source>
+        <translation>Forvrængning, en varm svingspole, turbulens i en port og rummet er udeladt.</translation>
+    </message>
+    <message>
+        <source>Driver group</source>
+        <translation>Enhedsgruppe</translation>
+    </message>
+    <message>
+        <source>Edit Driver Data of %1</source>
+        <translation>Redigér enhedsdata for %1</translation>
+    </message>
+    <message>
         <source>Edit Flow Data of %1</source>
         <translation>Rediger strømningsdata for %1</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 comes to no other member: there is nothing to cope it to</source>
+        <translation>Ende %1 af %2 når ikke hen til noget andet element: der er intet at udklinke den til</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not come to %3</source>
+        <translation>Ende %1 af %2 når ikke hen til %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not meet %3</source>
+        <translation>Ende %1 af %2 møder ikke %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 does not reach %3, and it cannot be made longer: %4</source>
+        <translation>Ende %1 af %2 når ikke %3, og den kan ikke gøres længere: %4</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate already: %3</source>
+        <translation>Ende %1 af %2 har allerede en plade: %3</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has a plate: it goes on a square end (make it level, or remove it first)</source>
+        <translation>Ende %1 af %2 har en plade: den sidder på en vinkelret ende (gør den vandret, eller fjern den først)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: remove it before a plate goes there</source>
+        <translation>Ende %1 af %2 har en endehætte: fjern den, før der sættes en plade på</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: a plate goes on a square end</source>
+        <translation>Ende %1 af %2 er udklinket: en plade sidder på en vinkelret ende</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is coped: an end cap goes on a square end</source>
+        <translation>Ende %1 af %2 er udklinket: en endehætte sidder på en vinkelret ende</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: a plate goes on a square end, or level</source>
+        <translation>Ende %1 af %2 er skåret i gering: en plade sidder på en vinkelret ende eller vandret</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is not coped</source>
+        <translation>Ende %1 af %2 er ikke udklinket</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other member: an end plate is bolted to one (a base plate goes on a free end)</source>
+        <translation>Ende %1 af %2 møder intet andet element: en endeplade boltes til et (en fodplade sidder på en fri ende)</translation>
+    </message>
+    <message>
+        <source>End Plate</source>
+        <translation>Endeplade</translation>
+    </message>
+    <message>
+        <source>Equivalent volume (Vas)</source>
+        <translation>Ækvivalentvolumen (Vas)</translation>
+    </message>
+    <message>
+        <source>Farthest from the target</source>
+        <translation>Længst fra målet</translation>
+    </message>
+    <message>
+        <source>Fastest air from 20 Hz up</source>
+        <translation>Hurtigste luft fra 20 Hz og op</translation>
+    </message>
+    <message>
+        <source>Fit %1 to Target</source>
+        <translation>Tilpas %1 til mål</translation>
+    </message>
+    <message>
+        <source>Flow resistivity</source>
+        <translation>Strømningsresistivitet</translation>
+    </message>
+    <message>
+        <source>Follow the initial folder</source>
+        <translation>Brug den oprindelige mappe</translation>
+    </message>
+    <message>
+        <source>Force factor (Bl)</source>
+        <translation>Kraftfaktor (Bl)</translation>
+    </message>
+    <message>
+        <source>Group delay, ms</source>
+        <translation>Gruppeløbetid, ms</translation>
+    </message>
+    <message>
+        <source>High Shelf</source>
+        <translation>Høj shelf</translation>
+    </message>
+    <message>
+        <source>High shelf</source>
+        <translation>Høj shelf</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw of the list fits the thread of the hole that is there; it gets no screw</source>
+        <translation>Hul %1: ingen skrue på listen passer til gevindet i det hul, der er der; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: no screw size fits the component&apos;s hole; it gets no screw</source>
+        <translation>Hul %1: ingen skruestørrelse passer til komponentens hul; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the chosen screw does not fit the hole that is there; it gets no screw</source>
+        <translation>Hul %1: den valgte skrue passer ikke til det hul, der er der; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the component&apos;s hole is too narrow for the %2 screw of the hole that is there; it gets no screw</source>
+        <translation>Hul %1: komponentens hul er for smalt til %2-skruen i det hul, der er der; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has an %2 thread, which the chosen screw size does not fit; it gets no screw</source>
+        <translation>Hul %1: det hul, der er der, har et %2-gevind, som den valgte skruestørrelse ikke passer til; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there has no thread and does not go through; it gets no screw</source>
+        <translation>Hul %1: det hul, der er der, har intet gevind og går ikke igennem; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is too narrow for an %2 screw; it gets no screw</source>
+        <translation>Hul %1: det hul, der er der, er for smalt til en %2-skrue; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Hole %1: the hole that is there is wider than the %2 nut; it gets no screw</source>
+        <translation>Hul %1: det hul, der er der, er bredere end %2-møtrikken; det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>Impedance Correction</source>
+        <translation>Impedanskorrektion</translation>
+    </message>
+    <message>
+        <source>Impedance at amplifier %1, Ω</source>
+        <translation>Impedans ved forstærker %1, Ω</translation>
+    </message>
+    <message>
+        <source>Inverted Polarity</source>
+        <translation>Vendt polaritet</translation>
+    </message>
+    <message>
+        <source>Its resonance</source>
+        <translation>Dens resonans</translation>
+    </message>
+    <message>
+        <source>Largest excursion (Xmax)</source>
+        <translation>Største udsving (Xmax)</translation>
+    </message>
+    <message>
+        <source>Largest excursion from 20 Hz up</source>
+        <translation>Største udsving fra 20 Hz og op</translation>
+    </message>
+    <message>
+        <source>Largest level, dB</source>
+        <translation>Største niveau, dB</translation>
+    </message>
+    <message>
+        <source>Level Reduction</source>
+        <translation>Niveausænkning</translation>
+    </message>
+    <message>
+        <source>Level ahead, dB</source>
+        <translation>Niveau fremad, dB</translation>
+    </message>
+    <message>
+        <source>Level in the middle</source>
+        <translation>Niveau i midten</translation>
+    </message>
+    <message>
+        <source>Level with the air and the walls, dB</source>
+        <translation>Niveau med luften og væggene, dB</translation>
+    </message>
+    <message>
+        <source>List the Parts of %1</source>
+        <translation>Vis delene i %1</translation>
+    </message>
+    <message>
+        <source>Loss factor</source>
+        <translation>Tabsfaktor</translation>
+    </message>
+    <message>
+        <source>Loudspeaker: the response of the box, the air and the walls inside it and the sound around it</source>
+        <translation>Højttaler: kabinettets respons, luften og væggene i det og lyden omkring det</translation>
+    </message>
+    <message>
+        <source>Low Shelf</source>
+        <translation>Lav shelf</translation>
+    </message>
+    <message>
+        <source>Low shelf</source>
+        <translation>Lav shelf</translation>
+    </message>
+    <message>
+        <source>Lowest impedance</source>
+        <translation>Laveste impedans</translation>
+    </message>
+    <message>
+        <source>Lowest impedance allowed</source>
+        <translation>Laveste tilladte impedans</translation>
+    </message>
+    <message>
+        <source>Machined in this assembly: the component&apos;s design policy keeps it from referencing other components.</source>
+        <translation>Bearbejdet i denne samling: komponentens designpolitik forhindrer den i at referere til andre komponenter.</translation>
+    </message>
+    <message>
+        <source>Measured impedance</source>
+        <translation>Målt impedans</translation>
+    </message>
+    <message>
+        <source>Measured level</source>
+        <translation>Målt niveau</translation>
+    </message>
+    <message>
+        <source>Mechanical resistance (Rms)</source>
+        <translation>Mekanisk modstand (Rms)</translation>
+    </message>
+    <message>
+        <source>Moving mass (Mms)</source>
+        <translation>Bevægelig masse (Mms)</translation>
+    </message>
+    <message>
+        <source>Panel mode</source>
+        <translation>Panelets egenform</translation>
+    </message>
+    <message>
+        <source>Panel that moves the most</source>
+        <translation>Panel, der bevæger sig mest</translation>
     </message>
     <message>
         <source>Point %1: the corner&apos;s chamfer (%2) does not fit on its lines.</source>
@@ -61896,6 +62460,34 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Punkt %1: hjørnets radius skal være større end nul.</translation>
     </message>
     <message>
+        <source>Q by absorption</source>
+        <translation>Q for absorption</translation>
+    </message>
+    <message>
+        <source>Q by leaks</source>
+        <translation>Q for utætheder</translation>
+    </message>
+    <message>
+        <source>Q by the ports&apos; friction</source>
+        <translation>Q for portenes friktion</translation>
+    </message>
+    <message>
+        <source>Radiation from and to</source>
+        <translation>Udstråling fra og til</translation>
+    </message>
+    <message>
+        <source>Rated impedance</source>
+        <translation>Nominel impedans</translation>
+    </message>
+    <message>
+        <source>Rated power</source>
+        <translation>Nominel effekt</translation>
+    </message>
+    <message>
+        <source>Remove Driver Data of %1</source>
+        <translation>Fjern enhedsdata for %1</translation>
+    </message>
+    <message>
         <source>Remove Flow Data of %1</source>
         <translation>Fjern strømningsdata for %1</translation>
     </message>
@@ -61904,8 +62496,52 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Fjern monteringen af %1</translation>
     </message>
     <message>
+        <source>Resonance Correction</source>
+        <translation>Resonanskorrektion</translation>
+    </message>
+    <message>
+        <source>Resonance frequency (Fs)</source>
+        <translation>Resonansfrekvens (Fs)</translation>
+    </message>
+    <message>
+        <source>Set Driver Data of %1</source>
+        <translation>Angiv enhedsdata for %1</translation>
+    </message>
+    <message>
         <source>Set Flow Data of %1</source>
         <translation>Angiv strømningsdata for %1</translation>
+    </message>
+    <message>
+        <source>Showing results for &quot;%1&quot;</source>
+        <translation>Viser resultater for “%1”</translation>
+    </message>
+    <message>
+        <source>Sound power, dB</source>
+        <translation>Lydeffekt, dB</translation>
+    </message>
+    <message>
+        <source>Splice Plate</source>
+        <translation>Laskeplade</translation>
+    </message>
+    <message>
+        <source>Standing wave</source>
+        <translation>Stående bølge</translation>
+    </message>
+    <message>
+        <source>Suspension compliance (Cms)</source>
+        <translation>Ophængets eftergivelighed (Cms)</translation>
+    </message>
+    <message>
+        <source>Target from and to</source>
+        <translation>Mål fra og til</translation>
+    </message>
+    <message>
+        <source>The air in %1 goes %2 m/s at %3 Hz: above %4 m/s it is heard as a noise.</source>
+        <translation>Luften i %1 bevæger sig %2 m/s ved %3 Hz: over %4 m/s høres den som støj.</translation>
+    </message>
+    <message>
+        <source>The box stands</source>
+        <translation>Kabinettet står</translation>
     </message>
     <message>
         <source>The code that clamps the B head must be one block of printable characters.</source>
@@ -62068,6 +62704,26 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Koden, der slår underspindlens C-akse til, indeholder noget, som MitCad ikke udfylder: kun %1 i den levende spindels koder.</translation>
     </message>
     <message>
+        <source>The coil&apos;s own resistance</source>
+        <translation>Spolens egen modstand</translation>
+    </message>
+    <message>
+        <source>The cone of %1 goes %2 mm at %3 Hz, past its largest excursion of %4 mm.</source>
+        <translation>Membranen i %1 bevæger sig %2 mm ved %3 Hz, mere end sit største udsving på %4 mm.</translation>
+    </message>
+    <message>
+        <source>The damping material %1 is in no chamber of the box and is left out.</source>
+        <translation>Dæmpematerialet %1 er ikke i noget kammer i kabinettet og er udeladt.</translation>
+    </message>
+    <message>
+        <source>The losses of the box are usual starting values, not this box&apos;s: change them when its impedance has been measured.</source>
+        <translation>Kabinettets tab er sædvanlige startværdier, ikke dette kabinets: ændr dem, når dets impedans er målt.</translation>
+    </message>
+    <message>
+        <source>The measured level of %1 ends at %2 Hz: above it the calculated one is shown.</source>
+        <translation>Det målte niveau for %1 slutter ved %2 Hz: over det vises det beregnede.</translation>
+    </message>
+    <message>
         <source>The pattern&apos;s first count must be at least 1.</source>
         <translation>Mønstrets første antal skal være mindst 1.</translation>
     </message>
@@ -62120,6 +62776,54 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Overfræserens radius skal være større end nul.</translation>
     </message>
     <message>
+        <source>The slit of up to %1 mm around the frame of %2 counts as sealed: a gasket has to close it.</source>
+        <translation>Spalten på op til %1 mm omkring rammen på %2 regnes for tæt: en pakning skal lukke den.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and %3 more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Værktøjet går lige ned ved X%1 Y%2 og %3 steder mere: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2 and 1 more place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Værktøjet går lige ned ved X%1 Y%2 og 1 sted mere: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down at X%1 Y%2: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Værktøjet går lige ned ved X%1 Y%2: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in %1 places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Værktøjet går lige ned på %1 steder: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down in 1 place: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>Værktøjet går lige ned på 1 sted: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</translation>
+    </message>
+    <message>
+        <source>The walls carry each driver&apos;s mass as its bodies are drawn, with their materials: a driver drawn too light or too heavy moves the panels&apos; frequencies.</source>
+        <translation>Væggene bærer hver enheds masse, som dens legemer er tegnet, med deres materialer: en enhed, der er tegnet for let eller for tung, flytter panelernes frekvenser.</translation>
+    </message>
+    <message>
+        <source>The walls move</source>
+        <translation>Væggene bevæger sig</translation>
+    </message>
+    <message>
+        <source>The walls&apos; materials count alike in every direction, wood too, and glued joints as solid. A real board is stiffer along its grain.</source>
+        <translation>Væggenes materialer regnes for ens i alle retninger, også træ, og limede samlinger for massive. En rigtig plade er stivere langs årerne.</translation>
+    </message>
+    <message>
+        <source>The walls&apos; vibration has not been compared with measurements: take the panels&apos; frequencies and levels as a guide.</source>
+        <translation>Væggenes vibration er ikke sammenlignet med målinger: tag panelernes frekvenser og niveauer som en rettesnor.</translation>
+    </message>
+    <message>
+        <source>The way to the listener</source>
+        <translation>Retningen mod lytteren</translation>
+    </message>
+    <message>
+        <source>The way up</source>
+        <translation>Retningen op</translation>
+    </message>
+    <message>
         <source>This post has no command for a clockwise spindle.</source>
         <translation>Denne postprocessor har ingen kommando til en spindel med uret.</translation>
     </message>
@@ -62140,6 +62844,38 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>Denne postprocessor har ingen kommando til tågekøling.</translation>
     </message>
     <message>
+        <source>Use Source Name of %1</source>
+        <translation>Brug kildens navn for %1</translation>
+    </message>
+    <message>
+        <source>Vented, a little uneven</source>
+        <translation>Ventileret, lidt ujævn</translation>
+    </message>
+    <message>
+        <source>Voice coil diameter</source>
+        <translation>Svingspolens diameter</translation>
+    </message>
+    <message>
+        <source>Voice coil inductance (Le)</source>
+        <translation>Svingspolens induktans (Le)</translation>
+    </message>
+    <message>
+        <source>Voice coil resistance (Re)</source>
+        <translation>Svingspolens modstand (Re)</translation>
+    </message>
+    <message>
+        <source>Walls beside the drivers, dB</source>
+        <translation>Vægge i forhold til enhederne, dB</translation>
+    </message>
+    <message>
+        <source>Weld Frame</source>
+        <translation>Svejs ramme</translation>
+    </message>
+    <message>
+        <source>With several driver groups a panel&apos;s speed is the sum of what each group gives it: the panel moves at most that much.</source>
+        <translation>Med flere enhedsgrupper er et panels hastighed summen af det, hver gruppe giver det: panelet bevæger sig højst så meget.</translation>
+    </message>
+    <message>
         <source>a %1 entity cannot be measured: a selection is a face, edge, vertex, body, plane, axis, point, sketch curve or sketch point</source>
         <translation>en enhed af typen %1 kan ikke måles: et valg er en flade, en kant, et hjørnepunkt, et legeme, et plan, en akse, et punkt, en skitsekurve eller et skitsepunkt</translation>
     </message>
@@ -62148,8 +62884,80 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en %1-ramme har ingen højde (kun en gitter-, fod- eller skaftramme har det)</translation>
     </message>
     <message>
+        <source>a %1 joins two members: pick the second one</source>
+        <translation>%1 forbinder to elementer: vælg det andet</translation>
+    </message>
+    <message>
+        <source>a Linkwitz-Riley filter is of the second or the fourth order</source>
+        <translation>et Linkwitz-Riley-filter er af anden eller fjerde orden</translation>
+    </message>
+    <message>
         <source>a Tangent constraint at an end of the path ties it to other geometry: make that end Tangent or delete the constraint, then convert</source>
         <translation>en Tangent-begrænsning ved en ende af stien binder den til anden geometri: gør den ende Tangent eller slet begrænsningen, og konverter derefter</translation>
+    </message>
+    <message>
+        <source>a band-pass must end at a higher frequency than it begins</source>
+        <translation>et båndpas skal slutte ved en højere frekvens, end det begynder</translation>
+    </message>
+    <message>
+        <source>a body has two damping materials</source>
+        <translation>et legeme har to dæmpematerialer</translation>
+    </message>
+    <message>
+        <source>a body is given by its name, or by its name and its occurrence</source>
+        <translation>et legeme angives med sit navn eller med sit navn og sin forekomst</translation>
+    </message>
+    <message>
+        <source>a body is not a body of %1</source>
+        <translation>et legeme er ikke et legeme i %1</translation>
+    </message>
+    <message>
+        <source>a bolt hole does not reach the member</source>
+        <translation>et bolthul når ikke ind i elementet</translation>
+    </message>
+    <message>
+        <source>a bolt of %1 mm is too short for what it holds together</source>
+        <translation>en bolt på %1 mm er for kort til det, den holder sammen</translation>
+    </message>
+    <message>
+        <source>a bolt&apos;s head does not lie flat on the plate</source>
+        <translation>en bolts hoved ligger ikke plant på pladen</translation>
+    </message>
+    <message>
+        <source>a chamber has no air in it</source>
+        <translation>et kammer har ingen luft i sig</translation>
+    </message>
+    <message>
+        <source>a chamber&apos;s damping material needs a flow resistivity and cannot fill more than the chamber</source>
+        <translation>et kammers dæmpemateriale skal have en strømningsresistivitet og kan ikke fylde mere end kammeret</translation>
+    </message>
+    <message>
+        <source>a component is a driver or a passive_radiator</source>
+        <translation>en komponent er en driver eller en passive_radiator</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a face: place takes edges, distances and an angle</source>
+        <translation>en komponent er monteret på en flade: place tager kanter, afstande og en vinkel</translation>
+    </message>
+    <message>
+        <source>a component is mounted on a flat face: click one</source>
+        <translation>en komponent monteres på en plan flade: klik på en</translation>
+    </message>
+    <message>
+        <source>a component is not mounted on itself: click a face of another component</source>
+        <translation>en komponent monteres ikke på sig selv: klik på en flade på en anden komponent</translation>
+    </message>
+    <message>
+        <source>a cone needs a direction to move along</source>
+        <translation>en membran skal have en retning at bevæge sig i</translation>
+    </message>
+    <message>
+        <source>a cone&apos;s faces in the box do not fit its moving area: check its faces and its direction</source>
+        <translation>en membrans flader i kabinettet passer ikke til dens bevægelige areal: kontrollér dens flader og dens retning</translation>
+    </message>
+    <message>
+        <source>a cone, a port&apos;s mouth or a panel has no face on the outer surface</source>
+        <translation>en membran, en ports munding eller et panel har ingen flade på den ydre overflade</translation>
     </message>
     <message>
         <source>a constraint ties the path to other geometry: delete it first, then convert</source>
@@ -62158,6 +62966,26 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a construction plane, axis or point it uses is in another component, linked there so it follows that datum and its component&apos;s placement</source>
         <translation>et konstruktionsplan, en akse eller et punkt, den bruger, er i en anden komponent, forbundet der, så den følger det datum og dets komponents placering</translation>
+    </message>
+    <message>
+        <source>a cope is cut to another member: pick it</source>
+        <translation>en udklinkning skæres til et andet element: vælg det</translation>
+    </message>
+    <message>
+        <source>a coped end&apos;s template is no Flat Pattern and takes no face</source>
+        <translation>en skabelon for en udklinket ende er ingen udfoldning og tager ingen flade</translation>
+    </message>
+    <message>
+        <source>a countersunk screw does not sit in a plate&apos;s plain hole: choose another bolt</source>
+        <translation>en undersænket skrue passer ikke i en plades glatte hul: vælg en anden bolt</translation>
+    </message>
+    <message>
+        <source>a damping material needs a flow resistivity over zero</source>
+        <translation>et dæmpemateriale skal have en strømningsresistivitet over nul</translation>
+    </message>
+    <message>
+        <source>a direction must be finite and not zero</source>
+        <translation>en retning skal være endelig og ikke nul</translation>
     </message>
     <message>
         <source>a draft from a parting line on both sides of it has no other side to choose</source>
@@ -62178,6 +63006,34 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a drilling cycle in polar coordinate interpolation</source>
         <translation>en boringscyklus i polarkoordinatinterpolation</translation>
+    </message>
+    <message>
+        <source>a driver group of the crossover has no name</source>
+        <translation>en enhedsgruppe i delefilteret har intet navn</translation>
+    </message>
+    <message>
+        <source>a driver has no response at some of the crossover&apos;s frequencies</source>
+        <translation>en enhed har ingen respons ved nogle af delefilterets frekvenser</translation>
+    </message>
+    <message>
+        <source>a driver has no sound at a frequency of the target</source>
+        <translation>en enhed har ingen lyd ved en af målets frekvenser</translation>
+    </message>
+    <message>
+        <source>a driver is closed at its back or not: true or false</source>
+        <translation>en enhed er lukket bagtil eller ej: true eller false</translation>
+    </message>
+    <message>
+        <source>a driver is in the crossover twice</source>
+        <translation>en enhed er i delefilteret to gange</translation>
+    </message>
+    <message>
+        <source>a driver or port opens into a chamber that is not there</source>
+        <translation>en enhed eller port åbner ind i et kammer, der ikke findes</translation>
+    </message>
+    <message>
+        <source>a driver&apos;s file ends with .wdr, .frd or .zma</source>
+        <translation>en enhedsfil slutter på .wdr, .frd eller .zma</translation>
     </message>
     <message>
         <source>a face found again after a change in %1. MitCad used the face it found in its place; Auto Fix in the feature&apos;s context menu writes that face into the feature and clears this warning</source>
@@ -62204,8 +63060,40 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en R2000- eller R2004-fil har ingen multiledelinjer eller multiledelinjestilarter</translation>
     </message>
     <message>
+        <source>a filter has %1 parts and %2 values for them</source>
+        <translation>et filter har %1 dele og %2 værdier til dem</translation>
+    </message>
+    <message>
+        <source>a filter is of the first to the fourth order</source>
+        <translation>et filter er af første til fjerde orden</translation>
+    </message>
+    <message>
+        <source>a filter&apos;s frequency, impedance and quality must be over zero</source>
+        <translation>et filters frekvens, impedans og godhed skal være over nul</translation>
+    </message>
+    <message>
         <source>a fold: its line a line of its sketch, the side that stays, its direction and its place against the line from its faces on the stored bodies</source>
         <translation>en fold: dens linje som en linje i dens skitse, siden, der bliver liggende, dens retning og dens placering i forhold til linjen ud fra dens flader på de lagrede legemer</translation>
+    </message>
+    <message>
+        <source>a frame plate&apos;s mount frames are its seat, bolt1, nut1 and so on, one pair for each hole</source>
+        <translation>en rammeplades monteringsrammer er dens seat, bolt1, nut1 og så videre, ét par for hvert hul</translation>
+    </message>
+    <message>
+        <source>a frequency is not over zero</source>
+        <translation>en frekvens er ikke over nul</translation>
+    </message>
+    <message>
+        <source>a frequency lies outside the range the air inside was calculated for</source>
+        <translation>en frekvens ligger uden for det område, luften indeni blev beregnet for</translation>
+    </message>
+    <message>
+        <source>a frequency must be over zero</source>
+        <translation>en frekvens skal være over nul</translation>
+    </message>
+    <message>
+        <source>a frequency needs a value beside it</source>
+        <translation>en frekvens skal have en værdi ved siden af sig</translation>
     </message>
     <message>
         <source>a guide curve of it is not a sketch read</source>
@@ -62214,6 +63102,50 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>a guide curve of it was not read</source>
         <translation>en af dens styrekurver blev ikke læst</translation>
+    </message>
+    <message>
+        <source>a gusset has no holes</source>
+        <translation>en knudeplade har ingen huller</translation>
+    </message>
+    <message>
+        <source>a gusset joins two members</source>
+        <translation>en knudeplade forbinder to elementer</translation>
+    </message>
+    <message>
+        <source>a gusset stands in the corner of two members: %1 meets no other member there</source>
+        <translation>en knudeplade står i hjørnet mellem to elementer: %1 møder intet andet element der</translation>
+    </message>
+    <message>
+        <source>a hole breaks through the edge of the face</source>
+        <translation>et hul bryder gennem fladens kant</translation>
+    </message>
+    <message>
+        <source>a hole is %1 mm from the edge of the plate: at least %2 mm keeps it clear</source>
+        <translation>et hul er %1 mm fra pladens kant: mindst %2 mm holder det fri</translation>
+    </message>
+    <message>
+        <source>a hole meets the member&apos;s wall</source>
+        <translation>et hul rammer elementets væg</translation>
+    </message>
+    <message>
+        <source>a hole of the plate does not reach %1</source>
+        <translation>et hul i pladen når ikke %1</translation>
+    </message>
+    <message>
+        <source>a hole of the plate has nothing behind it</source>
+        <translation>et hul i pladen har intet bag sig</translation>
+    </message>
+    <message>
+        <source>a hole that is there is not deep enough for the screw: it gets no screw</source>
+        <translation>et hul, der er der, er ikke dybt nok til skruen: det får ingen skrue</translation>
+    </message>
+    <message>
+        <source>a hole that is there is too wide for the hole chosen: set Hole to Auto to use it as it is, or choose a larger size</source>
+        <translation>et hul, der er der, er for bredt til det valgte hul: sæt Hul til Automatisk for at bruge det, som det er, eller vælg en større størrelse</translation>
+    </message>
+    <message>
+        <source>a housing takes an end on a side: these members cross</source>
+        <translation>Indfældning: enden af det ene element skal møde siden af det andet, men disse elementer krydser hinanden</translation>
     </message>
     <message>
         <source>a later feature, such as a joint, moves the picked geometry relative to the sketch&apos;s component, so a linked projection would not stay where the geometry is shown: project it without Projection Link</source>
@@ -62228,16 +63160,136 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en lov for vejen %1 har ingen kilde</translation>
     </message>
     <message>
+        <source>a level must lie between -300 and 300 dB</source>
+        <translation>et niveau skal ligge mellem -300 og 300 dB</translation>
+    </message>
+    <message>
+        <source>a level reduction, a notch&apos;s depth and a delay cannot be below zero</source>
+        <translation>en niveausænkning, en notchs dybde og en forsinkelse kan ikke være under nul</translation>
+    </message>
+    <message>
         <source>a local section is cut in a base, projected or auxiliary view</source>
         <translation>et lokalt snit skæres i en basisvisning, en projiceret visning eller en hjælpevisning</translation>
+    </message>
+    <message>
+        <source>a loss must be zero or more</source>
+        <translation>et tab skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>a loudspeaker study has a solve of its own</source>
+        <translation>et højttalerstudie har sin egen beregning</translation>
     </message>
     <message>
         <source>a measured mass of the inserted design is left out: what it was set on is not in the copy</source>
         <translation>en målt masse i det indsatte design udelades: det, den var sat på, er ikke i kopien</translation>
     </message>
     <message>
+        <source>a member is not cut to itself</source>
+        <translation>et element skæres ikke til sig selv</translation>
+    </message>
+    <message>
+        <source>a member of the cope is gone</source>
+        <translation>et af udklinkningens elementer er væk</translation>
+    </message>
+    <message>
+        <source>a mode of the walls does not move all of them</source>
+        <translation>en af væggenes egenformer bevæger dem ikke alle</translation>
+    </message>
+    <message>
+        <source>a mode of the walls needs a frequency and a mass over zero</source>
+        <translation>en egenform for væggene skal have en frekvens og en masse over nul</translation>
+    </message>
+    <message>
         <source>a mount frame&apos;s body is not in the component</source>
         <translation>en monteringsrammes legeme er ikke i komponenten</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: move the component, or set Hole to None</source>
+        <translation>et monteringshul ligger forbi fladens kant eller over en åbning i den: flyt komponenten, eller sæt Hul til Ingen</translation>
+    </message>
+    <message>
+        <source>a mount hole is past the edge of the face or over an opening in it: no hole is made there</source>
+        <translation>et monteringshul ligger forbi fladens kant eller over en åbning i den: der laves intet hul der</translation>
+    </message>
+    <message>
+        <source>a mount hole placed on an existing hole is no longer used: place the component again</source>
+        <translation>et monteringshul, der er placeret på et eksisterende hul, bruges ikke længere: placer komponenten igen</translation>
+    </message>
+    <message>
+        <source>a mounted component lies on the face: place takes no offset, flip or alignment</source>
+        <translation>en monteret komponent ligger på fladen: place tager ingen forskydning, vending eller justering</translation>
+    </message>
+    <message>
+        <source>a newer version of the program wrote them</source>
+        <translation>en nyere version af programmet har skrevet dem</translation>
+    </message>
+    <message>
+        <source>a panel&apos;s face inside the box does not lie on the box&apos;s walls</source>
+        <translation>et panels flade inde i kabinettet ligger ikke på kabinettets vægge</translation>
+    </message>
+    <message>
+        <source>a passive radiator cannot be closed at its back: the air of the box moves it</source>
+        <translation>en passiv radiator kan ikke være lukket bagtil: luften i kabinettet bevæger den</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no %1</source>
+        <translation>en passiv radiator har ikke %1</translation>
+    </message>
+    <message>
+        <source>a passive radiator has no voice coil</source>
+        <translation>en passiv radiator har ingen svingspole</translation>
+    </message>
+    <message>
+        <source>a picked curve has no size</source>
+        <translation>en valgt kurve har ingen størrelse</translation>
+    </message>
+    <message>
+        <source>a picked face of a body has no surface to take</source>
+        <translation>en valgt flade på et legeme har ingen overflade at bruge</translation>
+    </message>
+    <message>
+        <source>a picked face of a body is gone</source>
+        <translation>en valgt flade på et legeme er væk</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 has no surface to take</source>
+        <translation>en valgt flade på legemet %1 har ingen overflade at bruge</translation>
+    </message>
+    <message>
+        <source>a picked face of body %1 is gone</source>
+        <translation>en valgt flade på legemet %1 er væk</translation>
+    </message>
+    <message>
+        <source>a place on a face is measured from two of its edges: give both</source>
+        <translation>et sted på en flade måles fra to af dens kanter: angiv begge</translation>
+    </message>
+    <message>
+        <source>a plate cut is made by a frame plate</source>
+        <translation>et pladesnit laves af en rammeplade</translation>
+    </message>
+    <message>
+        <source>a plate has no holes, or 2, 4, 6 or 8 of them</source>
+        <translation>en plade har ingen huller eller 2, 4, 6 eller 8 af dem</translation>
+    </message>
+    <message>
+        <source>a plate joins two different members</source>
+        <translation>en plade forbinder to forskellige elementer</translation>
+    </message>
+    <message>
+        <source>a plate level with a plane names the plane</source>
+        <translation>en plade, der er parallel med et plan, skal angive planet</translation>
+    </message>
+    <message>
+        <source>a port has no name</source>
+        <translation>en port har intet navn</translation>
+    </message>
+    <message>
+        <source>a port needs an opening and a length</source>
+        <translation>en port skal have en åbning og en længde</translation>
+    </message>
+    <message>
+        <source>a port&apos;s outer mouth has no face in the air&apos;s mesh</source>
+        <translation>en ports ydre munding har ingen flade i luftens net</translation>
     </message>
     <message>
         <source>a rapid (G0) in cylindrical interpolation, which the control does not take</source>
@@ -62288,6 +63340,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>et af dens tværsnit blev ikke læst</translation>
     </message>
     <message>
+        <source>a selected face is not flat: select two parallel flat faces of one body</source>
+        <translation>en valgt flade er ikke plan: vælg to parallelle plane flader på ét legeme</translation>
+    </message>
+    <message>
         <source>a selection is an entity (&quot;kind&quot;, &quot;owner&quot;, &quot;name&quot;, &quot;occurrence&quot;) or fields (&quot;body&quot; with &quot;face&quot;, &quot;edge&quot; or &quot;vertex&quot;, &quot;datum&quot;, or &quot;sketch&quot; with &quot;curve&quot; or &quot;point&quot;, with &quot;occurrence&quot;), not both</source>
         <translation>et valg er en enhed (&quot;kind&quot;, &quot;owner&quot;, &quot;name&quot;, &quot;occurrence&quot;) eller felter (&quot;body&quot; med &quot;face&quot;, &quot;edge&quot; eller &quot;vertex&quot;, &quot;datum&quot;, eller &quot;sketch&quot; med &quot;curve&quot; eller &quot;point&quot;, med &quot;occurrence&quot;), ikke begge dele</translation>
     </message>
@@ -62304,6 +63360,14 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en skitseret bukning på en plade, som ingen indlæst plan basisflange har lavet, er ikke oversat endnu</translation>
     </message>
     <message>
+        <source>a slot is longer than it is wide</source>
+        <translation>en slids er længere, end den er bred</translation>
+    </message>
+    <message>
+        <source>a slot nut goes into a slot of a Build profile: choose Drill or Tapped here</source>
+        <translation>en T-møtrik går i en rille i en profil fra Byg: vælg Bor eller Tapped her</translation>
+    </message>
+    <message>
         <source>a solid %1 takes profiles, not the curve of %2 (%3): only a surface %4 sweeps a curve feature&apos;s curve</source>
         <translation>et massivt legeme %1 tager profiler, ikke kurven fra %2 (%3): kun en overflade %4 fører en kurvefunktions kurve langs en bane</translation>
     </message>
@@ -62312,12 +63376,24 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>et massivt legeme %1 tager skitseprofiler: en kurvefunktions kurve bliver kun til en overflade; lav en overflade, eller tegn profilen i en skitse</translation>
     </message>
     <message>
+        <source>a splice plate joins two members</source>
+        <translation>en laskeplade forbinder to elementer</translation>
+    </message>
+    <message>
+        <source>a splice plate lies on a flat side: a round member has none (join it with end plates)</source>
+        <translation>en laskeplade ligger på en plan side: et rundt element har ingen (saml det med endeplader)</translation>
+    </message>
+    <message>
         <source>a spline of it keeps the points it was drawn through but no curve</source>
         <translation>en af dens splines gemmer de punkter, den blev tegnet gennem, men ingen kurve</translation>
     </message>
     <message>
         <source>a surface finish symbol on the sheet has its finish, a place, a height and its colors only</source>
         <translation>et overfladefinishsymbol på arket har kun sin finish, en placering, en højde og sine farver</translation>
+    </message>
+    <message>
+        <source>a surface has a triangle that is none</source>
+        <translation>en overflade har en trekant, der ikke er en trekant</translation>
     </message>
     <message>
         <source>a table on the sheet has its rows, columns and cells, a place, a text height and its colors only</source>
@@ -62356,6 +63432,18 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>et værktøjsskift i det vippede arbejdsplan</translation>
     </message>
     <message>
+        <source>a value is missing</source>
+        <translation>der mangler en værdi</translation>
+    </message>
+    <message>
+        <source>a value to fit is not in the crossover</source>
+        <translation>en værdi, der skal tilpasses, er ikke i delefilteret</translation>
+    </message>
+    <message>
+        <source>a value to fit needs a lower and a higher limit</source>
+        <translation>en værdi, der skal tilpasses, skal have en nedre og en øvre grænse</translation>
+    </message>
+    <message>
         <source>a vertex found again after a change in %1. MitCad used the vertex it found in its place; Auto Fix in the feature&apos;s context menu writes that vertex into the feature and clears this warning</source>
         <translation>et hjørnepunkt fundet igen efter en ændring i %1. MitCad brugte det fundne hjørnepunkt i stedet; Automatisk korrektion i funktionens kontekstmenu skriver det hjørnepunkt ind i funktionen og fjerner denne advarsel</translation>
     </message>
@@ -62380,6 +63468,18 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en væggs bagkant ligger %1 mm fra, hvor den ville ligge vinkelret bag dens forkant</translation>
     </message>
     <message>
+        <source>a wall, a floor or a plane of symmetry needs a direction</source>
+        <translation>en væg, et gulv eller et symmetriplan skal have en retning</translation>
+    </message>
+    <message>
+        <source>a way of solving is not known</source>
+        <translation>en beregningsmetode er ikke kendt</translation>
+    </message>
+    <message>
+        <source>a weld joins two components: pick another member, or the whole frame</source>
+        <translation>en svejsning forbinder to komponenter: vælg et element mere eller hele rammen</translation>
+    </message>
+    <message>
         <source>added after %1</source>
         <translation>tilføjet efter %1</translation>
     </message>
@@ -62388,8 +63488,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>tilføjet i starten</translation>
     </message>
     <message>
+        <source>against a large wall</source>
+        <translation>op ad en stor væg</translation>
+    </message>
+    <message>
         <source>all its knots are the same, so it has no length</source>
         <translation>alle dens knuder er ens, så den har ingen længde</translation>
+    </message>
+    <message>
+        <source>an amplifier channel has no driver</source>
+        <translation>en forstærkerkanal har ingen enhed</translation>
+    </message>
+    <message>
+        <source>an amplifier channel names a driver that is not there</source>
+        <translation>en forstærkerkanal nævner en enhed, der ikke findes</translation>
     </message>
     <message>
         <source>an annotation of the inserted design is left out: it refers to geometry that is not in the copy</source>
@@ -62440,8 +63552,28 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>en ligningskurve: kurven findes ikke</translation>
     </message>
     <message>
+        <source>an existing hole the component is placed on is gone: place the component again</source>
+        <translation>et eksisterende hul, som komponenten er placeret på, er væk: placer komponenten igen</translation>
+    </message>
+    <message>
         <source>an image of the inserted design is left out: it lies on geometry that is not in the copy</source>
         <translation>et billede i det indsatte design udelades: det ligger på geometri, der ikke er i kopien</translation>
+    </message>
+    <message>
+        <source>an impedance cannot be over a million ohms</source>
+        <translation>en impedans kan ikke være over en million ohm</translation>
+    </message>
+    <message>
+        <source>an impedance correction needs the drivers&apos; voice coil inductance (Le)</source>
+        <translation>en impedanskorrektion kræver enhedernes svingspoleinduktans (Le)</translation>
+    </message>
+    <message>
+        <source>an impedance must be over zero</source>
+        <translation>en impedans skal være over nul</translation>
+    </message>
+    <message>
+        <source>an octave has 1, 2, 3, 4, 6, 8, 12, 16, 24 or %1 frequencies</source>
+        <translation>en oktav har 1, 2, 3, 4, 6, 8, 12, 16, 24 eller %1 frekvenser</translation>
     </message>
     <message>
         <source>an offset has no text</source>
@@ -62466,6 +63598,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>another offset holds that view along that direction already: edit or remove that one</source>
         <translation>en anden forskydning holder allerede den visning i den retning: rediger eller fjern den</translation>
+    </message>
+    <message>
+        <source>another one</source>
+        <translation>et andet</translation>
     </message>
     <message>
         <source>another reference</source>
@@ -62620,8 +63756,20 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
         <translation>som valgt</translation>
     </message>
     <message>
+        <source>as drawn</source>
+        <translation>som tegnet</translation>
+    </message>
+    <message>
+        <source>as drawn, by the parameter %1</source>
+        <translation>som tegnet, efter parameteren %1</translation>
+    </message>
+    <message>
         <source>as in the latest version</source>
         <translation>som i den seneste version</translation>
+    </message>
+    <message>
+        <source>as loud as the drivers can follow</source>
+        <translation>så højt, som enhederne kan følge</translation>
     </message>
     <message>
         <source>as rigid as-built joints to its component&apos;s own geometry</source>
@@ -63562,6 +64710,10 @@ Et MitCad-komponentbibliotek (%2). Hent det i MitCad med Biblioteker &gt; Tilfø
     <message>
         <source>body %1 is named %2, in the design %3</source>
         <translation>legeme %1 hedder %2, i designet %3</translation>
+    </message>
+    <message>
+        <source>body %1 is not a body of %2</source>
+        <translation>legemet %1 er ikke et legeme i %2</translation>
     </message>
     <message>
         <source>body %1 is not a mesh body; mesh_stats counts a mesh body&apos;s triangles</source>
@@ -65026,6 +66178,14 @@ div.setup-notes{white-space:pre-wrap;border:2px solid #000;padding:6px 8px;margi
         <translation>klasser nest for dybt på %1</translation>
     </message>
     <message>
+        <source>click a flat face, or a side of a profile, to mount the component on</source>
+        <translation>klik på en plan flade eller en side af en profil, som komponenten skal monteres på</translation>
+    </message>
+    <message>
+        <source>click where the component goes on the face</source>
+        <translation>klik der, hvor komponenten skal sidde på fladen</translation>
+    </message>
+    <message>
         <source>clipping boundary</source>
         <translation>klipning grænse</translation>
     </message>
@@ -65218,6 +66378,10 @@ ament_package()
     <message>
         <source>component %1 is cut in its own definition; include it at the context occurrence %2</source>
         <translation>komponent %1 er skåret i sin egen definition; inkludere det på kontekst forekomst %2</translation>
+    </message>
+    <message>
+        <source>component %1 of %2 is a coped end&apos;s template: it takes no face and no marks</source>
+        <translation>komponent %1 af %2 er en skabelon for en udklinket ende: den tager ingen flade og ingen mærker</translation>
     </message>
     <message>
         <source>component %1: the name is empty</source>
@@ -65716,8 +66880,16 @@ ament_package()
         <translation>kopier stående på et legeme</translation>
     </message>
     <message>
+        <source>copy %1 does not fit: %2</source>
+        <translation>kopi %1 passer ikke: %2</translation>
+    </message>
+    <message>
         <source>copy %1 is listed more than once</source>
         <translation>copy %1 er opført mere end én gang</translation>
+    </message>
+    <message>
+        <source>copy %1 of %2 lands on no flat face of the component it is mounted on, nor on a side of a profile</source>
+        <translation>kopi %1 af %2 havner ikke på nogen plan flade på den komponent, den er monteret på, og heller ikke på en side af en profil</translation>
     </message>
     <message>
         <source>copy 0 is the original and cannot be skipped</source>
@@ -65764,6 +66936,10 @@ ament_package()
         <translation>hjørneflap</translation>
     </message>
     <message>
+        <source>corner size</source>
+        <translation>hjørnestørrelse</translation>
+    </message>
+    <message>
         <source>corner_relief.depth: the file has none (MitCad does not use it)</source>
         <translation>corner_relief.depth: filen har ingen (MitCad bruger det ikke)</translation>
     </message>
@@ -65786,6 +66962,10 @@ ament_package()
     <message>
         <source>corners is mitre, butt or none, not %1</source>
         <translation>hjørner er mitre, røv eller ingen, ikke %1</translation>
+    </message>
+    <message>
+        <source>corners of %1 mm do not fit on a plate of %2 x %3 mm</source>
+        <translation>hjørner på %1 mm er der ikke plads til på en plade på %2 x %3 mm</translation>
     </message>
     <message>
         <source>corners where three roundings meet are setback patches (G2 corners in the file)</source>
@@ -66176,6 +67356,10 @@ ament_package()
         <translation>cut_scope.context skal navngive ekstruderingens ejerkomponent</translation>
     </message>
     <message>
+        <source>cut_scope.follows is for an explicit scope</source>
+        <translation>cut_scope.follows er til et eksplicit omfang</translation>
+    </message>
+    <message>
         <source>cut_scope.initialize_on_cut must be resolved before Cut</source>
         <translation>cut_scope.initialize_on_cut skal løses før Cut</translation>
     </message>
@@ -66258,6 +67442,10 @@ ament_package()
     <message>
         <source>data stream without compressed records</source>
         <translation>Datastrøm uden komprimerede poster</translation>
+    </message>
+    <message>
+        <source>data this version of MitCad cannot show</source>
+        <translation>data, som denne version af MitCad ikke kan vise</translation>
     </message>
     <message>
         <source>dataset is only for create_material</source>
@@ -66800,6 +67988,14 @@ ament_package()
         <translation>boret fra %1&apos;s flade %2 mm ud af dets skitseplan, på faste steder</translation>
     </message>
     <message>
+        <source>driver data</source>
+        <translation>enhedsdata</translation>
+    </message>
+    <message>
+        <source>driver data of components that are not in the design were left out</source>
+        <translation>enhedsdata for komponenter, der ikke er i designet, blev udeladt</translation>
+    </message>
+    <message>
         <source>duration is 0 minutes</source>
         <translation>varighed er 0 minutter</translation>
     </message>
@@ -66856,8 +68052,20 @@ ament_package()
         <translation>hver kant af to radier en variabel radius af sin egen, omvendt på kanter uden et start hjørne</translation>
     </message>
     <message>
+        <source>each face of the cone needs a finite point and a direction of length 1</source>
+        <translation>hver flade på membranen skal have et endeligt punkt og en retning med længden 1</translation>
+    </message>
+    <message>
+        <source>each face of the cone needs a point and a direction</source>
+        <translation>hver flade på membranen skal have et punkt og en retning</translation>
+    </message>
+    <message>
         <source>each face radiates as if it saw only the surroundings: where faces see each other, as in fins, channels and cavities, the bodies get warmer than shown, their rise up to about twice as large</source>
         <translation>hver flade stråler, som om den kun så omgivelserne: hvor flader ser hinanden, som i ribber, kanaler og hulrum, bliver legemerne varmere end vist, med en stigning op til cirka dobbelt så stor</translation>
+    </message>
+    <message>
+        <source>each measured impedance must be greater than zero</source>
+        <translation>hver målt impedans skal være større end nul</translation>
     </message>
     <message>
         <source>each of its points has one reference or none</source>
@@ -66886,6 +68094,10 @@ ament_package()
     <message>
         <source>each row of a crease table needs an allowance or a deduction, not both</source>
         <translation>hver række i en folder tabel har brug for en godtgørelse eller et fradrag, ikke begge dele</translation>
+    </message>
+    <message>
+        <source>each value of the measured %1 must be a number</source>
+        <translation>hver værdi i den målte %1 skal være et tal</translation>
     </message>
     <message>
         <source>each weld&apos;s length must be greater than zero, got %1</source>
@@ -67078,6 +68290,10 @@ ament_package()
     <message>
         <source>edge count %1 beyond the data</source>
         <translation>kant tæller %1 ud over dataene</translation>
+    </message>
+    <message>
+        <source>edge distance</source>
+        <translation>kantafstand</translation>
     </message>
     <message>
         <source>edge extension</source>
@@ -67468,22 +68684,6 @@ ament_package()
         <translation>ende %1 ikke trimmet: %2</translation>
     </message>
     <message>
-        <source>end %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
-        <translation>ende %1 af %2 har en endehætte: den går på en firkantet ende (fjern hætten først)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end</source>
-        <translation>ende %1 af %2 er forskudt: en endekappe går på en firkantet ende</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
-        <translation>ende %1 af %2 er forskudt: en endekappe går på en firkantet ende (kvadrer den med Ends først)</translation>
-    </message>
-    <message>
-        <source>end %1 of %2 meets no other profile within %3 mm</source>
-        <translation>Ende %1 af %2 opfylder ingen anden profil inden for %3 mm</translation>
-    </message>
-    <message>
         <source>end %1 square (its trim&apos;s neighbor in line, or a cut through it)</source>
         <translation>ende %1 firkant (dets trim er nabo i linje, eller et snit gennem det)</translation>
     </message>
@@ -67496,32 +68696,12 @@ ament_package()
         <translation>ende %1 trimmet til naboens to stykker (%2)</translation>
     </message>
     <message>
-        <source>end %1&apos;s cut back must be zero or more</source>
-        <translation>end %1&apos;s cut back skal være nul eller mere</translation>
-    </message>
-    <message>
         <source>end %1: its stored end face is %2 mm off its trim&apos;s %3 (flags %4); cut along the stored face</source>
         <translation>ende %1: dens lagrede endeflade er %2 mm fra dens trims %3 (flags %4); skåret langs den gemte overflade</translation>
     </message>
     <message>
         <source>end %1: its trim is not read (%2); cut along its stored end face</source>
         <translation>ende %1: dens trim er ikke læst (%2); skåret langs sin gemte endeflade</translation>
-    </message>
-    <message>
-        <source>end %1: the cut does not meet the component</source>
-        <translation>slutningen af %1: snittet opfylder ikke komponenten</translation>
-    </message>
-    <message>
-        <source>end %1: the cut leaves nothing of the component</source>
-        <translation>slutningen af %1: snittet efterlader intet af komponenten</translation>
-    </message>
-    <message>
-        <source>end %1: the cut parts the body; its first piece is kept</source>
-        <translation>slutningen af %1: den skårne dele legemet; dens første stykke er bevaret</translation>
-    </message>
-    <message>
-        <source>end %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
-        <translation>ende %1: skæret vinkel er %2 grader; det er fra 0 op til 89</translation>
     </message>
     <message>
         <source>end cap edge</source>
@@ -67536,10 +68716,6 @@ ament_package()
         <translation>end flap</translation>
     </message>
     <message>
-        <source>end flat</source>
-        <translation>flad ende</translation>
-    </message>
-    <message>
         <source>end ports</source>
         <translation>endeporte</translation>
     </message>
@@ -67550,10 +68726,6 @@ ament_package()
     <message>
         <source>end radius</source>
         <translation>end radius</translation>
-    </message>
-    <message>
-        <source>end transition</source>
-        <translation>afslut overgang</translation>
     </message>
     <message>
         <source>end wall</source>
@@ -67788,6 +68960,14 @@ ament_package()
         <translation>alle modellens frihedsgrader holdes: der er intet at beregne</translation>
     </message>
     <message>
+        <source>every driver and port of the box goes up or down: choose the way to the listener in the study&apos;s settings</source>
+        <translation>hver enhed og port i kabinettet peger op eller ned: vælg retningen mod lytteren i studiets indstillinger</translation>
+    </message>
+    <message>
+        <source>every driver must be joined to one amplifier channel</source>
+        <translation>hver enhed skal være forbundet til én forstærkerkanal</translation>
+    </message>
+    <message>
         <source>every face of %1 to have an area of %2 or more, got %3 for %4</source>
         <translation>hver flade af %1 til at have et areal på %2 eller mere, fik %3 for %4</translation>
     </message>
@@ -67798,6 +68978,14 @@ ament_package()
     <message>
         <source>every join of the path is a sharp corner: there is no stretch of two or more pieces to convert</source>
         <translation>hvert sammenstød i stien er et skarpt hjørne: der er intet stykke af to eller flere dele at konvertere</translation>
+    </message>
+    <message>
+        <source>every joint is bolted: there is nothing to weld</source>
+        <translation>alle samlinger er boltet: der er intet at svejse</translation>
+    </message>
+    <message>
+        <source>every joint is welded already</source>
+        <translation>alle samlinger er allerede svejst</translation>
     </message>
     <message>
         <source>every occurrence where it was after the refused %1</source>
@@ -68352,6 +69540,10 @@ ament_package()
         <translation>flade til at skære</translation>
     </message>
     <message>
+        <source>face to set the radius of</source>
+        <translation>flade, hvis radius skal indstilles</translation>
+    </message>
+    <message>
         <source>face width</source>
         <translation>ansigtsbredde</translation>
     </message>
@@ -68500,6 +69692,10 @@ ament_package()
         <translation>flader, der skal erstattes</translation>
     </message>
     <message>
+        <source>faces to set the distance of</source>
+        <translation>flader, hvis afstand skal indstilles</translation>
+    </message>
+    <message>
         <source>faces to split</source>
         <translation>flader til at splitte</translation>
     </message>
@@ -68518,6 +69714,10 @@ ament_package()
     <message>
         <source>faces with their own thickness need an inside or an outside thickness</source>
         <translation>flader med deres egen tykkelse har brug for en indvendig eller udvendig tykkelse</translation>
+    </message>
+    <message>
+        <source>faces, edges and points are for the Box shape; a wrapped envelope takes a component or bodies</source>
+        <translation>flader, kanter og punkter er til formen Boks; en omhylning med formen Wrap tager en komponent eller legemer</translation>
     </message>
     <message>
         <source>facet line %1</source>
@@ -68920,10 +70120,6 @@ ament_package()
         <translation>flare bevel</translation>
     </message>
     <message>
-        <source>flat end</source>
-        <translation>flad ende</translation>
-    </message>
-    <message>
         <source>flat end mill</source>
         <translation>Flad ende fræser</translation>
     </message>
@@ -68950,10 +70146,6 @@ ament_package()
     <message>
         <source>flat patterns deleted: %1</source>
         <translation>Flade mønstre slettet: %1</translation>
-    </message>
-    <message>
-        <source>flat start</source>
-        <translation>flad start</translation>
     </message>
     <message>
         <source>flat_patterns[%1]: a body is listed more than once</source>
@@ -69500,6 +70692,10 @@ ament_package()
         <translation>angiv kalibreringens to `points` eller to `pixels`</translation>
     </message>
     <message>
+        <source>give the data to look at or a component, not both</source>
+        <translation>angiv de data, der skal ses på, eller en komponent, ikke begge</translation>
+    </message>
+    <message>
         <source>give the decal&apos;s image: its `path` or its `data`</source>
         <translation>angiv mærkatbilledet med `path` eller `data`</translation>
     </message>
@@ -69678,6 +70874,10 @@ ament_package()
     <message>
         <source>grip %1 is not a finite point</source>
         <translation>greb %1 er ikke et endeligt punkt</translation>
+    </message>
+    <message>
+        <source>groove welds are drawn as cosmetic welds: a solid one would cut its two components</source>
+        <translation>fugesømme tegnes som kosmetiske svejsninger: en massiv ville skære i sine to komponenter</translation>
     </message>
     <message>
         <source>grooving tool</source>
@@ -70072,6 +71272,10 @@ ament_package()
         <translation>hultype %1 understøttes ikke</translation>
     </message>
     <message>
+        <source>holes %1 mm from the edges do not fit on the plate</source>
+        <translation>huller %1 mm fra kanterne er der ikke plads til på pladen</translation>
+    </message>
+    <message>
         <source>hollow rectangular</source>
         <translation>hul rektangulær</translation>
     </message>
@@ -70272,6 +71476,10 @@ ament_package()
         <translation>i en gruppes definition (ikke placeret hvor den er)</translation>
     </message>
     <message>
+        <source>in a large wall</source>
+        <translation>i en stor væg</translation>
+    </message>
+    <message>
         <source>in a plane at right angles to the hole&apos;s axis</source>
         <translation>i et plan vinkelret på hullets akse</translation>
     </message>
@@ -70330,6 +71538,10 @@ ament_package()
     <message>
         <source>in the group %1</source>
         <translation>i gruppen %1</translation>
+    </message>
+    <message>
+        <source>in the open</source>
+        <translation>i det fri</translation>
     </message>
     <message>
         <source>in version %1</source>
@@ -70426,6 +71638,10 @@ ament_package()
     <message>
         <source>inner boundary length %1 mm</source>
         <translation>indre grænses længde %1 mm</translation>
+    </message>
+    <message>
+        <source>inner corner cut</source>
+        <translation>indvendigt hjørnesnit</translation>
     </message>
     <message>
         <source>inner diameter %1 mm</source>
@@ -70546,6 +71762,10 @@ ament_package()
     <message>
         <source>integer coding without its common value</source>
         <translation>Heltalskodning uden dens fælles værdi</translation>
+    </message>
+    <message>
+        <source>intermittent welds have both a length and a pitch</source>
+        <translation>intermitterende svejsninger har både en længde og en deling</translation>
     </message>
     <message>
         <source>internal geometry</source>
@@ -70894,6 +72114,10 @@ ament_package()
     <message>
         <source>it came in as a mesh body, which Convert Mesh cannot make a solid</source>
         <translation>det kom ind som en mesh legeme, som Convert Mesh ikke kan gøre en solid</translation>
+    </message>
+    <message>
+        <source>it cannot be mounted where the pattern puts it: it lies off the face or is tilted</source>
+        <translation>den kan ikke monteres, hvor mønsteret placerer den: den ligger uden for fladen eller hælder</translation>
     </message>
     <message>
         <source>it cannot be placed where its component is: %1</source>
@@ -71570,6 +72794,10 @@ ament_package()
     <message>
         <source>it is too large</source>
         <translation>det er for stort</translation>
+    </message>
+    <message>
+        <source>it is too large for a driver&apos;s file</source>
+        <translation>den er for stor til en enhedsfil</translation>
     </message>
     <message>
         <source>it is twisted by more than 45°</source>
@@ -73480,6 +74708,10 @@ ament_package()
         <translation>Importen er stoppet</translation>
     </message>
     <message>
+        <source>its inner end was not found: pick the rim of the inner end too</source>
+        <translation>dens indre ende blev ikke fundet: vælg også randen af den indre ende</translation>
+    </message>
+    <message>
         <source>its input (record %1) is not on the timeline</source>
         <translation>dens input (post %1) er ikke på tidslinjen</translation>
     </message>
@@ -73676,6 +74908,10 @@ ament_package()
         <translation>materialets side blev ikke afkodet</translation>
     </message>
     <message>
+        <source>its measured %1 has no point at %2 Hz, from which it is to be used</source>
+        <translation>dens målte %1 har intet punkt ved %2 Hz, hvorfra den skal bruges</translation>
+    </message>
+    <message>
         <source>its member did not come in</source>
         <translation>dens medlem kom ikke ind</translation>
     </message>
@@ -73690,6 +74926,10 @@ ament_package()
     <message>
         <source>its members start in different components</source>
         <translation>Dets medlemmer starter i forskellige komponenter</translation>
+    </message>
+    <message>
+        <source>its memory did not hold the elements</source>
+        <translation>dens hukommelse kunne ikke rumme elementerne</translation>
     </message>
     <message>
         <source>its mesh bodies: %1</source>
@@ -73714,10 +74954,6 @@ ament_package()
     <message>
         <source>its mesh is not closed (%1): %2</source>
         <translation>dens maske er ikke lukket (%1): %2</translation>
-    </message>
-    <message>
-        <source>its mesh would need more elements than the mesher makes: a larger element size meshes it</source>
-        <translation>dets net ville kræve flere elementer, end netgeneratoren danner: med en større elementstørrelse kan nettet dannes</translation>
     </message>
     <message>
         <source>its mesh&apos;s points must be numbers</source>
@@ -74372,6 +75608,18 @@ ament_package()
         <translation>dens resultat er filens, men geometrikernens checker finder %1 ugyldig</translation>
     </message>
     <message>
+        <source>its rim does not lie in one plane</source>
+        <translation>dens rand ligger ikke i ét plan</translation>
+    </message>
+    <message>
+        <source>its rim encloses nothing</source>
+        <translation>dens rand omslutter intet</translation>
+    </message>
+    <message>
+        <source>its rim has no points</source>
+        <translation>dens rand har ingen punkter</translation>
+    </message>
+    <message>
         <source>its riser %1 is not a line</source>
         <translation>dens stigende %1 er ikke en linje</translation>
     </message>
@@ -74592,6 +75840,10 @@ ament_package()
         <translation>dens skitse evaluerede ikke</translation>
     </message>
     <message>
+        <source>its sketch does not have it</source>
+        <translation>dens skitse indeholder den ikke</translation>
+    </message>
+    <message>
         <source>its sketch does not hold one bend line alone: not translated yet</source>
         <translation>dens skitse indeholder ikke kun én bukkelinje: ikke oversat endnu</translation>
     </message>
@@ -74802,10 +76054,6 @@ ament_package()
     <message>
         <source>its surface&apos;s triangles and faces do not match</source>
         <translation>trekanterne og fladerne på dets overflade passer ikke sammen</translation>
-    </message>
-    <message>
-        <source>its surface, divided to the element sizes, is too large to check: a larger element size meshes it</source>
-        <translation>dets overflade, opdelt til elementstørrelserne, er for stor at kontrollere: med en større elementstørrelse kan nettet dannes</translation>
     </message>
     <message>
         <source>its surfaces do not run from the leading edge to the trailing edge</source>
@@ -75384,6 +76632,10 @@ ament_package()
         <translation>udeladt: en forskydning, hvis hjørner MitCad&apos;s offset ikke gør som filens</translation>
     </message>
     <message>
+        <source>left side</source>
+        <translation>venstre side</translation>
+    </message>
+    <message>
         <source>length (a side of the bodies&apos; box)</source>
         <translation>længde (en side af karrosserikassen)</translation>
     </message>
@@ -75548,6 +76800,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>library_build_candidates har brug for et kryds eller en rolle (og et system, type eller størrelse)              for en vælger</translation>
     </message>
     <message>
+        <source>library_match needs the list items</source>
+        <translation>library_match skal bruge listen items</translation>
+    </message>
+    <message>
         <source>library_sources[%1]: design: sha256 is not a SHA-256</source>
         <translation>library_sources [%1]: design: sha256 er ikke en SHA-256</translation>
     </message>
@@ -75582,10 +76838,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>lies %1 mm from the reference&apos;s box</source>
         <translation>ligger %1 mm fra referencens kasse</translation>
-    </message>
-    <message>
-        <source>light bulb of %1: %2</source>
-        <translation>Pære af %1: %2</translation>
     </message>
     <message>
         <source>lights.%1: the id cannot change</source>
@@ -76054,6 +77306,22 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>loop owner disagrees with face</source>
         <translation>loop ejer er uenig med flade</translation>
+    </message>
+    <message>
+        <source>loss factor</source>
+        <translation>tabsfaktor</translation>
+    </message>
+    <message>
+        <source>loudspeakers is not an object</source>
+        <translation>loudspeakers er ikke et objekt</translation>
+    </message>
+    <message>
+        <source>loudspeakers.components is not an object</source>
+        <translation>loudspeakers.components er ikke et objekt</translation>
+    </message>
+    <message>
+        <source>loudspeakers.version is not a number</source>
+        <translation>loudspeakers.version er ikke et tal</translation>
     </message>
     <message>
         <source>lower case letters: the control reads capitals</source>
@@ -76772,10 +78040,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Navngiv de fastgørelseselementer, der skal byttes (fastgørelseselementerne)</translation>
     </message>
     <message>
-        <source>name the part (`part`), the size (`config`) or the corners (`corners`) of the members of %1</source>
-        <translation>angiv komponenten (`part`), størrelsen (`config`) eller hjørnerne (`corners`) for medlemmerne af %1</translation>
-    </message>
-    <message>
         <source>name_formulas is not an object</source>
         <translation>name_formulas er ikke et objekt</translation>
     </message>
@@ -76866,6 +78130,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>neither side can move (%1, and %2)</source>
         <translation>ingen af siderne kan bevæge sig (%1, og %2)</translation>
+    </message>
+    <message>
+        <source>neither the air and the walls nor the radiation is chosen: Box Response needs no Solve</source>
+        <translation>hverken luften og væggene eller udstrålingen er valgt: Kabinetrespons kræver ikke Beregn</translation>
     </message>
     <message>
         <source>network is unreachable</source>
@@ -77204,6 +78472,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>uden legeme: %1</translation>
     </message>
     <message>
+        <source>no bolt is long enough for the %1 mm it holds together</source>
+        <translation>ingen bolt er lang nok til de %1 mm, den holder sammen</translation>
+    </message>
+    <message>
         <source>no boundary loop of a face could be built</source>
         <translation>ingen grænsesløjfe af en flade kunne bygges</translation>
     </message>
@@ -77296,6 +78568,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Intet klaringshul til skruestørrelse %1: størrelserne er %2</translation>
     </message>
     <message>
+        <source>no closed air was found behind %1, and the place where the box leaks was not found: look for a very small gap between the panels</source>
+        <translation>der blev ikke fundet lukket luft bag %1, og stedet, hvor kabinettet er utæt, blev ikke fundet: se efter en meget lille sprække mellem panelerne</translation>
+    </message>
+    <message>
+        <source>no closed air was found behind %1: pick the faces of its cone in Driver Data, so that MitCad can look for the leak</source>
+        <translation>der blev ikke fundet lukket luft bag %1: vælg membranens flader i Enhedsdata, så MitCad kan lede efter utætheden</translation>
+    </message>
+    <message>
         <source>no closed area lies around its point: the view&apos;s edges and lines do not close one there</source>
         <translation>intet lukket område ligger omkring dens punkt: synets kanter og linjer lukker ikke en der</translation>
     </message>
@@ -77354,6 +78634,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no condition of &apos;ifs&apos; is true</source>
         <translation>ingen betingelse af &apos;ifs&apos; er sand</translation>
+    </message>
+    <message>
+        <source>no cone and no port is on the outside of the box</source>
+        <translation>ingen membran og ingen port er på ydersiden af kabinettet</translation>
     </message>
     <message>
         <source>no cone fits the region</source>
@@ -77568,6 +78852,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>Ingen dokument.json medlem</translation>
     </message>
     <message>
+        <source>no driver has such a value: the file must be in meters, kilograms and ohms</source>
+        <translation>ingen enhed har en sådan værdi: filen skal være i meter, kilogram og ohm</translation>
+    </message>
+    <message>
+        <source>no driver is among the study&apos;s bodies: give a component its driver data</source>
+        <translation>der er ingen enhed blandt studiets legemer: giv en komponent dens enhedsdata</translation>
+    </message>
+    <message>
         <source>no edge at %1 (the nearest is %2 mm away)</source>
         <translation>ingen kant ved %1 (den nærmeste er %2 mm væk)</translation>
     </message>
@@ -77590,6 +78882,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no edge of the body has a middle point</source>
         <translation>ingen kant af legemet har et midtpunkt</translation>
+    </message>
+    <message>
+        <source>no edge of the body has its name</source>
+        <translation>ingen kant på legemet har dette navn</translation>
     </message>
     <message>
         <source>no edge of the part lies on the other part where this weld fits%1</source>
@@ -77732,6 +79028,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>intet flade af blob bærer sin GUID</translation>
     </message>
     <message>
+        <source>no face of the body has its name</source>
+        <translation>ingen flade på legemet har dette navn</translation>
+    </message>
+    <message>
         <source>no face of the cage lies on the side of the symmetry plane its normal points to</source>
         <translation>Ingen flade af buret ligger på den side af symmetriplanet dens normale punkter til</translation>
     </message>
@@ -77862,6 +79162,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no fold order suits the box&apos;s blank at these sizes</source>
         <translation>ingen folderækkefølge passer til kassen blank ved disse størrelser</translation>
+    </message>
+    <message>
+        <source>no folder to follow %1 from</source>
+        <translation>der er ingen mappe at følge %1 fra</translation>
     </message>
     <message>
         <source>no form</source>
@@ -78098,6 +79402,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no joint %1</source>
         <translation>uden led %1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded%1</source>
+        <translation>ingen samling kan svejses%1</translation>
+    </message>
+    <message>
+        <source>no joint can be welded: %1</source>
+        <translation>ingen samling kan svejses: %1</translation>
     </message>
     <message>
         <source>no junction %1</source>
@@ -78406,6 +79718,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>no path along the image&apos;s edges joins the points</source>
         <translation>ingen sti langs billedets kanter forbinder punkterne</translation>
+    </message>
+    <message>
+        <source>no picture can be made around the box at so high a frequency</source>
+        <translation>der kan ikke laves et billede omkring kabinettet ved så høj en frekvens</translation>
     </message>
     <message>
         <source>no piece holds a point (%1, %2, %3)</source>
@@ -79236,6 +80552,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>ingen af dens skitse kurver ligger langs den</translation>
     </message>
     <message>
+        <source>none of the components meet: there is nothing to weld</source>
+        <translation>ingen af komponenterne mødes: der er intet at svejse</translation>
+    </message>
+    <message>
         <source>none of the face&apos;s loops could be read</source>
         <translation>ingen af fladens løkker kunne læses</translation>
     </message>
@@ -79652,12 +80972,32 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>intet er forbundet ved dette punkt: ingen anden kurve ender der</translation>
     </message>
     <message>
+        <source>nothing is solved %1° to the %2: the angles are the steps of the directivity</source>
+        <translation>intet er beregnet ved %1° (%2): vinklerne er retningsvirkningens trin</translation>
+    </message>
+    <message>
+        <source>nothing leads in from its rim: pick the rim of the outer mouth</source>
+        <translation>intet fører ind fra dens rand: vælg randen af den ydre munding</translation>
+    </message>
+    <message>
+        <source>nothing on the loudspeaker&apos;s outside moves</source>
+        <translation>intet på højttalerens yderside bevæger sig</translation>
+    </message>
+    <message>
         <source>nothing to convert: none of the selected entities is projected geometry, an offset&apos;s curve or an airfoil</source>
         <translation>intet at konvertere: intet af det valgte er projiceret geometri, en forskydnings kurve eller en vingeprofil</translation>
     </message>
     <message>
+        <source>nothing tunes the box to that frequency by this opening: its other openings or the radiator&apos;s own suspension stand against it</source>
+        <translation>intet afstemmer kabinettet til den frekvens med denne åbning: dets andre åbninger eller radiatorens eget ophæng står imod</translation>
+    </message>
+    <message>
         <source>nothing was copied to paste: copy bodies or components first</source>
         <translation>intet blev kopieret til indsætning: kopiér først legemer eller komponenter</translation>
+    </message>
+    <message>
+        <source>nowhere: it hangs softly</source>
+        <translation>ingen steder: det hænger blødt</translation>
     </message>
     <message>
         <source>obstacle %1 cannot be placed where its component is: %2</source>
@@ -79672,12 +81012,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>forhindringen %1 er væk</translation>
     </message>
     <message>
+        <source>offset faces keeping the roundings beside them</source>
+        <translation>forskyd flader, og bevar afrundingerne ved siden af dem</translation>
+    </message>
+    <message>
         <source>on a face of %1</source>
         <translation>på en flade af %1</translation>
     </message>
     <message>
+        <source>on a floor and against a wall</source>
+        <translation>på et gulv og op ad en væg</translation>
+    </message>
+    <message>
+        <source>on a large floor</source>
+        <translation>på et stort gulv</translation>
+    </message>
+    <message>
+        <source>on feet</source>
+        <translation>på fødder</translation>
+    </message>
+    <message>
+        <source>on its whole bottom</source>
+        <translation>på hele bunden</translation>
+    </message>
+    <message>
         <source>on the plane of the sketch whose profile it is drawn on</source>
         <translation>på planet for den skitse, hvis profil den er tegnet på</translation>
+    </message>
+    <message>
+        <source>one after another</source>
+        <translation>efter hinanden</translation>
     </message>
     <message>
         <source>only 3MF files take the occurrences sent whole</source>
@@ -79690,6 +81054,14 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a Whitworth thread (BSW, BSF, G) has rounded crests and roots</source>
         <translation>kun et Whitworth-gevind (BSW, BSF, G) har afrundede toppe og bunde</translation>
+    </message>
+    <message>
+        <source>only a base plate can be level</source>
+        <translation>kun en fodplade kan være vandret</translation>
+    </message>
+    <message>
+        <source>only a component linked from a design file can take its name from its source</source>
+        <translation>kun en komponent, der er linket fra en designfil, kan få navn fra sin kilde</translation>
     </message>
     <message>
         <source>only a detail view&apos;s circle cuts an edge</source>
@@ -79726,6 +81098,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only a heat generation, a convection or a radiation names bodies</source>
         <translation>kun en varmeudvikling, en konvektion eller en stråling nævner legemer</translation>
+    </message>
+    <message>
+        <source>only a level plate cuts its member&apos;s end</source>
+        <translation>kun en vandret plade skærer sit elements ende til</translation>
     </message>
     <message>
         <source>only a linear or a diameter dimension, or a radius seen from the side, hides one of its ends</source>
@@ -79772,6 +81148,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>kun et termisk studie eller et termisk spændingsstudie beregner varme</translation>
     </message>
     <message>
+        <source>only compared with</source>
+        <translation>kun til sammenligning</translation>
+    </message>
+    <message>
         <source>only one point can be a profile at each end of the path</source>
         <translation>kun ét punkt kan være en profil i hver ende af banen</translation>
     </message>
@@ -79786,6 +81166,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>only solve_simulation_study is prepared</source>
         <translation>kun solve_simulation_study forberedes</translation>
+    </message>
+    <message>
+        <source>only the chambers can be shown with other values than the study&apos;s</source>
+        <translation>kun kamrene kan vises med andre værdier end studiets</translation>
+    </message>
+    <message>
+        <source>only the end plate of a second member is a mated one</source>
+        <translation>kun endepladen på et andet element er en modplade</translation>
+    </message>
+    <message>
+        <source>only the radiation is known at other angles</source>
+        <translation>kun udstrålingen kendes i andre vinkler</translation>
     </message>
     <message>
         <source>opening the GPU panicked</source>
@@ -79840,8 +81232,36 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>p%1 deles ikke af nogen anden kurves ende, og ingen Sammenfaldende holder en anden kurves ende der</translation>
     </message>
     <message>
+        <source>passive radiator</source>
+        <translation>passiv radiator</translation>
+    </message>
+    <message>
+        <source>pick a frame, or its members</source>
+        <translation>vælg en ramme eller dens elementer</translation>
+    </message>
+    <message>
+        <source>pick the end of %1 the %2 goes on</source>
+        <translation>vælg den ende af %1, hvor pladen skal sidde (%2)</translation>
+    </message>
+    <message>
+        <source>pick the ends the base plates go on</source>
+        <translation>vælg de ender, fodpladerne skal sidde på</translation>
+    </message>
+    <message>
+        <source>pick the ends the end plates go on</source>
+        <translation>vælg de ender, endepladerne skal sidde på</translation>
+    </message>
+    <message>
+        <source>pick the joint the splice plate lies over</source>
+        <translation>vælg den samling, laskepladen ligger over</translation>
+    </message>
+    <message>
         <source>pick the liquid&apos;s surface, a flat face or a plane, or give its height</source>
         <translation>vælg væskens overflade, en plan flade eller et plan, eller angiv dens højde</translation>
+    </message>
+    <message>
+        <source>pick the two members the gusset stands between</source>
+        <translation>vælg de to elementer, knudepladen står imellem</translation>
     </message>
     <message>
         <source>pick two points or more for the curve to run through</source>
@@ -79854,6 +81274,38 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>pin support %1: node %2 lies on the axis</source>
         <translation>charnierunderstøtningen %1: knude %2 ligger på aksen</translation>
+    </message>
+    <message>
+        <source>place is for rigid joints</source>
+        <translation>place er til stive led</translation>
+    </message>
+    <message>
+        <source>place: %1 is an edge of the face</source>
+        <translation>place: %1 er en kant på fladen</translation>
+    </message>
+    <message>
+        <source>place: %1 is on another component than origin b</source>
+        <translation>place: %1 er på en anden komponent end origin b</translation>
+    </message>
+    <message>
+        <source>place: %1 takes no direction and no frame override</source>
+        <translation>place: %1 tager ingen retning og ingen tilsidesættelse af rammen</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from edges or from a circle</source>
+        <translation>place: et sted måles fra kanter eller fra en cirkel</translation>
+    </message>
+    <message>
+        <source>place: a place is measured from two edges</source>
+        <translation>place: et sted måles fra to kanter</translation>
+    </message>
+    <message>
+        <source>place: origin b must be on a flat face</source>
+        <translation>place: origin b skal ligge på en plan flade</translation>
+    </message>
+    <message>
+        <source>place: toward needs center and takes no align</source>
+        <translation>place: toward kræver center og tager ikke align</translation>
     </message>
     <message>
         <source>plastic strains of another mesh</source>
@@ -79954,6 +81406,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>replayed, its result is the stored bodies</source>
         <translation>genafspillet, resultatet er de lagrede legemer</translation>
+    </message>
+    <message>
+        <source>right side</source>
+        <translation>højre side</translation>
     </message>
     <message>
         <source>rigid body mode</source>
@@ -80082,6 +81538,10 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>short edges</source>
         <translation>korte kanter</translation>
+    </message>
+    <message>
+        <source>side by side</source>
+        <translation>ved siden af hinanden</translation>
     </message>
     <message>
         <source>simulation mesh</source>
@@ -80608,10 +82068,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation>delen har ingen konfiguration &quot;%1&quot;: dens aktive tages</translation>
     </message>
     <message>
-        <source>the part has no length to measure from end B</source>
-        <translation>delen har ingen længde at måle fra ende B</translation>
-    </message>
-    <message>
         <source>the part has no length to measure from the middle</source>
         <translation>delen har ingen længde at måle fra midten</translation>
     </message>
@@ -80830,6 +82286,18 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>the vertex its end condition goes up to was not read</source>
         <translation>hjørnepunktet, som slutbetingelsen går op til, blev ikke læst</translation>
+    </message>
+    <message>
+        <source>the wing structure has more rib groups, panels, ribs, spars or other parts than its bodies can be numbered for</source>
+        <translation>vingestrukturen har flere ribbegrupper, paneler, ribber, bjælker eller andre dele, end dens legemer kan nummereres for</translation>
+    </message>
+    <message>
+        <source>the wing structure has no flat parts to nest</source>
+        <translation>vingestrukturen har ingen flade dele at neste</translation>
+    </message>
+    <message>
+        <source>the wing structure has no parts: add a rib, a spar, a skin or edge stock, or leave fewer ribs out</source>
+        <translation>vingestrukturen har ingen dele: tilføj en ribbe, en bjælke, en beklædning eller en kantliste, eller udelad færre ribber</translation>
     </message>
     <message>
         <source>there are not two bodies to knit</source>
@@ -82756,14 +84224,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
         <translation> efter at en tidligere ændring omnummererede stykkerne af dens flade</translation>
     </message>
     <message>
-        <source> and %1 more places</source>
-        <translation> og %1 steder mere</translation>
-    </message>
-    <message>
-        <source> and 1 more place</source>
-        <translation> og 1 sted mere</translation>
-    </message>
-    <message>
         <source> found again</source>
         <translation> fundet igen</translation>
     </message>
@@ -83870,14 +85330,6 @@ let a0 = %4; let b0 = %5; let c0 = %6;</translation>
     <message>
         <source>%1: the %2 on %3 is not square to the joint&apos;s %4 axis</source>
         <translation>%1: %2 på %3 er ikke vinkelret på leddets %4-akse</translation>
-    </message>
-    <message>
-        <source>%1: the body %2 of its design could not be read, as %3 could not be built: %4</source>
-        <translation>%1: legemet %2 fra dens design kunne ikke læses, da %3 ikke kunne opbygges: %4</translation>
-    </message>
-    <message>
-        <source>%1: the body of its design could not be read, as %2 could not be built: %3</source>
-        <translation>%1: legemet fra dens design kunne ikke læses, da %2 ikke kunne opbygges: %3</translation>
     </message>
     <message>
         <source>%1: the frequency must be above 0</source>
@@ -87716,10 +89168,6 @@ Licensens tekst: %2
         <translation>Værktøjet går lige ned ved X%1 Y%2: bor først et hul der, mindst %3 mm bredt og ned til Z%4.</translation>
     </message>
     <message>
-        <source>The tool goes straight down into the material at X%1 Y%2%3: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
-        <translation>Værktøjet går lige ned i materialet ved X%1 Y%2%3: der er ikke plads til en spiral. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
-    </message>
-    <message>
         <source>The tool is as wide as the hole or wider: a helical bore needs a tool narrower than the hole.</source>
         <translation>Værktøjet er lige så bredt som hullet eller bredere: en helixfræsning kræver et værktøj, der er smallere end hullet.</translation>
     </message>
@@ -89972,10 +91420,6 @@ Licensens tekst: %2
         <translation>en vingestruktur laves i en vinge: vælg en Vinge-funktion</translation>
     </message>
     <message>
-        <source>a wing structure needs a rib group or a spar</source>
-        <translation>en vingestruktur har brug for en ribbegruppe eller en bjælke</translation>
-    </message>
-    <message>
         <source>a wing&apos;s section has either an incidence or a twist, not both: each of them alone sets the angle of its station</source>
         <translation>en vingesektion har enten en indstillingsvinkel eller en vridning, ikke begge: hver af dem bestemmer alene vinklen på dens station</translation>
     </message>
@@ -90470,6 +91914,10 @@ Licensens tekst: %2
     <message>
         <source>cannot read a file of your library</source>
         <translation>kan ikke læse en fil i dit bibliotek</translation>
+    </message>
+    <message>
+        <source>cannot write %1: its folder does not exist</source>
+        <translation>kan ikke skrive %1: dens mappe findes ikke</translation>
     </message>
     <message>
         <source>cannot write a 2D drafting file</source>
@@ -95950,8 +97398,260 @@ let gained = rho * (speeds - j * over);
         <translation>komponent %1 af %2 er en udfoldning: den tager ingen flade</translation>
     </message>
     <message>
+        <source>  parametric history preserved: %1 kept that do not build yet</source>
+        <translation>  parametrisk historik bevaret: %1 beholdt, som endnu ikke kan bygges</translation>
+    </message>
+    <message>
+        <source> with its grain along the sheet&apos;s</source>
+        <translation> med kornretningen langs pladens</translation>
+    </message>
+    <message>
+        <source>%1 (%2 %3) fits on no sheet%4: add a larger sheet, or leave it out</source>
+        <translation>%1 (%2 %3) kan ikke være på nogen plade%4: tilføj en større plade, eller udelad den</translation>
+    </message>
+    <message>
         <source>%1 (in %2 and one more row)</source>
         <translation>%1 (i %2 og én række til)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 større end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 større end gevindets største diameter; skaftet skal ændres manuelt (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 mindre end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>%1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 mindre end gevindets største diameter; skaftet skal ændres manuelt (%5)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>%1 (Ø%2) på en flade (Ø%3): gevindet skar gennem væggen (%4) bag fladen</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 større end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 større end gevindets største diameter; skaftet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>%1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 mindre end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 mindre end gevindets største diameter; skaftet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2) på fladen %3 (Ø%4): gevindet skar gennem væggen (%5) bag fladen</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 større end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 større end gevindets mindre diameter; hullet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 mindre end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 mindre end gevindets mindre diameter; hullet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på en flade (Ø%4): gevindet skar gennem væggen (%5) bag fladen</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 større end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 større end gevindets mindre diameter; hullet skal ændres manuelt (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 mindre end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 mindre end gevindets mindre diameter; hullet skal ændres manuelt (%7)</translation>
+    </message>
+    <message>
+        <source>%1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>%1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): gevindet skar gennem væggen (%6) bag fladen</translation>
+    </message>
+    <message>
+        <source>%1 Control Surfaces</source>
+        <translation>%1 rorflader</translation>
+    </message>
+    <message>
+        <source>%1 Edge Stock</source>
+        <translation>%1 kantlister</translation>
+    </message>
+    <message>
+        <source>%1 Inner Sleeve</source>
+        <translation>%1 indre bøsning</translation>
+    </message>
+    <message>
+        <source>%1 Outer Sleeve</source>
+        <translation>%1 ydre bøsning</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its construction geometry</source>
+        <translation>%1 har allerede en mappe med navnet %2 blandt sin konstruktionsgeometri</translation>
+    </message>
+    <message>
+        <source>%1 already has a folder named %2 among its sketches</source>
+        <translation>%1 har allerede en mappe med navnet %2 blandt sine skitser</translation>
+    </message>
+    <message>
+        <source>%1 and %2 are not connected: %3.</source>
+        <translation>%1 og %2 er ikke samlet: %3.</translation>
+    </message>
+    <message>
+        <source>%1 came into the plan</source>
+        <translation>%1 er kommet med i planen</translation>
+    </message>
+    <message>
+        <source>%1 cannot be deleted here</source>
+        <translation>%1 kan ikke slettes her</translation>
+    </message>
+    <message>
+        <source>%1 cannot be ordered with %2 mounted: it is listed as a component to buy.</source>
+        <translation>%1 kan ikke bestilles med %2 monteret: den er opført som en komponent, der skal købes.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be sawn: %2</source>
+        <translation>%1 kan ikke saves: %2</translation>
+    </message>
+    <message>
+        <source>%1 could not be made of the new part</source>
+        <translation>%1 kunne ikke laves af den nye del</translation>
+    </message>
+    <message>
+        <source>%1 could not be measured: %2</source>
+        <translation>%1 kunne ikke måles: %2</translation>
+    </message>
+    <message>
+        <source>%1 covers the hole the key goes in by: the screw cannot be tightened.</source>
+        <translation>%1 dækker hullet, som sekskantnøglen går ind gennem: skruen kan ikke spændes.</translation>
+    </message>
+    <message>
+        <source>%1 does not fit %2</source>
+        <translation>%1 passer ikke til %2</translation>
+    </message>
+    <message>
+        <source>%1 does not go with the other choices. %2 is placed instead.</source>
+        <translation>%1 passer ikke til de andre valg. %2 placeres i stedet.</translation>
+    </message>
+    <message>
+        <source>%1 does not join profiles that meet this way</source>
+        <translation>%1 samler ikke profiler, der mødes på denne måde</translation>
+    </message>
+    <message>
+        <source>%1 does not say where its sizes come from (source)</source>
+        <translation>%1 angiver ikke, hvor målene kommer fra (source)</translation>
+    </message>
+    <message>
+        <source>%1 fits no profile of the library</source>
+        <translation>%1 passer ikke til nogen profil i biblioteket</translation>
+    </message>
+    <message>
+        <source>%1 has a section that does not close: change its thickness or its part of the chord</source>
+        <translation>%1 har et tværsnit, der ikke lukker: ændr dens tykkelse eller dens del af korden</translation>
+    </message>
+    <message>
+        <source>%1 has drawings in its Drawings folder; delete them first, or keep %2</source>
+        <translation>%1 har tegninger i sin mappe Tegninger; slet dem først, eller behold %2</translation>
+    </message>
+    <message>
+        <source>%1 has features or occurrences of its own; delete them first, or keep %2</source>
+        <translation>%1 har sine egne funktioner eller forekomster; slet dem først, eller behold %2</translation>
+    </message>
+    <message>
+        <source>%1 has neither a depth nor through</source>
+        <translation>%1 har hverken en dybde eller through</translation>
+    </message>
+    <message>
+        <source>%1 has neither a part nor a screw</source>
+        <translation>%1 har hverken en del eller en skrue</translation>
+    </message>
+    <message>
+        <source>%1 has no code</source>
+        <translation>%1 har ingen kode</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for %2</source>
+        <translation>%1 har intet kernehul til %2</translation>
+    </message>
+    <message>
+        <source>%1 has no core bore for the thread of %2</source>
+        <translation>%1 har intet kernehul til gevindet på %2</translation>
+    </message>
+    <message>
+        <source>%1 has no end there</source>
+        <translation>%1 har ingen ende dér</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its construction geometry</source>
+        <translation>%1 har ingen mappe %2 blandt sin konstruktionsgeometri</translation>
+    </message>
+    <message>
+        <source>%1 has no folder %2 among its sketches</source>
+        <translation>%1 har ingen mappe %2 blandt sine skitser</translation>
+    </message>
+    <message>
+        <source>%1 has no hole</source>
+        <translation>%1 har intet hul</translation>
+    </message>
+    <message>
+        <source>%1 has no length: let it end farther from where it starts</source>
+        <translation>%1 har ingen længde: lad den slutte længere fra, hvor den begynder</translation>
+    </message>
+    <message>
+        <source>%1 has no mount frame to hold it by</source>
+        <translation>%1 har ingen monteringsramme at holde den i</translation>
+    </message>
+    <message>
+        <source>%1 has no name</source>
+        <translation>%1 har intet navn</translation>
+    </message>
+    <message>
+        <source>%1 has no parts</source>
+        <translation>%1 har ingen dele</translation>
+    </message>
+    <message>
+        <source>%1 has no result to compare</source>
+        <translation>%1 har intet resultat at sammenligne</translation>
+    </message>
+    <message>
+        <source>%1 has no result to measure</source>
+        <translation>%1 har intet resultat at måle</translation>
+    </message>
+    <message>
+        <source>%1 has no result: its parts are listed when it can be made</source>
+        <translation>%1 har intet resultat: dens dele vises, når den kan laves</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the hole of %2 goes in from</source>
+        <translation>%1 har ingen not på den side, hvor hullet til %2 går ind</translation>
+    </message>
+    <message>
+        <source>%1 has no slot on the side the other profile meets</source>
+        <translation>%1 har ingen not på den side, den anden profil møder</translation>
     </message>
     <message>
         <source>%1 has no step %2: its steps are 1 to %3</source>
@@ -95962,16 +97662,408 @@ let gained = rho * (speeds - j * over);
         <translation>%1 har ingen trin endnu</translation>
     </message>
     <message>
+        <source>%1 has no such sheet</source>
+        <translation>%1 har ikke denne plade</translation>
+    </message>
+    <message>
+        <source>%1 has no value</source>
+        <translation>%1 har ingen værdi</translation>
+    </message>
+    <message>
+        <source>%1 has parts without a material, which count as steel: %2.</source>
+        <translation>%1 har dele uden materiale, som regnes som stål: %2.</translation>
+    </message>
+    <message>
+        <source>%1 has the parts of a wing structure: link it to the Wing Structure, and it flies with the wing&apos;s outer shape</source>
+        <translation>%1 har en vingestrukturs dele: link den til vingestrukturen, så flyver den med vingens ydre form</translation>
+    </message>
+    <message>
+        <source>%1 has unsaved changes; save it before the project&apos;s links are repaired so its component links can be checked</source>
+        <translation>%1 har ikke-gemte ændringer; gem det, før projektets links repareres, så dets komponentlinks kan kontrolleres</translation>
+    </message>
+    <message>
+        <source>%1 in %2 could not be built: %3</source>
+        <translation>%1 i %2 kunne ikke bygges: %3</translation>
+    </message>
+    <message>
+        <source>%1 is a connector: remove it and connect the junction with the other one</source>
+        <translation>%1 er en forbinder: fjern den, og saml samlingspunktet med den anden</translation>
+    </message>
+    <message>
+        <source>%1 is a copy that a pattern makes: edit or delete the pattern</source>
+        <translation>%1 er en kopi, som et mønster laver: rediger eller slet mønstret</translation>
+    </message>
+    <message>
+        <source>%1 is a fastener: another one takes its place with build_swap_fasteners</source>
+        <translation>%1 er en fastgørelse: en anden træder i stedet med build_swap_fasteners</translation>
+    </message>
+    <message>
+        <source>%1 is a member of a timber frame: change the frame&apos;s parts with `frame`</source>
+        <translation>%1 er et element i en træramme: ændr rammens dele med `frame`</translation>
+    </message>
+    <message>
+        <source>%1 is a mounted component: another one takes its place with Replace Component</source>
+        <translation>%1 er en monteret komponent: en anden træder i stedet med Erstat komponent</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: edit the saw plan instead (plan_saw_cuts)</source>
+        <translation>%1 er en savplan: rediger savplanen i stedet (plan_saw_cuts)</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG</source>
+        <translation>%1 er en savplan: den skrives som PDF eller SVG</translation>
+    </message>
+    <message>
+        <source>%1 is a saw plan: it is written as PDF or SVG with export_drawing</source>
+        <translation>%1 er en savplan: den skrives som PDF eller SVG med export_drawing</translation>
+    </message>
+    <message>
+        <source>%1 is a surface body, which has no volume; Intersect needs solid bodies that overlap: pick a solid body instead, or make this one solid with Thicken first</source>
+        <translation>%1 er et overfladelegeme, som ikke har noget volumen; Skæringspunkt kræver solide legemer, der overlapper: vælg et solidt legeme i stedet, eller gør dette solidt med Fortyk først</translation>
+    </message>
+    <message>
+        <source>%1 is a wing&apos;s: it takes no picks</source>
+        <translation>%1 er en vinges: den tager ingen valg</translation>
+    </message>
+    <message>
+        <source>%1 is already in the folder: choose another folder, or let the files be replaced</source>
+        <translation>%1 er allerede i mappen: vælg en anden mappe, eller lad filerne blive erstattet</translation>
+    </message>
+    <message>
+        <source>%1 is given by a distance or by a ratio, one of them</source>
+        <translation>%1 angives med en afstand eller med et forhold, ét af dem</translation>
+    </message>
+    <message>
+        <source>%1 is given twice: choose two wing structures</source>
+        <translation>%1 er angivet to gange: vælg to vingestrukturer</translation>
+    </message>
+    <message>
+        <source>%1 is in a spacing set: all its members change with it</source>
+        <translation>%1 er i et afstandssæt: alle dets elementer ændres med den</translation>
+    </message>
+    <message>
+        <source>%1 is in another component: a value of a wing is measured in the wing&apos;s own component</source>
+        <translation>%1 er i en anden komponent: en vinges værdi måles i vingens egen komponent</translation>
+    </message>
+    <message>
+        <source>%1 is in no frame along sketch lines: connect it where it meets another profile</source>
+        <translation>%1 er ikke i nogen ramme langs skitselinjer: saml den, hvor den møder en anden profil</translation>
+    </message>
+    <message>
+        <source>%1 is linked to %2 now</source>
+        <translation>%1 er nu linket til %2</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it has no part to change</source>
+        <translation>%1 er ikke en Byg-del: den har ingen del at ændre</translation>
+    </message>
+    <message>
+        <source>%1 is no Build part: it is not in the cut list any more</source>
+        <translation>%1 er ikke en Byg-del: den er ikke længere i skærelisten</translation>
+    </message>
+    <message>
+        <source>%1 is no library reference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</source>
+        <translation>%1 er ikke en biblioteksreference ({&quot;library&quot;: id, &quot;component&quot;: id, &quot;config&quot;: row})</translation>
+    </message>
+    <message>
+        <source>%1 is no longer a sheet part of the design: leave it out of the saw plan</source>
+        <translation>%1 er ikke længere en pladedel i designet: udelad den af savplanen</translation>
+    </message>
+    <message>
+        <source>%1 is no longer made from a library part: its design went with the feature that placed it</source>
+        <translation>%1 er ikke længere lavet af en biblioteksdel: dens design forsvandt med den funktion, der placerede den</translation>
+    </message>
+    <message>
+        <source>%1 is no object</source>
+        <translation>%1 er ikke et objekt</translation>
+    </message>
+    <message>
         <source>%1 is no option of the %2 file a save writes: %3</source>
         <translation>%1 er ingen indstilling for den %2-fil, der skrives ved lagring: %3</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes a placed profile&apos;s place</source>
+        <translation>%1 er ikke en profil skåret til længde: kun en sådan træder i stedet for en placeret profil</translation>
+    </message>
+    <message>
+        <source>%1 is no profile cut to length: only one takes another part</source>
+        <translation>%1 er ikke en profil skåret til længde: kun en sådan tager en anden del</translation>
+    </message>
+    <message>
+        <source>%1 is not a Propeller</source>
+        <translation>%1 er ikke en propel</translation>
+    </message>
+    <message>
+        <source>%1 is not a board file</source>
+        <translation>%1 er ikke en printkortfil</translation>
+    </message>
+    <message>
+        <source>%1 is not a file</source>
+        <translation>%1 er ikke en fil</translation>
+    </message>
+    <message>
+        <source>%1 is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>%1 er ikke et linket design; kun et design, der er linket fra en fil, har en fil at finde</translation>
+    </message>
+    <message>
+        <source>%1 is not a rectangle: leave it out, or saw the rectangle around it</source>
+        <translation>%1 er ikke et rektangel: udelad den, eller sav rektanglet omkring den</translation>
+    </message>
+    <message>
+        <source>%1 is not a rib group of the structure</source>
+        <translation>%1 er ikke en af strukturens ribbegrupper</translation>
+    </message>
+    <message>
+        <source>%1 is not a saw plan</source>
+        <translation>%1 er ikke en savplan</translation>
+    </message>
+    <message>
+        <source>%1 is not as long as these profiles need</source>
+        <translation>%1 er ikke så lang, som disse profiler kræver</translation>
+    </message>
+    <message>
+        <source>%1 is not construction geometry</source>
+        <translation>%1 er ikke konstruktionsgeometri</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 %3</source>
+        <translation>%1 er nu %2 %3</translation>
+    </message>
+    <message>
+        <source>%1 is now %2 thick</source>
+        <translation>%1 er nu %2 tyk</translation>
+    </message>
+    <message>
+        <source>%1 is now of %2</source>
+        <translation>%1 er nu af %2</translation>
+    </message>
+    <message>
+        <source>%1 is on every slot its connection needs: it has no Slot</source>
+        <translation>%1 sidder på alle de noter, samlingen kræver: den har ingen indstilling for not</translation>
+    </message>
+    <message>
+        <source>%1 is open and its component links must change; close this design before the project&apos;s links are repaired, then reopen it</source>
+        <translation>%1 er åbent, og dets komponentlinks skal ændres; luk dette design, før projektets links repareres, og åbn det derefter igen</translation>
+    </message>
+    <message>
+        <source>%1 is out of date with the design: compute it again</source>
+        <translation>%1 er forældet i forhold til designet: beregn den igen</translation>
+    </message>
+    <message>
+        <source>%1 is outside the project of %2</source>
+        <translation>%1 er uden for projektet for %2</translation>
+    </message>
+    <message>
+        <source>%1 is placed on End %2 of %3: an end cap needs a free end</source>
+        <translation>%1 er placeret på ende %2 af %3: en endehætte kræver en fri ende</translation>
+    </message>
+    <message>
+        <source>%1 is the remote&apos;s now: this project&apos;s versions of it changed only what is hidden or shown; they are kept in %2</source>
+        <translation>%1 er nu fjernlagerets version: dette projekts versioner af den ændrede kun, hvad der er skjult eller vist; de gemmes i %2</translation>
+    </message>
+    <message>
+        <source>%1 kept to be repaired</source>
+        <translation>%1 beholdt til reparation</translation>
+    </message>
+    <message>
+        <source>%1 links %2, so %3 would become a component of itself</source>
+        <translation>%1 linker til %2, så %3 ville blive en komponent i sig selv</translation>
+    </message>
+    <message>
+        <source>%1 lists the slot systems it fits (systems)</source>
+        <translation>%1 angiver de notsystemer, den passer til (systems)</translation>
     </message>
     <message>
         <source>%1 mm3, %2 mm deep</source>
         <translation>%1 mm3, %2 mm dybt</translation>
     </message>
     <message>
+        <source>%1 names no screw</source>
+        <translation>%1 angiver ingen skrue</translation>
+    </message>
+    <message>
+        <source>%1 needs the end of one profile on the side of the other</source>
+        <translation>%1 kræver enden af én profil på siden af den anden</translation>
+    </message>
+    <message>
+        <source>%1 not built, kept to be repaired</source>
+        <translation>%1 ikke bygget, beholdt til reparation</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and an offset gives the next ones</source>
+        <translation>%1 af %2 komponenter: flere ord i search indsnævrer dem, og en offset giver de næste</translation>
+    </message>
+    <message>
+        <source>%1 of %2 components: more words in search narrow them, and offset %3 gives the next ones</source>
+        <translation>%1 af %2 komponenter: flere ord i search indsnævrer dem, og offset %3 giver de næste</translation>
+    </message>
+    <message>
+        <source>%1 of the %2 %3s</source>
+        <translation>%1 af stykkerne (%3, %2)</translation>
+    </message>
+    <message>
+        <source>%1 or one of its pins lies outside the chord</source>
+        <translation>%1 eller en af dens stifter ligger uden for korden</translation>
+    </message>
+    <message>
+        <source>%1 says what it makes (holes)</source>
+        <translation>%1 angiver, hvad der laves (holes)</translation>
+    </message>
+    <message>
+        <source>%1 starts and ends on the chord at a ratio, a distance or a spar, one of them</source>
+        <translation>%1 begynder og slutter på korden ved et forhold, en afstand eller en bjælke, ét af dem</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is, but does not fit %2: it fits %3, %4 is %5</source>
+        <translation>%1 bliver, hvor den er, men passer ikke til %2: den passer til %3, %4 er %5</translation>
+    </message>
+    <message>
+        <source>%1 stays where it is: it could not be placed again on the new part (%2)</source>
+        <translation>%1 bliver, hvor den er: den kunne ikke placeres igen på den nye del (%2)</translation>
+    </message>
+    <message>
+        <source>%1 takes the grain directions of %2</source>
+        <translation>%1 overtager fiberretningerne fra %2</translation>
+    </message>
+    <message>
+        <source>%1 weighs nothing, so it has no center of gravity: give its parts materials</source>
+        <translation>%1 vejer intet, så den har intet tyngdepunkt: giv dens dele materialer</translation>
+    </message>
+    <message>
+        <source>%1&apos;s End %2 is left square: %3, which it met, is removed.</source>
+        <translation>Ende %2 af %1 efterlades vinkelret: %3, som den mødte, er fjernet.</translation>
+    </message>
+    <message>
+        <source>%1&apos;s new components</source>
+        <translation>%1&apos;s nye komponenter</translation>
+    </message>
+    <message>
+        <source>%1.%2 is %3 mm; it must be %4</source>
+        <translation>%1.%2 er %3 mm; det skal være %4</translation>
+    </message>
+    <message>
+        <source>%1.%2 is neither true nor false</source>
+        <translation>%1.%2 er hverken true eller false</translation>
+    </message>
+    <message>
+        <source>%1.%2 is no list</source>
+        <translation>%1.%2 er ikke en liste</translation>
+    </message>
+    <message>
+        <source>%1.%2 names a mount frame of its part</source>
+        <translation>%1.%2 angiver en monteringsramme på dens del</translation>
+    </message>
+    <message>
+        <source>%1.%2: %3 is no component of the library</source>
+        <translation>%1.%2: %3 er ikke en komponent i biblioteket</translation>
+    </message>
+    <message>
+        <source>%1.at %2 is neither end nor side</source>
+        <translation>%1.at %2 er hverken end eller side</translation>
+    </message>
+    <message>
+        <source>%1.axis is neither x nor y</source>
+        <translation>%1.axis er hverken x eller y</translation>
+    </message>
+    <message>
+        <source>%1.bears_on %2 is neither lip nor end</source>
+        <translation>%1.bears_on %2 er hverken lip eller end</translation>
+    </message>
+    <message>
+        <source>%1.depth is missing</source>
+        <translation>%1.depth mangler</translation>
+    </message>
+    <message>
+        <source>%1.diameter is missing</source>
+        <translation>%1.diameter mangler</translation>
+    </message>
+    <message>
+        <source>%1.frame %2 is none of a profile&apos;s %3</source>
+        <translation>%1.frame %2 er ingen af værdierne for en profil, %3</translation>
+    </message>
+    <message>
+        <source>%1.from_end is missing</source>
+        <translation>%1.from_end mangler</translation>
+    </message>
+    <message>
+        <source>%1.from_seat: there is no part that bears</source>
+        <translation>%1.from_seat: der er ingen del, der ligger an</translation>
+    </message>
+    <message>
+        <source>%1.junctions: %2 is none of %3</source>
+        <translation>%1.junctions: %2 er ingen af %3</translation>
+    </message>
+    <message>
+        <source>%1.kind is none of simple, counterbore, countersink</source>
+        <translation>%1.kind er ingen af simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1.on %2 is neither a nor b</source>
+        <translation>%1.on %2 er hverken a eller b</translation>
+    </message>
+    <message>
+        <source>%1.seat %2 is neither lip nor far</source>
+        <translation>%1.seat %2 er hverken lip eller far</translation>
+    </message>
+    <message>
+        <source>%1.space %2 is none of %3</source>
+        <translation>%1.space %2 er ingen af %3</translation>
+    </message>
+    <message>
+        <source>%1.thread is no designation</source>
+        <translation>%1.thread er ikke en betegnelse</translation>
+    </message>
+    <message>
+        <source>%1.turn %2 is neither along nor across</source>
+        <translation>%1.turn %2 er hverken along eller across</translation>
+    </message>
+    <message>
+        <source>%1.type %2 is none of simple, counterbore, countersink</source>
+        <translation>%1.type %2 er ingen af simple, counterbore, countersink</translation>
+    </message>
+    <message>
+        <source>%1: %2 has no component %3</source>
+        <translation>%1: %2 har ingen komponent %3</translation>
+    </message>
+    <message>
+        <source>%1: %2 in %3 could not be built: %4</source>
+        <translation>%1: %2 i %3 kunne ikke bygges: %4</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no connection id (2 to 64 of a-z, 0-9 and -)</source>
+        <translation>%1: %2 er ikke et samlings-id (2 til 64 tegn af a-z, 0-9 og -)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no field of it (%3)</source>
+        <translation>%1: %2 er ikke et af dens felter (%3)</translation>
+    </message>
+    <message>
+        <source>%1: %2 is no path of a PNG image</source>
+        <translation>%1: %2 er ikke en sti til et PNG-billede</translation>
+    </message>
+    <message>
         <source>%1: %2 is now called %3, as in %4; if you chose the old name in this design, rename it again</source>
         <translation>%1: %2 hedder nu %3, som i %4; hvis du valgte det gamle navn i dette design, skal du omdøbe det igen</translation>
+    </message>
+    <message>
+        <source>%1: %2 lies past the end of the wing</source>
+        <translation>%1: %2 ligger forbi vingens ende</translation>
+    </message>
+    <message>
+        <source>%1: %2 timeline items: %3 parametric, %4 partial, %5 fallback, %6 skipped, %7 failed; %8</source>
+        <translation>%1: %2 tidslinjeelementer: %3 parametriske, %4 delvise, %5 fallback, %6 sprunget over, %7 mislykkedes; %8</translation>
+    </message>
+    <message>
+        <source>%1: %2/%3 has no configuration %4</source>
+        <translation>%1: %2/%3 har ingen konfiguration %4</translation>
+    </message>
+    <message>
+        <source>%1: a hole across the profile has either its distance from the end (hole.from_end) or from where the connector bears (from_seat)</source>
+        <translation>%1: et hul på tværs af profilen har enten sin afstand fra enden (hole.from_end) eller fra det sted, hvor forbinderen ligger an (from_seat)</translation>
+    </message>
+    <message>
+        <source>%1: a hole or wall it uses on %2 has moved or is gone, and which one it is now could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: et hul eller en væg, som den bruger på %2, er flyttet eller væk, og det kunne ikke afgøres med sikkerhed, hvilket det er nu; den forbliver, markeret som brudt, indtil du redigerer den og vælger geometrien igen</translation>
     </message>
     <message>
         <source>%1: a step is one of an explode view</source>
@@ -95982,12 +98074,248 @@ let gained = rho * (speeds - j * over);
         <translation>%1: et trins id er højst %2</translation>
     </message>
     <message>
+        <source>%1: a vertex it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another vertex</source>
+        <translation>%1: et hjørnepunkt, det bruger på %2, er ikke længere i det tilknyttede design; det bliver stående, markeret som defekt, indtil det får et andet hjørnepunkt</translation>
+    </message>
+    <message>
+        <source>%1: an edge it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given another edge</source>
+        <translation>%1: en kant, det bruger på %2, er ikke længere i det tilknyttede design; det bliver stående, markeret som defekt, indtil det får en anden kant</translation>
+    </message>
+    <message>
+        <source>%1: both its halves are in the design, so neither is counted a second time as a mirror image.</source>
+        <translation>%1: begge dens halvdele er i designet, så ingen af dem tælles igen som spejlbillede.</translation>
+    </message>
+    <message>
+        <source>%1: flush with %2&apos;s End %3 instead</source>
+        <translation>%1: flugter i stedet med ende %3 af %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 instead</source>
+        <translation>%1: flugter i stedet med ende %2</translation>
+    </message>
+    <message>
+        <source>%1: flush with End %2 of the face of %3 instead</source>
+        <translation>%1: flugter i stedet med ende %2 af fladen på %3</translation>
+    </message>
+    <message>
+        <source>%1: it stands %2° from the wing&apos;s shape in the design. The calculation starts from the wing&apos;s shape.</source>
+        <translation>%1: den står %2° fra vingens form i designet. Beregningen går ud fra vingens form.</translation>
+    </message>
+    <message>
+        <source>%1: its design builds none of the bodies of this part (%2)</source>
+        <translation>%1: dens design danner ingen af legemerne i denne del (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its hinge does not follow one share of the chord. It counts at %2 % of it all along.</source>
+        <translation>%1: dens hængsel følger ikke én andel af korden. Det regnes ved %2 % af den hele vejen.</translation>
+    </message>
+    <message>
+        <source>%1: its timber joints stay as they were cut (%2)</source>
+        <translation>%1: dens træsamlinger forbliver, som de blev skåret (%2)</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip counts by its outline seen from above, with the last section&apos;s airfoil.</source>
+        <translation>%1: dens vingetip regnes efter sit omrids set ovenfra med det sidste tværsnits vingeprofil.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip reaches %2 mm past the last section. It is left out: the wing counts as cut off there.</source>
+        <translation>%1: dens vingetip rækker %2 mm forbi det sidste tværsnit. Den er udeladt: vingen regnes som skåret af dér.</translation>
+    </message>
+    <message>
+        <source>%1: its wingtip turns out of the wing&apos;s surface, %2 mm along the span. It is left out of the calculation: what a winglet does to the lift, the drag and the stability is not counted.</source>
+        <translation>%1: dens vingetip drejer ud af vingens flade, %2 mm langs spændvidden. Den er udeladt af beregningen: det, en winglet gør ved opdriften, modstanden og stabiliteten, regnes ikke med.</translation>
+    </message>
+    <message>
+        <source>%1: no body of the design counts as this wing, so it weighs nothing. If a wing structure is made in it, link the Wing Structure instead: its parts are then counted.</source>
+        <translation>%1: intet legeme i designet regnes som denne vinge, så den vejer intet. Hvis en vingestruktur er lavet i den, så link vingestrukturen i stedet: så tælles dens dele med.</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for 100 % infill, and the slicer&apos;s own may not work at it: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: der er ikke angivet noget sparsomt fyldmønster til 100 % fyld, og slicerens eget virker måske ikke ved det: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller angiv en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: no sparse infill pattern is set for an infill zone of 100 %, and the slicer&apos;s own may not work in it: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: der er ikke angivet noget sparsomt fyldmønster til en fyldzone på 100 %, og slicerens eget virker måske ikke i den: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller giv zonen en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: not translated yet</source>
+        <translation>%1: endnu ikke oversat</translation>
+    </message>
+    <message>
+        <source>%1: only a hole across the profile (frame side) has a turn, a distance from the end and a depth past the core</source>
+        <translation>%1: kun et hul på tværs af profilen (frame side) har en drejning, en afstand fra enden og en dybde forbi kernen</translation>
+    </message>
+    <message>
+        <source>%1: only one half of it is in the design. The other one flies as its mirror image but weighs nothing: turn on Half Is Modeled to count its mass.</source>
+        <translation>%1: kun den ene halvdel af den er i designet. Den anden flyver som dens spejlbillede, men vejer intet: slå Halvdelen er modelleret til for at regne dens masse med.</translation>
+    </message>
+    <message>
+        <source>%1: the body it uses on %2 is no longer in the linked design; it stays, marked as broken, until it is given other geometry</source>
+        <translation>%1: legemet, det bruger på %2, er ikke længere i det tilknyttede design; det bliver stående, markeret som defekt, indtil det får anden geometri</translation>
+    </message>
+    <message>
+        <source>%1: the code %2 is listed twice</source>
+        <translation>%1: koden %2 er opført to gange</translation>
+    </message>
+    <message>
+        <source>%1: the geometry it uses on %2 may be on another body of the linked design now, and which one could not be told for certain; it stays, marked as broken, until you edit it and pick the geometry again</source>
+        <translation>%1: geometrien, det bruger på %2, kan nu være på et andet legeme i det tilknyttede design, og det kunne ikke afgøres med sikkerhed hvilket; det bliver stående, markeret som defekt, indtil du redigerer det og vælger geometrien igen</translation>
+    </message>
+    <message>
+        <source>%1: the id %2 is used twice</source>
+        <translation>%1: id&apos;et %2 bruges to gange</translation>
+    </message>
+    <message>
+        <source>%1: the library %2 is not fetched here, so %3 was not checked</source>
+        <translation>%1: biblioteket %2 er ikke hentet her, så %3 blev ikke kontrolleret</translation>
+    </message>
+    <message>
+        <source>%1: the root of the wing it is linked to lies on the other side of the aircraft&apos;s middle</source>
+        <translation>%1: roden af den vinge, den er linket til, ligger på den anden side af flyets midte</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: det sparsomme fyldmønster %2 virker ikke ved 100 % fyld, og sliceren afviser måske udskriften: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller angiv en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern %2 does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: det sparsomme fyldmønster %2 virker ikke i en fyldzone på 100 %, og sliceren afviser måske udskriften: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller giv zonen en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work at 100 % infill, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or set a lower density</source>
+        <translation>%1: det sparsomme fyldmønster virker ikke ved 100 % fyld, og sliceren afviser måske udskriften: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller angiv en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: the sparse infill pattern does not work in an infill zone of 100 %, and the slicer may refuse the print: choose Rectilinear or another pattern that works at 100 %, or give the zone a lower density</source>
+        <translation>%1: det sparsomme fyldmønster virker ikke i en fyldzone på 100 %, og sliceren afviser måske udskriften: vælg Retlinjet eller et andet mønster, der virker ved 100 %, eller giv zonen en lavere tæthed</translation>
+    </message>
+    <message>
+        <source>%1: the wing %2 is linked to has no control surface of this name: it needs its two ends and its hinge</source>
+        <translation>%1: vingen %2, den er linket til, har ingen rorflade med dette navn: den skal bruge dens to ender og dens hængsel</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not point along the direction of flight: check the direction forward</source>
+        <translation>%1: den vinge, den er linket til, peger ikke langs flyveretningen: kontrollér retningen fremad</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to does not stand up as a fin does: check the direction up, or make it a wing or a tailplane</source>
+        <translation>%1: den vinge, den er linket til, står ikke op, som en finne gør: kontrollér retningen opad, eller gør den til en vinge eller et haleplan</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to has no half</source>
+        <translation>%1: den vinge, den er linket til, har ingen halvdel</translation>
+    </message>
+    <message>
+        <source>%1: the wing it is linked to stands up: check the direction up, or make it a fin</source>
+        <translation>%1: den vinge, den er linket til, står op: kontrollér retningen opad, eller gør den til en finne</translation>
+    </message>
+    <message>
+        <source>%1: two sections of the wing lie at one place</source>
+        <translation>%1: to af vingens tværsnit ligger samme sted</translation>
+    </message>
+    <message>
+        <source>%1; kept suppressed with its definition: %2</source>
+        <translation>%1; beholdt undertrykt med sin definition: %2</translation>
+    </message>
+    <message>
+        <source>%1; not replayed: %2</source>
+        <translation>%1; ikke genafspillet: %2</translation>
+    </message>
+    <message>
         <source>, accepted in the design of %1</source>
         <translation>, accepteret i designet af %1</translation>
     </message>
     <message>
         <source>, at another place</source>
         <translation>, et andet sted</translation>
+    </message>
+    <message>
+        <source>; %1 left over</source>
+        <translation>; %1 til rest</translation>
+    </message>
+    <message>
+        <source>; the shape is that of the wing it is linked to</source>
+        <translation>; formen er den linkede vinges</translation>
+    </message>
+    <message>
+        <source>A bar, not a plate: %1 wide and %2 thick</source>
+        <translation>En stang, ikke en plade: %1 bred og %2 tyk</translation>
+    </message>
+    <message>
+        <source>A body is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Et legeme er den vinge, en vingestruktur er lavet i: kun strukturens dele tælles.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing beside its end on its way: use a larger end clearance or less travel.</source>
+        <translation>En rorflade støder ind i vingen ved siden af sin ende på sin vej: brug en større endefrigang eller mindre udslag.</translation>
+    </message>
+    <message>
+        <source>A control surface runs into the wing in front of it on its way: use a larger bevel or gap, or less travel.</source>
+        <translation>En rorflade støder ind i vingen foran sig på sin vej: brug en større skråvinkel eller et større mellemrum, eller mindre udslag.</translation>
+    </message>
+    <message>
+        <source>A hole of the connection meets another hole inside %1.</source>
+        <translation>Et hul i samlingen møder et andet hul inde i %1.</translation>
+    </message>
+    <message>
+        <source>A joiner does not go deep enough into one side of its joint.</source>
+        <translation>En samlestang går ikke dybt nok ind i den ene side af sin samling.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: its corners do not fit into the room there is.</source>
+        <translation>Et lettehul er udeladt: dets hjørner passer ikke ind i den plads, der er.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: the sketched outline does not fit into the room there is.</source>
+        <translation>Et lettehul er udeladt: det skitserede omrids passer ikke ind i den plads, der er.</translation>
+    </message>
+    <message>
+        <source>A lightening opening is left out: there is less room for it than its least size.</source>
+        <translation>Et lettehul er udeladt: der er mindre plads til det end dets mindste størrelse.</translation>
+    </message>
+    <message>
+        <source>A part of a joint stands out of the room inside the wing.</source>
+        <translation>En del af en samling stikker ud af pladsen inde i vingen.</translation>
+    </message>
+    <message>
+        <source>A picked line already has a profile: the existing one is not joined to the new ones</source>
+        <translation>En valgt linje har allerede en profil: den eksisterende samles ikke med de nye</translation>
+    </message>
+    <message>
+        <source>A rib does not touch the skin: its own skin allowance is larger than the skin is thick.</source>
+        <translation>En ribbe rører ikke beklædningen: dens eget beklædningstillæg er større end beklædningens tykkelse.</translation>
+    </message>
+    <message>
+        <source>A rib lies across a detachable joint: move it, or let the panels meet with a rib on each side.</source>
+        <translation>En ribbe ligger på tværs af en adskillelig samling: flyt den, eller lad panelerne mødes med en ribbe på hver side.</translation>
+    </message>
+    <message>
+        <source>A rib lies in the end wall of a hollow shell: leave the rib out or move it.</source>
+        <translation>En ribbe ligger i endevæggen af en hul skal: udelad ribben, eller flyt den.</translation>
+    </message>
+    <message>
+        <source>A screw of the connection meets %1 inside the profile.</source>
+        <translation>En skrue i samlingen møder %1 inde i profilen.</translation>
+    </message>
+    <message>
+        <source>A spar and the sleeve of a joint lie in each other.</source>
+        <translation>En bjælke og bøsningen i en samling ligger i hinanden.</translation>
+    </message>
+    <message>
+        <source>A spar lies in the way of a joint: a part of the joint does not go into its socket.</source>
+        <translation>En bjælke ligger i vejen for en samling: en del af samlingen går ikke ind i sit hul.</translation>
+    </message>
+    <message>
+        <source>A spar or a part of a joint runs into a control surface: move the hinge line or end it before the control.</source>
+        <translation>En bjælke eller en del af en samling løber ind i en rorflade: flyt hængsellinjen, eller lad den slutte før rorfladen.</translation>
+    </message>
+    <message>
+        <source>A spar runs through edge stock: move the spar or use narrower stock.</source>
+        <translation>En bjælke går gennem en kantliste: flyt bjælken, eller brug en smallere liste.</translation>
+    </message>
+    <message>
+        <source>A taper thread goes into a parallel G thread here. Seal it with thread sealant.</source>
+        <translation>Et konisk gevind går her ind i et parallelt G-gevind. Tæt det med gevindtætning.</translation>
     </message>
     <message>
         <source>Accept Overlap</source>
@@ -96002,8 +98330,120 @@ let gained = rho * (speeds - j * over);
         <translation>Accepterede overlap: %1</translation>
     </message>
     <message>
+        <source>An area is too large for this tool&apos;s load to be measured: it is planned for the load set, but not checked, and places where the tool goes straight down or leaves metal are not told. Use 3D Adaptive Clearing, which measures large areas too and cuts the deepest level first, or use a larger tool, or clear the area in parts.</source>
+        <translation>Et område er for stort til, at værktøjets belastning kan måles: det planlægges til den indstillede belastning, men kontrolleres ikke, og steder, hvor værktøjet går lige ned eller efterlader materiale, oplyses ikke. Brug Adaptiv udrømning i 3D, som også måler store områder og skærer det dybeste niveau først, eller brug et større værktøj, eller fræs området i dele.</translation>
+    </message>
+    <message>
+        <source>An end joined to a profile outside the frame keeps that joint</source>
+        <translation>En ende, der er samlet med en profil uden for rammen, beholder den samling</translation>
+    </message>
+    <message>
+        <source>An existing profile continues in line with a new one: their ends stay square</source>
+        <translation>En eksisterende profil fortsætter på linje med en ny: deres ender forbliver vinkelrette</translation>
+    </message>
+    <message>
+        <source>An existing profile meets more than one other at a point: it is left as it is there</source>
+        <translation>En eksisterende profil møder mere end én anden i et punkt: den efterlades, som den er dér</translation>
+    </message>
+    <message>
+        <source>An existing profile would be longer there than its component is made: it is left as it is</source>
+        <translation>En eksisterende profil ville dér blive længere, end dens komponent er lavet: den efterlades, som den er</translation>
+    </message>
+    <message>
+        <source>An existing profile would be shorter there than its component is made: it is left as it is</source>
+        <translation>En eksisterende profil ville dér blive kortere, end dens komponent er lavet: den efterlades, som den er</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s center line passes beside a new one&apos;s: they are not joined</source>
+        <translation>En eksisterende profils midterlinje går forbi en ny profils: de samles ikke</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end already has a joint there: it is left as it is</source>
+        <translation>En eksisterende profils ende har allerede en samling dér: den efterlades, som den er</translation>
+    </message>
+    <message>
+        <source>An existing profile&apos;s end there was moved or cut on its own: it is left as it is</source>
+        <translation>En eksisterende profils ende dér blev flyttet eller skåret for sig: den efterlades, som den er</translation>
+    </message>
+    <message>
+        <source>Body %1 is the wing that a wing structure is made in: only the structure&apos;s parts are counted.</source>
+        <translation>Legemet %1 er den vinge, en vingestruktur er lavet i: kun strukturens dele tælles.</translation>
+    </message>
+    <message>
+        <source>Both are made to the same outer shape: in the air they are the same wing, and only their mass and balance differ.</source>
+        <translation>Begge er lavet til den samme ydre form: i luften er de den samme vinge, og kun deres masse og balance er forskellige.</translation>
+    </message>
+    <message>
+        <source>Center of Mass</source>
+        <translation>Massecenter</translation>
+    </message>
+    <message>
+        <source>Command panel icon size</source>
+        <translation>Ikonstørrelse i kommandopanelet</translation>
+    </message>
+    <message>
+        <source>Connect Profiles</source>
+        <translation>Saml profiler</translation>
+    </message>
+    <message>
+        <source>Convert Solids to Sheet Parts</source>
+        <translation>Konverter massive legemer til pladedele</translation>
+    </message>
+    <message>
+        <source>Edge stock ends at the last section, and the wingtip goes on past it: the tip needs a block of its own.</source>
+        <translation>Kantlisten slutter ved det sidste tværsnit, og vingetippen fortsætter forbi den: tippen skal have sin egen blok.</translation>
+    </message>
+    <message>
+        <source>Edge stock is too small for the wing&apos;s contour in front of its seat: use a larger section or fitted stock.</source>
+        <translation>Kantlisten er for lille til vingens kontur foran dens leje: brug et større tværsnit eller en tilpasset liste.</translation>
+    </message>
+    <message>
         <source>Edit Accepted Overlap</source>
         <translation>Rediger accepteret overlap</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 has an end cap: it goes on a square end (remove the cap first)</source>
+        <translation>Ende %1 af %2 har en endehætte: den sidder på en vinkelret ende (fjern hætten først)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end</source>
+        <translation>Ende %1 af %2 er skåret i gering: en endehætte sidder på en vinkelret ende</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 is mitered: an end cap goes on a square end (square it with Ends first)</source>
+        <translation>Ende %1 af %2 er skåret i gering: en endehætte sidder på en vinkelret ende (gør den først vinkelret med Ender)</translation>
+    </message>
+    <message>
+        <source>End %1 of %2 meets no other profile within %3 mm</source>
+        <translation>Ende %1 af %2 møder ingen anden profil inden for %3 mm</translation>
+    </message>
+    <message>
+        <source>End %1&apos;s cut back must be zero or more</source>
+        <translation>Afkortningen af ende %1 skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>End %1: the cut does not meet the component</source>
+        <translation>Ende %1: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>End %1: the cut leaves nothing of the component</source>
+        <translation>Ende %1: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>End %1: the cut parts the body; its first piece is kept</source>
+        <translation>Ende %1: snittet deler legemet; dets første stykke beholdes</translation>
+    </message>
+    <message>
+        <source>End %1: the cut&apos;s angle is %2 degrees; it is from 0 up to 89</source>
+        <translation>Ende %1: snittets vinkel er %2 grader; den skal være fra 0 til 89</translation>
+    </message>
+    <message>
+        <source>Every link names its file already</source>
+        <translation>Alle links angiver allerede deres fil</translation>
+    </message>
+    <message>
+        <source>Every sheet: %1</source>
+        <translation>Hver plade: %1</translation>
     </message>
     <message>
         <source>Export on Save</source>
@@ -96014,8 +98454,142 @@ let gained = rho * (speeds - j * over);
         <translation>Fastgørelsesdele er tegnet i naturlig størrelse (1:1): læg dine på siden for at kende forskel på dem</translation>
     </message>
     <message>
+        <source>FreeCAD&apos;s result is the shape before it (it changes nothing)</source>
+        <translation>FreeCADs resultat er formen før den (den ændrer intet)</translation>
+    </message>
+    <message>
+        <source>From other material: %1.</source>
+        <translation>Af andet materiale: %1.</translation>
+    </message>
+    <message>
         <source>Grown: accepted %1 mm3, %2 mm deep; now %3 mm deep%4</source>
         <translation>Vokset: accepteret %1 mm3, %2 mm dybt; nu %3 mm dybt%4</translation>
+    </message>
+    <message>
+        <source>Hide Converted Meshes</source>
+        <translation>Skjul konverterede net</translation>
+    </message>
+    <message>
+        <source>Hide Derived Bodies</source>
+        <translation>Skjul afledte legemer</translation>
+    </message>
+    <message>
+        <source>Hide Origins of %1</source>
+        <translation>Skjul origoer for %1</translation>
+    </message>
+    <message>
+        <source>If these %1 components come from other material, this sheet is not needed.</source>
+        <translation>Hvis disse %1 komponenter laves af andet materiale, er denne plade ikke nødvendig.</translation>
+    </message>
+    <message>
+        <source>If this component comes from other material, this sheet is not needed.</source>
+        <translation>Hvis denne komponent laves af andet materiale, er denne plade ikke nødvendig.</translation>
+    </message>
+    <message>
+        <source>Inner end angle (deg)</source>
+        <translation>Indre endevinkel (grader)</translation>
+    </message>
+    <message>
+        <source>Intersect needs solid bodies that overlap, and these are surface bodies, which have no volume: %1. Pick solid bodies instead, or make these solid with Thicken first</source>
+        <translation>Skæringspunkt kræver solide legemer, der overlapper, og disse er overfladelegemer, som ikke har noget volumen: %1. Vælg solide legemer i stedet, eller gør disse solide med Fortyk først</translation>
+    </message>
+    <message>
+        <source>It follows the wing across its thickness: its edges are not square.</source>
+        <translation>Den følger vingen gennem sin tykkelse: dens kanter er ikke vinkelrette.</translation>
+    </message>
+    <message>
+        <source>It has no flat outline to cut.</source>
+        <translation>Den har intet fladt omrids at skære.</translation>
+    </message>
+    <message>
+        <source>It is a hollow body.</source>
+        <translation>Den er et hult legeme.</translation>
+    </message>
+    <message>
+        <source>It is bent round the wing: its surface has no flat outline.</source>
+        <translation>Den er bøjet rundt om vingen: dens overflade har intet fladt omrids.</translation>
+    </message>
+    <message>
+        <source>It is cut to length from its stock.</source>
+        <translation>Den skæres i længde af sit emne.</translation>
+    </message>
+    <message>
+        <source>Its edges have curved faces that are not checked</source>
+        <translation>Dets kanter har krumme flader, der ikke kontrolleres</translation>
+    </message>
+    <message>
+        <source>Its edges or openings are not square to its flat face</source>
+        <translation>Dets kanter eller åbninger er ikke vinkelrette på dets plane flade</translation>
+    </message>
+    <message>
+        <source>Its largest flat face cannot be measured</source>
+        <translation>Dets største plane flade kan ikke måles</translation>
+    </message>
+    <message>
+        <source>Its shape cannot be measured</source>
+        <translation>Dets form kan ikke måles</translation>
+    </message>
+    <message>
+        <source>Its thickness %1 is outside the range %2 to %3</source>
+        <translation>Dets tykkelse %1 er uden for området %2 til %3</translation>
+    </message>
+    <message>
+        <source>Leading Edge</source>
+        <translation>Forkant</translation>
+    </message>
+    <message>
+        <source>Left over in one piece:</source>
+        <translation>Til rest i ét stykke:</translation>
+    </message>
+    <message>
+        <source>Nest Wing Parts</source>
+        <translation>Nest vingedele</translation>
+    </message>
+    <message>
+        <source>New Bodies (new_bodies)</source>
+        <translation>Nye legemer (new_bodies)</translation>
+    </message>
+    <message>
+        <source>New Body (new_body)</source>
+        <translation>Nyt legeme (new_body)</translation>
+    </message>
+    <message>
+        <source>New Component (new_component)</source>
+        <translation>Ny komponent (new_component)</translation>
+    </message>
+    <message>
+        <source>New Components (new_components)</source>
+        <translation>Nye komponenter (new_components)</translation>
+    </message>
+    <message>
+        <source>No design has links to repair
+</source>
+        <translation>Ingen designs har links, der skal repareres
+</translation>
+    </message>
+    <message>
+        <source>No flat face</source>
+        <translation>Ingen plan flade</translation>
+    </message>
+    <message>
+        <source>No parallel flat face opposite its largest one</source>
+        <translation>Ingen parallel plan flade over for den største</translation>
+    </message>
+    <message>
+        <source>Not of even thickness: it has a groove, a pocket, a step or a bevel</source>
+        <translation>Ikke ensartet tykkelse: det har en not, en lomme, et trin eller en skråkant</translation>
+    </message>
+    <message>
+        <source>Only %1 of the sheet&apos;s %2 is over: measure the sheet before sawing.</source>
+        <translation>Kun %1 af pladens %2 er til overs: mål pladen før savning.</translation>
+    </message>
+    <message>
+        <source>Only a Fold or a Jog can end its bend at the line. Choose another Position for the flange.</source>
+        <translation>Kun Fold eller Z-bukning kan slutte sin bukning ved linjen. Vælg en anden position til flangen.</translation>
+    </message>
+    <message>
+        <source>Outer end angle (deg)</source>
+        <translation>Ydre endevinkel (grader)</translation>
     </message>
     <message>
         <source>Parts needed</source>
@@ -96024,6 +98598,50 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>Projects panel previews</source>
         <translation>Forhåndsvisninger i projektpanelet</translation>
+    </message>
+    <message>
+        <source>Remove Connection</source>
+        <translation>Fjern samling</translation>
+    </message>
+    <message>
+        <source>Repair links to %1</source>
+        <translation>Reparér links til %1</translation>
+    </message>
+    <message>
+        <source>Repair links to %1 files</source>
+        <translation>Reparér links til %1 filer</translation>
+    </message>
+    <message>
+        <source>Repaired the links of %1</source>
+        <translation>Reparerede links i %1</translation>
+    </message>
+    <message>
+        <source>Resolve Missing Links</source>
+        <translation>Ret manglende links</translation>
+    </message>
+    <message>
+        <source>Round trip: %1 features, %2 parameters, %3 bodies and %4 faces the same, simulation studies the same: %5</source>
+        <translation>Eksport og genimport: %1 funktioner, %2 parametre, %3 legemer og %4 flader er ens, simuleringsstudier er ens: %5</translation>
+    </message>
+    <message>
+        <source>Saw Plan %1</source>
+        <translation>Savplan %1</translation>
+    </message>
+    <message>
+        <source>Set Appearances</source>
+        <translation>Angiv udseender</translation>
+    </message>
+    <message>
+        <source>Set Light Bulbs</source>
+        <translation>Angiv lyspærer</translation>
+    </message>
+    <message>
+        <source>Show Dimensions</source>
+        <translation>Vis mål</translation>
+    </message>
+    <message>
+        <source>Show Origins of %1</source>
+        <translation>Vis origoer for %1</translation>
     </message>
     <message>
         <source>Slide Edge</source>
@@ -96038,8 +98656,108 @@ let gained = rho * (speeds - j * over);
         <translation>Acceptér ikke længere overlap</translation>
     </message>
     <message>
+        <source>Surface Leaf</source>
+        <translation>Rorfladens hængselblad</translation>
+    </message>
+    <message>
+        <source>The allowed angle is from 0° to 10°.</source>
+        <translation>Den tilladte vinkel er fra 0° til 10°.</translation>
+    </message>
+    <message>
+        <source>The allowed angle is zero or more.</source>
+        <translation>Den tilladte vinkel er nul eller mere.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not among the piping components on this computer. Choose another component.</source>
+        <translation>Den valgte komponent er ikke blandt rørkomponenterne på denne computer. Vælg en anden komponent.</translation>
+    </message>
+    <message>
+        <source>The chosen component is not joined the way this end is. Choose another component.</source>
+        <translation>Den valgte komponent samles ikke på samme måde som denne ende. Vælg en anden komponent.</translation>
+    </message>
+    <message>
+        <source>The component asked for is not among the piping components on this computer. %1 is placed instead.</source>
+        <translation>Den ønskede komponent er ikke blandt rørkomponenterne på denne computer. %1 placeres i stedet.</translation>
+    </message>
+    <message>
+        <source>The component is not a placed piping component.</source>
+        <translation>Komponenten er ikke en placeret rørkomponent.</translation>
+    </message>
+    <message>
+        <source>The connection %1 stays as it was: %2.</source>
+        <translation>Samlingen %1 forbliver, som den var: %2.</translation>
+    </message>
+    <message>
         <source>The depth and the place of the overlap could not be measured, so it is not known to be the accepted one.</source>
         <translation>Overlappets dybde og sted kunne ikke måles, så det vides ikke, om det er det accepterede.</translation>
+    </message>
+    <message>
+        <source>The design was modeled with %1 up and the import&apos;s last steps were given up before it was turned to stand on Z up, so it lies as it was modeled; Reorient Design turns it</source>
+        <translation>Designet blev modelleret med %1 opad, og importens sidste trin blev opgivet, før det blev vendt, så Z peger opad, så det ligger, som det blev modelleret; Omorientering af design vender det</translation>
+    </message>
+    <message>
+        <source>The end is %1 mm off the pipe&apos;s axis (%2). A straight pipe would stand at %3° in its joints, and %4° is allowed.</source>
+        <translation>Enden er %1 mm fra rørets akse (%2). Et lige rør ville stå i %3° i sine samlinger, og %4° er tilladt.</translation>
+    </message>
+    <message>
+        <source>The folder still has files of parts that the wing no longer has: %1. Remove them before you cut.</source>
+        <translation>Mappen har stadig filer for dele, som vingen ikke længere har: %1. Fjern dem, før du skærer.</translation>
+    </message>
+    <message>
+        <source>The outline of its flat face cannot be measured</source>
+        <translation>Omridset af dets plane flade kan ikke måles</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: %1 features do not build yet and wait to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Den parametriske historik blev bevaret: %1 funktioner kan endnu ikke bygges og venter på at blive repareret. Geometrien kan være ufuldstændig indtil da.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: 1 feature does not build yet and waits to be repaired. The geometry may be incomplete until then.</source>
+        <translation>Den parametriske historik blev bevaret: 1 funktion kan endnu ikke bygges og venter på at blive repareret. Geometrien kan være ufuldstændig indtil da.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, and the bodies match those stored in the file.</source>
+        <translation>Den parametriske historik blev bevaret: alle beholdte funktioner kan bygges, og legemerne stemmer overens med dem, der er gemt i filen.</translation>
+    </message>
+    <message>
+        <source>The parametric history was preserved: every feature kept builds, but the geometry may be incomplete, as no stored body of the file stands in for a result.</source>
+        <translation>Den parametriske historik blev bevaret: alle beholdte funktioner kan bygges, men geometrien kan være ufuldstændig, da intet gemt legeme fra filen træder i stedet for et resultat.</translation>
+    </message>
+    <message>
+        <source>The pipe stands at %1° in its joints, and %2° is allowed. Move one of its ends, or give a larger Allowed Angle.</source>
+        <translation>Røret står i %1° i sine samlinger, og %2° er tilladt. Flyt en af dets ender, eller angiv en større Tilladt vinkel.</translation>
+    </message>
+    <message>
+        <source>The profile is placed without a connection: it meets no other profile.</source>
+        <translation>Profilen placeres uden en samling: den møder ingen anden profil.</translation>
+    </message>
+    <message>
+        <source>The saw plan has no components to cut: convert the design&apos;s plates to sheet parts first, or take components in.</source>
+        <translation>Savplanen har ingen komponenter at skære: konverter først designets plader til pladedele, eller tag komponenter med.</translation>
+    </message>
+    <message>
+        <source>The screw&apos;s head does not fit in the slot of %1.</source>
+        <translation>Skruens hoved passer ikke i noten på %1.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and %3 more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Værktøjet går lige ned i materialet ved X%1 Y%2 og %3 steder mere: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2 and 1 more place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Værktøjet går lige ned i materialet ved X%1 Y%2 og 1 sted mere: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material at X%1 Y%2: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Værktøjet går lige ned i materialet ved X%1 Y%2: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in %1 places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Værktøjet går lige ned i materialet på %1 steder: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
+    </message>
+    <message>
+        <source>The tool goes straight down into the material in 1 place: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>Værktøjet går lige ned i materialet på 1 sted: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</translation>
     </message>
     <message>
         <source>The weld seam %1 cannot be made: %2</source>
@@ -96050,12 +98768,92 @@ let gained = rho * (speeds - j * over);
         <translation>Svejsesømmen %1 kan ikke laves: de svejste ender har ingen rodåbning, som den kan udfylde.</translation>
     </message>
     <message>
+        <source>The whole sheet is one component: %1.</source>
+        <translation>Hele pladen er én komponent: %1.</translation>
+    </message>
+    <message>
         <source>There is no flange on the other side of this gasket, so the bolts are left out.</source>
         <translation>Der er ingen flange på den anden side af denne pakning, så boltene er udeladt.</translation>
     </message>
     <message>
+        <source>They are made to different outer shapes: they differ in the air too.</source>
+        <translation>De er lavet til forskellige ydre former: de er også forskellige i luften.</translation>
+    </message>
+    <message>
         <source>This flange has no free face for another flange, so the matching flange, the gasket and the bolts are left out.</source>
         <translation>Denne flange har ingen fri flade til en anden flange, så den tilhørende flange, pakningen og boltene er udeladt.</translation>
+    </message>
+    <message>
+        <source>Trailing Edge</source>
+        <translation>Bagkant</translation>
+    </message>
+    <message>
+        <source>Trim %1 off each edge of the sheet.</source>
+        <translation>Beskær %1 af hver kant på pladen.</translation>
+    </message>
+    <message>
+        <source>Two control surfaces lie in the same place: let one end where the other starts.</source>
+        <translation>To rorflader ligger samme sted: lad den ene slutte, hvor den anden begynder.</translation>
+    </message>
+    <message>
+        <source>Two edge members lie in the same place: let one end where the other starts.</source>
+        <translation>To kantlister ligger samme sted: lad den ene slutte, hvor den anden begynder.</translation>
+    </message>
+    <message>
+        <source>Two edge members that meet at a panel break have different depths there.</source>
+        <translation>To kantlister, der mødes ved et panelskift, har forskellig dybde dér.</translation>
+    </message>
+    <message>
+        <source>Two parts of the joints lie in each other: one blocks the way of the other.</source>
+        <translation>To dele af samlingerne ligger i hinanden: den ene spærrer vejen for den anden.</translation>
+    </message>
+    <message>
+        <source>Two skins lie on the same part of the wing&apos;s surface: let one end where the other starts.</source>
+        <translation>To beklædninger ligger på samme del af vingens overflade: lad den ene slutte, hvor den anden begynder.</translation>
+    </message>
+    <message>
+        <source>Use drop-down lists for command options</source>
+        <translation>Brug rullelister til kommandoernes valgmuligheder</translation>
+    </message>
+    <message>
+        <source>Wing Leaf</source>
+        <translation>Vingens hængselblad</translation>
+    </message>
+    <message>
+        <source>Would repair the links of %1</source>
+        <translation>Ville reparere links i %1</translation>
+    </message>
+    <message>
+        <source>`connection` joins every joint of %1: give `set`, or connect one junction</source>
+        <translation>`connection` samler alle samlingspunkter i %1: angiv `set`, eller saml ét samlingspunkt</translation>
+    </message>
+    <message>
+        <source>a T takes Near Side, Far Side or Square: End %1 of %2 meets the side of %3</source>
+        <translation>en T-samling tager Nærmeste side, Den fjerne side eller Kvadrat: ende %1 af %2 møder siden af %3</translation>
+    </message>
+    <message>
+        <source>a blade has at most %1 stations</source>
+        <translation>et blad har højst %1 stationer</translation>
+    </message>
+    <message>
+        <source>a blade needs two stations or more</source>
+        <translation>et blad kræver to eller flere stationer</translation>
+    </message>
+    <message>
+        <source>a blade without a constant pitch needs a blade angle at every station that is not round</source>
+        <translation>et blad uden konstant stigning kræver en bladvinkel ved hver station, der ikke er rund</translation>
+    </message>
+    <message>
+        <source>a blend of %1 mm reaches %2 mm from the middle of the hub, whose half length is %3 mm</source>
+        <translation>en afrunding på %1 mm når %2 mm ud fra navets midte, og navets halve længde er %3 mm</translation>
+    </message>
+    <message>
+        <source>a body face is one area: choose New Body or New Component</source>
+        <translation>en flade på et legeme er ét område: vælg Nyt legeme eller Ny komponent</translation>
+    </message>
+    <message>
+        <source>a body is no longer in the linked design of %1: another body may have its geometry now</source>
+        <translation>et legeme er ikke længere i det tilknyttede design i %1: et andet legeme kan have dets geometri nu</translation>
     </message>
     <message>
         <source>a body is placed more than once: give the placement of each body, or accept the overlap for every placement of both</source>
@@ -96066,24 +98864,264 @@ let gained = rho * (speeds - j * over);
         <translation>et af overlappets legemer findes ikke i designet ved tidslinjemarkøren</translation>
     </message>
     <message>
+        <source>a center of gravity</source>
+        <translation>et tyngdepunkt</translation>
+    </message>
+    <message>
+        <source>a closed shell goes all round the wing: give it both sides and the whole chord, or make it a sheet</source>
+        <translation>en lukket skal går hele vejen rundt om vingen: giv den begge sider og hele korden, eller gør den til en plade</translation>
+    </message>
+    <message>
         <source>a component added to the design is moved by no step of the exploded view: the assembly instructions show it in place from the start</source>
         <translation>en komponent, der er føjet til designet, flyttes ikke af noget trin i den sprængte visning: samlevejledningen viser den på plads fra begyndelsen</translation>
+    </message>
+    <message>
+        <source>a component is in the saw plan more than once</source>
+        <translation>en komponent er med i savplanen mere end én gang</translation>
+    </message>
+    <message>
+        <source>a connection goes where two profiles meet</source>
+        <translation>en samling hører til, hvor to profiler mødes</translation>
+    </message>
+    <message>
+        <source>a connection takes no part, flip or slot of its own: give them in the connection</source>
+        <translation>en samling tager ingen egen del, vending eller not: angiv dem i samlingen</translation>
+    </message>
+    <message>
+        <source>a control surface</source>
+        <translation>en rorflade</translation>
+    </message>
+    <message>
+        <source>a control surface ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>en rorflade slutter i et vingepanel, der ikke længere er der: vælg dens panel igen</translation>
+    </message>
+    <message>
+        <source>a control surface goes over a bend of the wing, where its hinge line is not straight: make one for each panel</source>
+        <translation>en rorflade går over et knæk i vingen, hvor dens hængsellinje ikke er lige: lav en for hvert panel</translation>
+    </message>
+    <message>
+        <source>a control surface has 1 to 24 hinges</source>
+        <translation>en rorflade har 1 til 24 hængsler</translation>
+    </message>
+    <message>
+        <source>a control surface has no hinge line</source>
+        <translation>en rorflade har ingen hængsellinje</translation>
+    </message>
+    <message>
+        <source>a control surface has no length</source>
+        <translation>en rorflade har ingen længde</translation>
+    </message>
+    <message>
+        <source>a control surface has no length: its end must be farther from the root than its start</source>
+        <translation>en rorflade har ingen længde: dens slutning skal være længere fra roden end dens start</translation>
+    </message>
+    <message>
+        <source>a control surface has no room between its hinge line and the trailing edge: move the hinge line forward or use a smaller bevel</source>
+        <translation>en rorflade har ingen plads mellem sin hængsellinje og bagkanten: flyt hængsellinjen frem, eller brug en mindre skråvinkel</translation>
+    </message>
+    <message>
+        <source>a cut across components machines one placement of a component that Flatten would leave placed only once: the cut would then change the component itself, so Flatten cannot run while it does</source>
+        <translation>et snit på tværs af komponenter bearbejder én placering af en komponent, som Fladtryk kun ville efterlade placeret én gang: snittet ville så ændre selve komponenten, så Fladtryk kan ikke køres, så længe det er tilfældet</translation>
+    </message>
+    <message>
+        <source>a cut across components names bodies of %1 that it could not name afterwards: its history cannot be discarded while it does</source>
+        <translation>et snit på tværs af komponenter henviser til legemer i %1, som det ikke kunne henvise til bagefter: historikken kan ikke slettes, så længe det gør det</translation>
+    </message>
+    <message>
+        <source>a face of a body: not looked up, as the import&apos;s time limit was over</source>
+        <translation>en flade på et legeme: ikke slået op, da importens tidsgrænse var overskredet</translation>
     </message>
     <message>
         <source>a fillet weld across a gap has no penetration</source>
         <translation>en kantsøm over et mellemrum har ingen indbrænding</translation>
     </message>
     <message>
+        <source>a guide curve of the wingtip bends too sharply to be followed: use one without corners that runs outwards, and only where the two curves meet square to the span</source>
+        <translation>en styrekurve for vingetippen bøjer for skarpt til at kunne følges: brug en uden hjørner, der løber udad, og som kun står vinkelret på spændvidden dér, hvor de to kurver mødes</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a corner: join its pieces with one direction, or use a single curve</source>
+        <translation>en styrekurve for vingetippen har et hjørne: saml dens stykker med én retning, eller brug en enkelt kurve</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has a piece without a length</source>
+        <translation>en styrekurve for vingetippen har et stykke uden længde</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip has no result</source>
+        <translation>en styrekurve for vingetippen har intet resultat</translation>
+    </message>
+    <message>
+        <source>a guide curve of the wingtip: %1</source>
+        <translation>en styrekurve for vingetippen: %1</translation>
+    </message>
+    <message>
+        <source>a guided wingtip and a winglet are not aligned: the guide curves or the winglet&apos;s sweep place their ends</source>
+        <translation>en vingetip med styrekurver og en winglet justeres ikke: styrekurverne eller winglettens pilvinkel placerer deres ender</translation>
+    </message>
+    <message>
+        <source>a hinge of a control surface has no direction</source>
+        <translation>et hængsel i en rorflade har ingen retning</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no diameter</source>
+        <translation>et hul i %1 har ingen diameter</translation>
+    </message>
+    <message>
+        <source>a hole of %1 has no distance from the end</source>
+        <translation>et hul i %1 har ingen afstand fra enden</translation>
+    </message>
+    <message>
+        <source>a joiner goes past the end of the wing: let it go less deep into its panels</source>
+        <translation>en samlestang går forbi vingens ende: lad den gå mindre dybt ind i sine paneler</translation>
+    </message>
+    <message>
+        <source>a joiner is a rod, a tube or a bar</source>
+        <translation>en samlestang er en rundstang, et rør eller en firkantstang</translation>
+    </message>
+    <message>
+        <source>a joiner must go into both sides of its joint</source>
+        <translation>en samlestang skal gå ind i begge sider af sin samling</translation>
+    </message>
+    <message>
+        <source>a joiner or a pin of a joint lies outside the chord</source>
+        <translation>en samlestang eller en stift i en samling ligger uden for korden</translation>
+    </message>
+    <message>
+        <source>a joiner runs along the joint instead of through it: use less sweep or dihedral in the panels beside it</source>
+        <translation>en samlestang løber langs samlingen i stedet for gennem den: brug mindre pilvinkel eller V-form i panelerne ved siden af den</translation>
+    </message>
+    <message>
+        <source>a joint has at most 8 pins</source>
+        <translation>en samling har højst 8 stifter</translation>
+    </message>
+    <message>
+        <source>a joint is at the end of a wing panel that is no longer there: choose its place again</source>
+        <translation>en samling er ved enden af et vingepanel, der ikke længere er der: vælg dens sted igen</translation>
+    </message>
+    <message>
+        <source>a joint is at the outer end of the last panel, where nothing follows: choose the root or the end of another panel</source>
+        <translation>en samling er ved den ydre ende af det sidste panel, hvor intet følger efter: vælg roden eller enden af et andet panel</translation>
+    </message>
+    <message>
+        <source>a joint is at the root or between two panels</source>
+        <translation>en samling er ved roden eller mellem to paneler</translation>
+    </message>
+    <message>
+        <source>a later feature uses it up</source>
+        <translation>en senere funktion bruger det op</translation>
+    </message>
+    <message>
         <source>a loft section of curves is one closed profile of them</source>
         <translation>et lofttværsnit af kurver er én lukket profil af dem</translation>
+    </message>
+    <message>
+        <source>a mean aerodynamic chord</source>
+        <translation>en aerodynamisk middelkorde</translation>
+    </message>
+    <message>
+        <source>a mounted component is measured from End A, End B or the middle</source>
+        <translation>en monteret komponent måles fra ende A, ende B eller midten</translation>
+    </message>
+    <message>
+        <source>a near or a far side is measured between two picks</source>
+        <translation>en nærmeste eller fjerneste side måles mellem to valg</translation>
+    </message>
+    <message>
+        <source>a near or a far side is of a circle, an arc or a round face picked whole</source>
+        <translation>en nærmeste eller fjerneste side hører til en cirkel, en bue eller en rund flade, der er valgt hel</translation>
+    </message>
+    <message>
+        <source>a near or a far side of a circle, an arc or a round face is measured by a linear dimension between two picks</source>
+        <translation>den nærmeste eller fjerneste side af en cirkel, en bue eller en rund flade måles med et lineært mål mellem to valg</translation>
+    </message>
+    <message>
+        <source>a new study would come out otherwise</source>
+        <translation>et nyt studie ville blive anderledes</translation>
     </message>
     <message>
         <source>a page of assembly instructions shows 1, 2, 4 or 6 steps</source>
         <translation>en side i en samlevejledning viser 1, 2, 4 eller 6 trin</translation>
     </message>
     <message>
+        <source>a panel with a tangent or a smooth transition bends between its two stations, and split in two it would have another shape: set its transitions to a break, split it, then choose them again</source>
+        <translation>et panel med en tangent eller glat overgang bøjer mellem sine to stationer, og delt i to ville det få en anden form: sæt dets overgange til et knæk, del det, og vælg dem så igen</translation>
+    </message>
+    <message>
+        <source>a panel with an elliptical chord distribution has its own course: choose a break between it and its neighbor, or a linear chord distribution</source>
+        <translation>et panel med elliptisk kordefordeling har sit eget forløb: vælg et knæk mellem det og dets nabo eller en lineær kordefordeling</translation>
+    </message>
+    <message>
+        <source>a part of the chord for lightening openings must start before it ends, between 0 % and 100 %</source>
+        <translation>en del af korden til lettehuller skal begynde, før den slutter, mellem 0 % og 100 %</translation>
+    </message>
+    <message>
+        <source>a part of the wing structure has an id that is not one&apos;s</source>
+        <translation>en del af vingestrukturen har et id, der ikke hører til en sådan del</translation>
+    </message>
+    <message>
+        <source>a pin of %1</source>
+        <translation>en stift i %1</translation>
+    </message>
+    <message>
         <source>a place on a page of the instructions is not a number</source>
         <translation>en placering på en side i vejledningen er ikke et tal</translation>
+    </message>
+    <message>
+        <source>a planform area</source>
+        <translation>et planformareal</translation>
+    </message>
+    <message>
+        <source>a plate&apos;s shorter side must be at least one thickness</source>
+        <translation>en plades korte side skal være mindst én tykkelse</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel is measured from End A, End B or the middle, not Middle of Gap</source>
+        <translation>en parallelt placeret profil måles fra ende A, ende B eller midten, ikke Midten af Gap</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel lies along its target from its End A: it takes no `%1`</source>
+        <translation>en parallelt placeret profil ligger langs sit mål fra dets ende A: den tager ingen `%1`</translation>
+    </message>
+    <message>
+        <source>a profile placed in parallel runs along its target from its End A: it takes no flip</source>
+        <translation>en parallelt placeret profil løber langs sit mål fra dets ende A: den kan ikke vendes</translation>
+    </message>
+    <message>
+        <source>a propeller has a constant pitch or blade angles at its stations, not both</source>
+        <translation>en propel har en konstant stigning eller bladvinkler ved sine stationer, ikke begge dele</translation>
+    </message>
+    <message>
+        <source>a reference is ambiguous after the sheet was built again: it could be any of %1 walls</source>
+        <translation>en reference er tvetydig, efter at pladen blev bygget igen: det kan være en hvilken som helst af %1 vægge</translation>
+    </message>
+    <message>
+        <source>a rib changes the same lightening openings twice</source>
+        <translation>en ribbe ændrer de samme lettehuller to gange</translation>
+    </message>
+    <message>
+        <source>a rib count</source>
+        <translation>et antal ribber</translation>
+    </message>
+    <message>
+        <source>a rib leans so far that it runs along the edge stock: turn the rib less</source>
+        <translation>en ribbe hælder så meget, at den løber langs kantlisten: drej ribben mindre</translation>
+    </message>
+    <message>
+        <source>a rib&apos;s own limits for its lightening openings must be greater than zero</source>
+        <translation>en ribbes egne grænser for lettehuller skal være større end nul</translation>
+    </message>
+    <message>
+        <source>a round face&apos;s outline is picked by the face and its side</source>
+        <translation>en rund flades kontur vælges ved fladen og dens side</translation>
+    </message>
+    <message>
+        <source>a round station takes no blade angle</source>
+        <translation>en rund station tager ingen bladvinkel</translation>
+    </message>
+    <message>
+        <source>a round station&apos;s diameter must be greater than zero</source>
+        <translation>en rund stations diameter skal være større end nul</translation>
     </message>
     <message>
         <source>a save writes one file of each format: choose every plate in one file, or one plate</source>
@@ -96094,8 +99132,144 @@ let gained = rho * (speeds - j * over);
         <translation>ved lagring skrives step-, stl- og 3mf-filer, ikke %1</translation>
     </message>
     <message>
+        <source>a saw plan lays its components out itself</source>
+        <translation>en savplan lægger selv sine komponenter ud</translation>
+    </message>
+    <message>
+        <source>a saw plan needs a size of sheet</source>
+        <translation>en savplan kræver en pladestørrelse</translation>
+    </message>
+    <message>
+        <source>a saw plan takes at most %1 of a component</source>
+        <translation>en savplan tager højst %1 af en komponent</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch is one closed profile: choose one</source>
+        <translation>et tværsnit eller en åbning tegnet i en skitse er én lukket profil: vælg én</translation>
+    </message>
+    <message>
+        <source>a section or an opening drawn in a sketch must have no holes in it</source>
+        <translation>et tværsnit eller en åbning tegnet i en skitse må ikke have huller i sig</translation>
+    </message>
+    <message>
+        <source>a section or an opening of a wing structure is drawn in a sketch of the wing&apos;s own component: choose one</source>
+        <translation>et tværsnit eller en åbning i en vingestruktur tegnes i en skitse i vingens egen komponent: vælg en</translation>
+    </message>
+    <message>
+        <source>a selected area is part of another selected area now and makes no body of its own</source>
+        <translation>et valgt område er nu en del af et andet valgt område og laver ikke sit eget legeme</translation>
+    </message>
+    <message>
+        <source>a sheet needs a width and a length above zero</source>
+        <translation>en plade skal have en bredde og en længde over nul</translation>
+    </message>
+    <message>
+        <source>a single blade has no hub to bore</source>
+        <translation>et enkelt blad har intet nav at bore i</translation>
+    </message>
+    <message>
+        <source>a size of sheet needs at least one sheet</source>
+        <translation>en pladestørrelse kræver mindst én plade</translation>
+    </message>
+    <message>
+        <source>a sketch change left %1 with several faces this one could be: pick the one you mean</source>
+        <translation>efter en skitseændring har %1 flere flader, som denne kan være: vælg den, du mener</translation>
+    </message>
+    <message>
+        <source>a sketch line it follows was in a replaced component, and the replacement does not have it: place the profile along another line</source>
+        <translation>en skitselinje, som den følger, var i en erstattet komponent, og erstatningen har den ikke: placér profilen langs en anden linje</translation>
+    </message>
+    <message>
+        <source>a skin ends at %1, which the structure does not have</source>
+        <translation>en beklædning slutter ved %1, som strukturen ikke har</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that does not reach all of the skin&apos;s panels: choose fewer panels, another spar or a place on the chord</source>
+        <translation>en beklædning slutter ved en bjælke, der ikke når alle beklædningens paneler: vælg færre paneler, en anden bjælke eller et sted på korden</translation>
+    </message>
+    <message>
+        <source>a skin ends at a spar that the structure does not have</source>
+        <translation>en beklædning slutter ved en bjælke, som strukturen ikke har</translation>
+    </message>
+    <message>
+        <source>a skin lies outside the panels of the wing structure</source>
+        <translation>en beklædning ligger uden for vingestrukturens paneler</translation>
+    </message>
+    <message>
+        <source>a skin must end behind its start on the chord, both between the leading and the trailing edge</source>
+        <translation>en beklædning skal slutte bag sin start på korden, begge mellem forkanten og bagkanten</translation>
+    </message>
+    <message>
+        <source>a skin starts and ends on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>en beklædning begynder og slutter på korden, fra 0 % ved forkanten til 100 % ved bagkanten</translation>
+    </message>
+    <message>
+        <source>a skin&apos;s thickness must be greater than zero</source>
+        <translation>en beklædnings tykkelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>a spar length</source>
+        <translation>en bjælkelængde</translation>
+    </message>
+    <message>
+        <source>a spar with a path of its own runs through a detachable joint: end it there, or give it another path</source>
+        <translation>en bjælke med sin egen bane går gennem en adskillelig samling: lad den slutte dér, eller giv den en anden bane</translation>
+    </message>
+    <message>
+        <source>a station keeps its id: give it a name to call it something else</source>
+        <translation>en station beholder sit id: giv den et navn for at kalde den noget andet</translation>
+    </message>
+    <message>
+        <source>a station needs a radius or a share of the outer radius</source>
+        <translation>en station kræver en radius eller en andel af den ydre radius</translation>
+    </message>
+    <message>
+        <source>a station takes a radius or a share of the outer radius: one of the two, not both</source>
+        <translation>en station tager en radius eller en andel af den ydre radius: en af de to, ikke begge</translation>
+    </message>
+    <message>
+        <source>a station&apos;s blade angle must be less than 90 degrees either way</source>
+        <translation>en stations bladvinkel skal være mindre end 90 grader til hver side</translation>
+    </message>
+    <message>
+        <source>a station&apos;s chord must be greater than zero</source>
+        <translation>en stations korde skal være større end nul</translation>
+    </message>
+    <message>
+        <source>a station&apos;s id is a lowercase letter and then lowercase letters, digits and underscores, at most 32 of them, not %1</source>
+        <translation>en stations id er et lille bogstav fulgt af små bogstaver, cifre og understregninger, højst 32 tegn, ikke %1</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius has no value</source>
+        <translation>en stations radius har ingen værdi</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius is a number or an expression</source>
+        <translation>en stations radius er et tal eller et udtryk</translation>
+    </message>
+    <message>
+        <source>a station&apos;s radius must be greater than zero</source>
+        <translation>en stations radius skal være større end nul</translation>
+    </message>
+    <message>
         <source>a step is one of an explode view: give the view&apos;s `explode` too</source>
         <translation>et trin er et af trinnene i en sprængt visning: angiv også visningens `explode`</translation>
+    </message>
+    <message>
+        <source>a structure mass</source>
+        <translation>en strukturmasse</translation>
+    </message>
+    <message>
+        <source>a structure volume</source>
+        <translation>et strukturvolumen</translation>
+    </message>
+    <message>
+        <source>a surface is a new body or a new component, not one for each area</source>
+        <translation>en overflade er et nyt legeme eller en ny komponent, ikke én for hvert område</translation>
+    </message>
+    <message>
+        <source>a tangent point alone measures nothing: pick a second edge, circle or point</source>
+        <translation>et tangentpunkt alene måler intet: vælg en anden kant, cirkel eller et andet punkt</translation>
     </message>
     <message>
         <source>a text of the instructions&apos; pages has at most %1 characters</source>
@@ -96104,6 +99278,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>a text of the instructions&apos; pages is empty</source>
         <translation>en tekst på vejledningens sider er tom</translation>
+    </message>
+    <message>
+        <source>a wall starts from End A, End B or the middle of the wall it is on</source>
+        <translation>en væg starter fra ende A, ende B eller midten af den væg, den står på</translation>
+    </message>
+    <message>
+        <source>a wing alone has no %1: choose a Wing Structure</source>
+        <translation>en vinge alene har ingen værdi for %1: vælg en vingestruktur</translation>
+    </message>
+    <message>
+        <source>a wing structure needs a rib group, a spar or another part</source>
+        <translation>en vingestruktur skal have en ribbegruppe, en bjælke eller en anden del</translation>
+    </message>
+    <message>
+        <source>a winglet that turns away from the wing needs a junction radius: without one the wing&apos;s section would have to turn on the spot</source>
+        <translation>en winglet, der drejer væk fra vingen, skal have en overgangsradius: uden den skulle vingens tværsnit dreje på stedet</translation>
     </message>
     <message>
         <source>accepted overlap</source>
@@ -96130,6 +99320,18 @@ let gained = rho * (speeds - j * over);
         <translation>accepted_overlaps[%1]: et accepteret overlap skal have sit eget nummer</translation>
     </message>
     <message>
+        <source>aim: it points at the component the joint places</source>
+        <translation>aim: det peger på den komponent, som leddet placerer</translation>
+    </message>
+    <message>
+        <source>aim: its component is not in this design</source>
+        <translation>aim: dets komponent er ikke i dette design</translation>
+    </message>
+    <message>
+        <source>an L takes Miter, Butt or Square: End %1 of %2 meets an end of %3</source>
+        <translation>et L tager Gering, Stød eller Kvadrat: ende %1 af %2 møder en ende af %3</translation>
+    </message>
+    <message>
         <source>an accepted overlap needs a depth of zero or more</source>
         <translation>et accepteret overlap skal have en dybde på nul eller mere</translation>
     </message>
@@ -96142,6 +99344,10 @@ let gained = rho * (speeds - j * over);
         <translation>et accepteret overlap skal have sit sted på begge legemer</translation>
     </message>
     <message>
+        <source>an aspect ratio</source>
+        <translation>et sideforhold</translation>
+    </message>
+    <message>
         <source>an edge beside the picked ones has no length, so there is no way to slide along</source>
         <translation>en kant ved siden af de valgte har ingen længde, så der er ingen vej at forskyde langs</translation>
     </message>
@@ -96150,16 +99356,72 @@ let gained = rho * (speeds - j * over);
         <translation>en kant forskydes højst 0.99 af vejen til den næste kant, så ingen flade falder sammen</translation>
     </message>
     <message>
+        <source>an edge that is a guide curve of the wingtip is not there</source>
+        <translation>en kant, der er en styrekurve for vingetippen, er der ikke</translation>
+    </message>
+    <message>
+        <source>an elliptical station&apos;s thickness must be greater than zero and at most five times its chord</source>
+        <translation>en elliptisk stations tykkelse skal være større end nul og højst fem gange dens korde</translation>
+    </message>
+    <message>
+        <source>an end of a control surface lies outside its panel</source>
+        <translation>en ende af en rorflade ligger uden for sit panel</translation>
+    </message>
+    <message>
+        <source>an end of edge stock lies outside its panel</source>
+        <translation>en ende af en kantliste ligger uden for sit panel</translation>
+    </message>
+    <message>
+        <source>an existing profile to join is gone</source>
+        <translation>en eksisterende profil, der skal samles, findes ikke længere</translation>
+    </message>
+    <message>
+        <source>an existing profile would have no length left at its joints: choose Square, or leave the existing profiles out</source>
+        <translation>en eksisterende profil ville ikke have nogen længde tilbage ved sine samlinger: vælg Firkantet, eller udelad de eksisterende profiler</translation>
+    </message>
+    <message>
         <source>an id tells the view&apos;s steps apart in steps alone: leave it out here</source>
         <translation>et id skelner kun visningens trin fra hinanden i steps: udelad det her</translation>
+    </message>
+    <message>
+        <source>an item before it does not give the file&apos;s bodies</source>
+        <translation>et element før det giver ikke filens legemer</translation>
+    </message>
+    <message>
+        <source>an opening leaves the rib</source>
+        <translation>en åbning går ud af ribben</translation>
     </message>
     <message>
         <source>an overlap accepted for every placement names no placement of its bodies</source>
         <translation>et overlap, der er accepteret for alle placeringer, angiver ingen placering af sine legemer</translation>
     </message>
     <message>
+        <source>aspect ratio</source>
+        <translation>sideforhold</translation>
+    </message>
+    <message>
         <source>assembly instructions need an exploded view</source>
         <translation>en samlevejledning kræver en sprængt visning</translation>
+    </message>
+    <message>
+        <source>body %1 is no longer in the linked design of %2: another body may have its geometry now</source>
+        <translation>legemet %1 er ikke længere i det tilknyttede design i %2: et andet legeme kan have dets geometri nu</translation>
+    </message>
+    <message>
+        <source>cannot check component links in %1: %2; repair this design before the project&apos;s links are repaired</source>
+        <translation>kan ikke kontrollere komponentlinks i %1: %2; reparér dette design, før projektets links repareres</translation>
+    </message>
+    <message>
+        <source>cannot resolve %1</source>
+        <translation>kan ikke finde %1</translation>
+    </message>
+    <message>
+        <source>center of gravity</source>
+        <translation>tyngdepunkt</translation>
+    </message>
+    <message>
+        <source>choose a Wing or a Wing Structure to measure</source>
+        <translation>vælg en vinge eller en vingestruktur at måle</translation>
     </message>
     <message>
         <source>choose an accepted overlap to remove</source>
@@ -96170,12 +99432,228 @@ let gained = rho * (speeds - j * over);
         <translation>vælg et overlap, der skal accepteres</translation>
     </message>
     <message>
+        <source>component %1 is given two files; give it one</source>
+        <translation>komponenten %1 har fået to filer; giv den én</translation>
+    </message>
+    <message>
+        <source>component is only for a new saw plan</source>
+        <translation>component er kun til en ny savplan</translation>
+    </message>
+    <message>
         <source>components added after the instructions were made are moved by no step of the exploded view: every step shows them in place from the start</source>
         <translation>komponenter, der er tilføjet, efter at vejledningen blev lavet, flyttes ikke af noget trin i den sprængte visning: alle trin viser dem på plads fra begyndelsen</translation>
     </message>
     <message>
+        <source>connection %1: %2 is larger than %3 KB</source>
+        <translation>samling %1: %2 er større end %3 KB</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not a PNG image</source>
+        <translation>samling %1: %2 er ikke et PNG-billede</translation>
+    </message>
+    <message>
+        <source>connection %1: %2 is not in the folder</source>
+        <translation>samling %1: %2 er ikke i mappen</translation>
+    </message>
+    <message>
         <source>could not be computed</source>
         <translation>kunne ikke beregnes</translation>
+    </message>
+    <message>
+        <source>curve, radius or between (surface types)</source>
+        <translation>curve, radius eller between (overfladetyper)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 større end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 større end gevindets største diameter; skaftet skal ændres manuelt (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 mindre end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the face&apos;s diameter is %4 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%5)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på en flade (Ø%3): fladens diameter er %4 mindre end gevindets største diameter; skaftet skal ændres manuelt (%5)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on a face (Ø%3): the thread cut through the %4 wall behind the face</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på en flade (Ø%3): gevindet skar gennem væggen (%4) bag fladen</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 større end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 larger than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 større end gevindets største diameter; skaftet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 mindre end gevindets største diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the face&apos;s diameter is %5 smaller than the thread&apos;s major diameter; the shaft has to be changed by hand (%6)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på fladen %3 (Ø%4): fladens diameter er %5 mindre end gevindets største diameter; skaftet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2) on face %3 (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>brugerdefineret gevind %1 (Ø%2) på fladen %3 (Ø%4): gevindet skar gennem væggen (%5) bag fladen</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 større end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 større end gevindets mindre diameter; hullet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 mindre end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the hole&apos;s diameter is %5 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%6)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på en flade (Ø%4): hullets diameter er %5 mindre end gevindets mindre diameter; hullet skal ændres manuelt (%6)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on a face (Ø%4): the thread cut through the %5 wall behind the face</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på en flade (Ø%4): gevindet skar gennem væggen (%5) bag fladen</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 større end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 larger than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 større end gevindets mindre diameter; hullet skal ændres manuelt (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 mindre end gevindets mindre diameter</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the hole&apos;s diameter is %6 smaller than the thread&apos;s minor diameter; the hole has to be changed by hand (%7)</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): hullets diameter er %6 mindre end gevindets mindre diameter; hullet skal ændres manuelt (%7)</translation>
+    </message>
+    <message>
+        <source>custom %1 (Ø%2, minor Ø%3) on face %4 (Ø%5): the thread cut through the %6 wall behind the face</source>
+        <translation>brugerdefineret gevind %1 (Ø%2, mindre Ø%3) på fladen %4 (Ø%5): gevindet skar gennem væggen (%6) bag fladen</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, does not fit the scaled shaft</source>
+        <translation>brugerdefineret gevind %1, gevindseriens nærmeste mindre størrelse under den skalerede, passer ikke til den skalerede aksel</translation>
+    </message>
+    <message>
+        <source>custom %1, the size of its thread&apos;s series next below the scaled one, is too small for the scaled hole</source>
+        <translation>brugerdefineret gevind %1, gevindseriens nærmeste mindre størrelse under den skalerede, er for lille til det skalerede hul</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut a body into %2 pieces</source>
+        <translation>brugerdefineret gevind %1: gevindet skar et legeme i %2 stykker</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread cut body %2 into %3 pieces</source>
+        <translation>brugerdefineret gevind %1: gevindet skar legemet %2 i %3 stykker</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of a body</source>
+        <translation>brugerdefineret gevind %1: gevindet efterlod intet af et legeme</translation>
+    </message>
+    <message>
+        <source>custom %1: the thread left nothing of body %2</source>
+        <translation>brugerdefineret gevind %1: gevindet efterlod intet af legemet %2</translation>
+    </message>
+    <message>
+        <source>each end of %1</source>
+        <translation>hver ende af %1</translation>
+    </message>
+    <message>
+        <source>each of the %1 %2s of %3</source>
+        <translation>hvert af de %1 stykker (%2, %3)</translation>
+    </message>
+    <message>
+        <source>edge stock</source>
+        <translation>kantliste</translation>
+    </message>
+    <message>
+        <source>edge stock ends in a wing panel that is no longer there: choose its panel again</source>
+        <translation>en kantliste slutter i et vingepanel, der ikke længere er der: vælg dens panel igen</translation>
+    </message>
+    <message>
+        <source>edge stock has no direction</source>
+        <translation>en kantliste har ingen retning</translation>
+    </message>
+    <message>
+        <source>edge stock has no length: its end must be farther from the root than its start</source>
+        <translation>en kantliste har ingen længde: dens slutning skal være længere fra roden end dens start</translation>
+    </message>
+    <message>
+        <source>edge stock is as deep as the wing&apos;s chord or deeper: use a smaller width</source>
+        <translation>en kantliste er lige så dyb som vingens korde eller dybere: brug en mindre bredde</translation>
+    </message>
+    <message>
+        <source>edge stock lies outside the panels of the wing structure</source>
+        <translation>en kantliste ligger uden for vingestrukturens paneler</translation>
+    </message>
+    <message>
+        <source>every line of the sketch has a profile already: pick a line without one</source>
+        <translation>alle linjer i skitsen har allerede en profil: vælg en linje uden</translation>
+    </message>
+    <message>
+        <source>face %1 of body %2: not looked up, as the import&apos;s time limit was over</source>
+        <translation>flade %1 på legeme %2: ikke slået op, da importens tidsgrænse var overskredet</translation>
+    </message>
+    <message>
+        <source>features of %1 that stay use bodies of it that were changed after them: its history cannot be discarded while they do</source>
+        <translation>funktioner i %1, der bliver, bruger legemer fra den, som er ændret efter disse funktioner: historikken kan ikke slettes, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features of other components change bodies of the components in %1: they cannot become one body per component while they do</source>
+        <translation>funktioner i andre komponenter ændrer legemer i komponenterne i %1: de kan ikke blive til ét legeme pr. komponent, så længe det sker</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of %1 that were changed after them: its history cannot be discarded while they do</source>
+        <translation>funktioner i andre komponenter bruger legemer fra %1, som er ændret efter disse funktioner: historikken kan ikke slettes, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of hidden components in %1 that were changed or moved after them: its history cannot be discarded while they do</source>
+        <translation>funktioner i andre komponenter bruger legemer fra skjulte komponenter i %1, som er ændret eller flyttet efter disse funktioner: historikken kan ikke slettes, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features of other components use bodies of the components in %1 that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>funktioner i andre komponenter bruger legemer fra komponenterne i %1, som er ændret eller flyttet efter disse funktioner: historikken kan ikke slettes med Fladtryk, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features of other components use up bodies of %1: its history cannot be discarded while they do</source>
+        <translation>funktioner i andre komponenter opbruger legemer fra %1: historikken kan ikke slettes, så længe de gør det</translation>
+    </message>
+    <message>
+        <source>features that sheet metal bodies or BUILD parts of %1 are built from use bodies of the components in it that were changed or moved after them: its history cannot be discarded with Flatten while they do</source>
+        <translation>funktioner, som metalpladelegemer eller BUILD-dele i %1 er bygget af, bruger legemer fra komponenterne i den, som er ændret eller flyttet efter disse funktioner: historikken kan ikke slettes med Fladtryk, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features that stay use bodies of %1 that later features used up or replaced: its history cannot be discarded while they do</source>
+        <translation>funktioner, der bliver, bruger legemer fra %1, som senere funktioner har opbrugt eller erstattet: historikken kan ikke slettes, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>features[%1] (%2): &quot;folder&quot; must be a string</source>
+        <translation>features[%1] (%2): &quot;folder&quot; skal være en streng</translation>
+    </message>
+    <message>
+        <source>found; some of its features do not build yet</source>
+        <translation>fundet; nogle af dens funktioner kan endnu ikke bygges</translation>
+    </message>
+    <message>
+        <source>give `component` for one part or `components` for several, not both</source>
+        <translation>angiv `component` for én del eller `components` for flere, ikke begge</translation>
+    </message>
+    <message>
+        <source>how thick the lips of the slot of %1 are is not known</source>
+        <translation>det vides ikke, hvor tykke læberne på noten i %1 er</translation>
     </message>
     <message>
         <source>invalid export folder: %1</source>
@@ -96190,12 +99668,156 @@ let gained = rho * (speeds - j * over);
         <translation>ugyldige indstillinger for %1-filen: %2</translation>
     </message>
     <message>
+        <source>it compares results or parameters, which no command gives</source>
+        <translation>det sammenligner resultater eller parametre, som ingen kommando angiver</translation>
+    </message>
+    <message>
+        <source>it does not go on this profile</source>
+        <translation>den passer ikke på denne profil</translation>
+    </message>
+    <message>
+        <source>it is no longer a sheet part of the design</source>
+        <translation>den er ikke længere en pladedel i designet</translation>
+    </message>
+    <message>
+        <source>it lies on the plane: its axis is %1 mm above the point, so that it rests there. To have the axis at the point, give the point that much lower</source>
+        <translation>den ligger på planet: dens akse er %1 mm over punktet, så den hviler dér. For at få aksen i punktet skal du angive punktet så meget lavere</translation>
+    </message>
+    <message>
+        <source>it uses a material of the design, which the script does not make</source>
+        <translation>det bruger et materiale fra designet, som scriptet ikke opretter</translation>
+    </message>
+    <message>
+        <source>it uses the study %1, which the script does not make before it</source>
+        <translation>det bruger studiet %1, som scriptet ikke opretter før det</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 at the same place in its section</source>
+        <translation>dens %1 er den nye dels %2 på samme sted i tværsnittet</translation>
+    </message>
+    <message>
+        <source>its %1 is the new part&apos;s %2 of the same name</source>
+        <translation>dens %1 er den nye dels %2 med samme navn</translation>
+    </message>
+    <message>
+        <source>its Flat Pattern has no outline</source>
+        <translation>dens udfoldning har intet omrids</translation>
+    </message>
+    <message>
+        <source>its mesh would need more elements than the mesher makes: coarser mesh sizes need fewer</source>
+        <translation>dets net ville kræve flere elementer, end netgeneratoren laver: grovere netstørrelser kræver færre</translation>
+    </message>
+    <message>
         <source>its note has at most %1 characters</source>
         <translation>dets note har højst %1 tegn</translation>
     </message>
     <message>
+        <source>its screws belong to the connection: choose another connection instead</source>
+        <translation>dens skruer hører til samlingen: vælg en anden samling i stedet</translation>
+    </message>
+    <message>
+        <source>its section lies outside the wing</source>
+        <translation>dens tværsnit ligger uden for vingen</translation>
+    </message>
+    <message>
+        <source>its surface, divided to the element sizes, is too large to check: coarser mesh sizes divide it less</source>
+        <translation>dets overflade, opdelt efter elementstørrelserne, er for stor til at blive kontrolleret: grovere netstørrelser opdeler den mindre</translation>
+    </message>
+    <message>
+        <source>its surfaces do not close into a solid: change its thickness or its part of the chord</source>
+        <translation>dens overflader lukker ikke til et massivt legeme: ændr dens tykkelse eller dens del af korden</translation>
+    </message>
+    <message>
+        <source>its thickness is not known</source>
+        <translation>dens tykkelse kendes ikke</translation>
+    </message>
+    <message>
+        <source>its walls are too thin for the elements these mesh sizes give</source>
+        <translation>dets vægge er for tynde til de elementer, disse netstørrelser giver</translation>
+    </message>
+    <message>
+        <source>joints or other assembly features of %1 use bodies of it that were changed after them: its history cannot be discarded without Flatten while they do</source>
+        <translation>samlinger eller andre monteringselementer i %1 bruger legemer fra den, som er ændret efter dem: historikken kan ikke slettes uden Fladtryk, så længe de bruger dem</translation>
+    </message>
+    <message>
+        <source>kept suppressed with its definition, which was not built here</source>
+        <translation>beholdt undertrykt med sin definition, som ikke blev bygget her</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build here</source>
+        <translation>beholdt med sin definition, som ikke kan bygges her</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the note says why</source>
+        <translation>beholdt med sin definition, som endnu ikke kan bygges: noten siger hvorfor</translation>
+    </message>
+    <message>
+        <source>kept with its definition, which does not build yet: the notes say why</source>
+        <translation>beholdt med sin definition, som endnu ikke kan bygges: noterne siger hvorfor</translation>
+    </message>
+    <message>
+        <source>kept with its definition, whose result is not the file&apos;s</source>
+        <translation>beholdt med sin definition, hvis resultat ikke er filens</translation>
+    </message>
+    <message>
+        <source>kept with its definition; its result was not compared with the file&apos;s, as an item before it does not give the file&apos;s bodies</source>
+        <translation>beholdt med sin definition; dens resultat blev ikke sammenlignet med filens, da et element før den ikke giver filens legemer</translation>
+    </message>
+    <message>
+        <source>leading guide curve</source>
+        <translation>forreste styrekurve</translation>
+    </message>
+    <message>
+        <source>light bulbs: %1</source>
+        <translation>lyspærer: %1</translation>
+    </message>
+    <message>
+        <source>lightening openings are for a rib group that the structure does not have</source>
+        <translation>lettehuller er til en ribbegruppe, som strukturen ikke har</translation>
+    </message>
+    <message>
+        <source>mean aerodynamic chord</source>
+        <translation>aerodynamisk middelkorde</translation>
+    </message>
+    <message>
+        <source>measure_from: edge is a straight edge of the face</source>
+        <translation>measure_from: edge er en lige kant af fladen</translation>
+    </message>
+    <message>
+        <source>measure_from: reference is 1 or 2</source>
+        <translation>measure_from: reference er 1 eller 2</translation>
+    </message>
+    <message>
         <source>more than one edge leads away from a corner of the picked edges on that side, so the way to slide is not clear</source>
         <translation>mere end én kant fører væk fra et hjørne af de valgte kanter på den side, så retningen at forskyde i er ikke entydig</translation>
+    </message>
+    <message>
+        <source>name the part (`part`), the size (`config`), the corners (`corners`) or the connection (`connection`) of the members of %1</source>
+        <translation>angiv delen (`part`), størrelsen (`config`), hjørnerne (`corners`) eller samlingen (`connection`) for elementerne i %1</translation>
+    </message>
+    <message>
+        <source>name the stations to remove</source>
+        <translation>angiv de stationer, der skal fjernes</translation>
+    </message>
+    <message>
+        <source>name what the components change to: a part, a row (`config`) or option values (`parameters`)</source>
+        <translation>angiv, hvad komponenterne ændres til: en del, en række (`config`) eller indstillingsværdier (`parameters`)</translation>
+    </message>
+    <message>
+        <source>name what to edit: `component`, or `components` for several</source>
+        <translation>angiv, hvad der skal redigeres: `component`, eller `components` for flere</translation>
+    </message>
+    <message>
+        <source>no beech set: the closest pale, straight-grained veneer</source>
+        <translation>intet sæt til bøg: det nærmeste lyse finer med lige årer</translation>
+    </message>
+    <message>
+        <source>no body yet: its features do not build</source>
+        <translation>intet legeme endnu: dens funktioner kan ikke bygges</translation>
+    </message>
+    <message>
+        <source>no definition was read</source>
+        <translation>ingen definition blev læst</translation>
     </message>
     <message>
         <source>no edge leads away from the picked edges on that side, so there is no way to slide along</source>
@@ -96210,8 +99832,88 @@ let gained = rho * (speeds - j * over);
         <translation>overlapper ikke længere</translation>
     </message>
     <message>
+        <source>no propeller that makes a blade is being previewed</source>
+        <translation>ingen propel, der danner et blad, vises som eksempel</translation>
+    </message>
+    <message>
+        <source>no screw of %1 is as long as these profiles need</source>
+        <translation>ingen skrue i %1 er så lang, som disse profiler kræver</translation>
+    </message>
+    <message>
+        <source>no slot of %1 lies where the core of %2 meets it</source>
+        <translation>ingen not på %1 ligger, hvor kernen i %2 møder den</translation>
+    </message>
+    <message>
+        <source>no station %1</source>
+        <translation>ingen station %1</translation>
+    </message>
+    <message>
+        <source>normal or surface</source>
+        <translation>normal eller surface</translation>
+    </message>
+    <message>
+        <source>not every feature is in the script</source>
+        <translation>ikke alle funktioner er i scriptet</translation>
+    </message>
+    <message>
+        <source>nothing is left of a control surface beside its hinges</source>
+        <translation>der er intet tilbage af en rorflade ved siden af dens hængsler</translation>
+    </message>
+    <message>
+        <source>nothing is left of a hinge round its pin</source>
+        <translation>der er intet tilbage af et hængsel rundt om dets stift</translation>
+    </message>
+    <message>
+        <source>nothing is left of a rib under the skins and beside the control surfaces</source>
+        <translation>der er intet tilbage af en ribbe under beklædningerne og ved siden af rorfladerne</translation>
+    </message>
+    <message>
+        <source>nothing is left of a spar beside a hinge</source>
+        <translation>der er intet tilbage af en bjælke ved siden af et hængsel</translation>
+    </message>
+    <message>
+        <source>nothing is left of the area</source>
+        <translation>der er intet tilbage af området</translation>
+    </message>
+    <message>
+        <source>nothing was converted</source>
+        <translation>intet blev konverteret</translation>
+    </message>
+    <message>
+        <source>one of its round faces is gone</source>
+        <translation>en af dens runde flader er væk</translation>
+    </message>
+    <message>
+        <source>one of its values is missing</source>
+        <translation>en af dens værdier mangler</translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: </source>
+        <translation>et af de valgte områder kan ikke laves: </translation>
+    </message>
+    <message>
+        <source>one of the selected areas cannot be made: %1</source>
+        <translation>et af de valgte områder kan ikke laves: %1</translation>
+    </message>
+    <message>
+        <source>one station&apos;s airfoil has a sharp trailing edge and another&apos;s does not: choose a sharp or a custom trailing edge for the propeller</source>
+        <translation>én stations vingeprofil har en skarp bagkant, og en andens har ikke: vælg en skarp eller en tilpasset bagkant til propellen</translation>
+    </message>
+    <message>
+        <source>only Extrude and Revolve have the operation %1, one for each selected area: use %2</source>
+        <translation>kun Ekstrudér og Rotér har operationen %1, én for hvert valgt område: brug %2</translation>
+    </message>
+    <message>
         <source>only a base view shows one step of an explode view; the others show their base view&apos;s</source>
         <translation>kun en basisvisning viser ét trin i en sprængt visning; de andre viser deres basisvisnings</translation>
+    </message>
+    <message>
+        <source>only a circle, an arc or a rounded face has a near and a far side</source>
+        <translation>kun en cirkel, en bue eller en afrundet flade har en nærmeste og en fjerneste side</translation>
+    </message>
+    <message>
+        <source>only a dimension has an inspection outline around its value</source>
+        <translation>kun et mål har en inspektionsramme om sin værdi</translation>
     </message>
     <message>
         <source>only a linear dimension&apos;s text goes back to the middle between its extension lines</source>
@@ -96232,6 +99934,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>opening the design ran out of memory%1 at %2 and was stopped before the system would end the process; the open designs are as they were. The design needs more memory than was left. Close the designs and other applications you do not need, or save your work and restart MitCad, then try again</source>
         <translation>åbningen af designet løb tør for hukommelse%1 ved %2 og blev stoppet, før systemet ville afslutte processen; de åbne design er uændrede. Designet kræver mere hukommelse, end der var tilbage. Luk de design og andre programmer, du ikke har brug for, eller gem dit arbejde og genstart MitCad, og prøv så igen</translation>
+    </message>
+    <message>
+        <source>other components are mirror images of components in %1: its history cannot be discarded with Flatten while they are</source>
+        <translation>andre komponenter er spejlbilleder af komponenter i %1: historikken kan ikke slettes med Fladtryk, så længe de er det</translation>
     </message>
     <message>
         <source>part axis</source>
@@ -96906,6 +100612,10 @@ let gained = rho * (speeds - j * over);
         <translation>fly alene lukke en region kun med fire eller flere</translation>
     </message>
     <message>
+        <source>planform area</source>
+        <translation>planformareal</translation>
+    </message>
+    <message>
         <source>plastic rule `%1` has no thickness</source>
         <translation>plastregel `%1` har ingen tykkelse</translation>
     </message>
@@ -97142,6 +100852,10 @@ let gained = rho * (speeds - j * over);
         <translation>bevare tilladelserne for</translation>
     </message>
     <message>
+        <source>preserve_history keeps the features that do not build and no_fallback leaves them out: give one of them</source>
+        <translation>preserve_history beholder de funktioner, der ikke kan bygges, og no_fallback udelader dem: angiv én af dem</translation>
+    </message>
+    <message>
         <source>press pull straight or along the walls</source>
         <translation>Tryk på træk lige eller langs væggene</translation>
     </message>
@@ -97284,6 +100998,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>profile not decoded: face %1 of %2 checked against the history</source>
         <translation>profil ikke afkodet: flade %1 af %2 kontrolleret mod historien</translation>
+    </message>
+    <message>
+        <source>profile of the wingtip: %1</source>
+        <translation>vingetippens profil: %1</translation>
     </message>
     <message>
         <source>profile offsets</source>
@@ -97510,6 +101228,10 @@ let gained = rho * (speeds - j * over);
         <translation>radiale rækker har brug for de mønstrede objekter væk fra centrum</translation>
     </message>
     <message>
+        <source>radius %1 mm is not between %2 and %3 mm</source>
+        <translation>radius %1 mm ligger ikke mellem %2 og %3 mm</translation>
+    </message>
+    <message>
         <source>radius mill</source>
         <translation>Radiusmølle</translation>
     </message>
@@ -97600,6 +101322,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>rebuilt surfaces</source>
         <translation>genopbyggede overflader</translation>
+    </message>
+    <message>
+        <source>recognized curves</source>
+        <translation>genkendte kurver</translation>
     </message>
     <message>
         <source>record %1 at %2 runs past the stream</source>
@@ -97924,6 +101650,10 @@ let gained = rho * (speeds - j * over);
         <translation>reorient_design: ukendt oprindelse plan &quot;%1&quot; (xy, xz eller yz)</translation>
     </message>
     <message>
+        <source>repair_links needs &quot;links&quot;, each with &quot;from&quot; and &quot;to&quot;</source>
+        <translation>repair_links kræver &quot;links&quot;, hver med &quot;from&quot; og &quot;to&quot;</translation>
+    </message>
+    <message>
         <source>repeated by its multistory stair (stair %1) %2 mm up%3</source>
         <translation>gentaget af sin fleretagers trappe (trappe %1) %2 mm up%3</translation>
     </message>
@@ -98076,6 +101806,10 @@ let gained = rho * (speeds - j * over);
         <translation>rib %1&apos;s afstand kort af væggen må ikke være negativ, fik %2</translation>
     </message>
     <message>
+        <source>rib count</source>
+        <translation>antal ribber</translation>
+    </message>
+    <message>
         <source>rib length</source>
         <translation>Rib længde</translation>
     </message>
@@ -98210,6 +101944,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>round sheet relief depth must include its semicircular tip</source>
         <translation>runde ark relief dybde skal omfatte sin halvcirkelformede spids</translation>
+    </message>
+    <message>
+        <source>round stations come first, at the blade&apos;s root: a station farther in is not round</source>
+        <translation>runde stationer kommer først, ved bladets rod: en station længere inde er ikke rund</translation>
     </message>
     <message>
         <source>rounded corners need a tool diameter</source>
@@ -98402,6 +102140,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>seam or inconsistent coedge partners</source>
         <translation>søm eller inkonsekvente coedge partnere</translation>
+    </message>
+    <message>
+        <source>search (words of a name, id, category or library), library or category lists components; detail: true gives their options and rows</source>
+        <translation>search (ord fra et navn, id, en kategori eller et bibliotek), library eller category viser en liste over komponenter; detail: true giver deres indstillinger og rækker</translation>
     </message>
     <message>
         <source>second distance</source>
@@ -98652,6 +102394,10 @@ let gained = rho * (speeds - j * over);
         <translation>Vælg en forekomst for %1&apos;s komponent</translation>
     </message>
     <message>
+        <source>select at least one solid to convert</source>
+        <translation>vælg mindst ét massivt legeme, der skal konverteres</translation>
+    </message>
+    <message>
         <source>select between 1 and 10000 target points</source>
         <translation>vælg mellem 1 og 10000 målpunkter</translation>
     </message>
@@ -98714,6 +102460,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>separate bodies of a wing are for a new body or a new component: one joined body is joined to, cut from or intersected with others</source>
         <translation>separate legemer af en vinge er til et nyt legeme eller en ny komponent: ét samlet legeme forenes med, skæres fra eller snittes med andre</translation>
+    </message>
+    <message>
+        <source>separate hub and blade bodies are new bodies: join the one solid or a single blade with other bodies instead</source>
+        <translation>separate nav- og bladlegemer er nye legemer: sammenføj i stedet det ene massive legeme eller et enkelt blad med andre legemer</translation>
     </message>
     <message>
         <source>separate sheet bodies require tangent-port mode</source>
@@ -98796,6 +102546,10 @@ let gained = rho * (speeds - j * over);
         <translation>flere legemer har en flade fra den funktion, den nævner et legeme ved</translation>
     </message>
     <message>
+        <source>several components are edited together in their part, their row and their option values: edit `%1` on one component</source>
+        <translation>flere komponenter redigeres sammen i deres del, deres række og deres indstillingsværdier: redigér `%1` på én komponent</translation>
+    </message>
+    <message>
         <source>several drawings are named “%1”: give its id (D1, ...)</source>
         <translation>flere tegninger er navngivet “%1”: giv dens id (D1, ...)</translation>
     </message>
@@ -98810,6 +102564,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>several features are named %1: give its uid</source>
         <translation>flere funktioner er navngivet %1: give sin uid</translation>
+    </message>
+    <message>
+        <source>several features are named %1: give the one you mean by its uid</source>
+        <translation>flere funktioner hedder %1: angiv den, du mener, med dens uid</translation>
     </message>
     <message>
         <source>several files in the design&apos;s folder could be this document</source>
@@ -99676,10 +103434,6 @@ let gained = rho * (speeds - j * over);
         <translation>snap pasform</translation>
     </message>
     <message>
-        <source>snap fit&apos;s arm</source>
-        <translation>snaplåsens arm</translation>
-    </message>
-    <message>
         <source>snap fit&apos;s catch depth</source>
         <translation>snap fit&apos;s fangst dybde</translation>
     </message>
@@ -99806,6 +103560,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>spacing is a clearance in mm from 0 to 1000, not %1</source>
         <translation>afstand er en clearance i mm fra 0 til 1000, ikke %1</translation>
+    </message>
+    <message>
+        <source>spar length</source>
+        <translation>bjælkelængde</translation>
     </message>
     <message>
         <source>sparse accessor</source>
@@ -99944,20 +103702,16 @@ let gained = rho * (speeds - j * over);
         <translation>Forskudte svejsninger er på begge sider</translation>
     </message>
     <message>
+        <source>standards_regions is a list of international, europe, north_america, japan, korea, china and india, not %1</source>
+        <translation>standards_regions er en liste med international, europe, north_america, japan, korea, china og india, ikke %1</translation>
+    </message>
+    <message>
         <source>standing still</source>
         <translation>stillestående</translation>
     </message>
     <message>
-        <source>start angle</source>
-        <translation>startvinkel</translation>
-    </message>
-    <message>
         <source>start cap edge</source>
         <translation>starthættekant</translation>
-    </message>
-    <message>
-        <source>start flat</source>
-        <translation>start flad</translation>
     </message>
     <message>
         <source>start offset</source>
@@ -99974,10 +103728,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>start radius</source>
         <translation>startradius</translation>
-    </message>
-    <message>
-        <source>start transition</source>
-        <translation>start overgang</translation>
     </message>
     <message>
         <source>start: a %1 joint has no free motion %2</source>
@@ -100006,6 +103756,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>state %1&apos;s body is not in state %2 (%3)</source>
         <translation>legemet i tilstand %1 er ikke i tilstand %2 (%3)</translation>
+    </message>
+    <message>
+        <source>station %1 is listed more than once</source>
+        <translation>station %1 er opført mere end én gang</translation>
+    </message>
+    <message>
+        <source>station %1: radius %2 mm after one at %3 mm</source>
+        <translation>station %1: radius %2 mm efter en på %3 mm</translation>
     </message>
     <message>
         <source>stationary %1 is not a material domain of this sheet</source>
@@ -100180,6 +103938,14 @@ let gained = rho * (speeds - j * over);
         <translation>string size</translation>
     </message>
     <message>
+        <source>structure mass</source>
+        <translation>strukturens masse</translation>
+    </message>
+    <message>
+        <source>structure volume</source>
+        <translation>strukturens volumen</translation>
+    </message>
+    <message>
         <source>style sheets are not read: styles given in style attributes are</source>
         <translation>style sheets læses ikke: stilarter givet i stil attributter er</translation>
     </message>
@@ -100350,6 +104116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>suppressed in the file; its body is one the item suppressed before it made; not built or checked against the file&apos;s history</source>
         <translation>undertrykt i filen; dens legeme er en af de elementer, der blev undertrykt, før den blev oprettet; ikke bygget eller kontrolleret mod filens historie</translation>
+    </message>
+    <message>
+        <source>suppressed in the file; its definition does not build here; not checked against the file&apos;s history</source>
+        <translation>undertrykt i filen; dens definition kan ikke bygges her; ikke kontrolleret mod filens historik</translation>
     </message>
     <message>
         <source>suppressed in the file; not checked against the file&apos;s history</source>
@@ -100606,6 +104376,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>taken as the file stores it: the file&apos;s history holds no mesh bodies to check it against</source>
         <translation>taget som filen gemmer det: filens historie har ingen maskelegeme til at kontrollere den mod</translation>
+    </message>
+    <message>
+        <source>taking a connection away takes no other one</source>
+        <translation>når en samling fjernes, angives der ingen anden</translation>
     </message>
     <message>
         <source>taller than the printable height</source>
@@ -100992,14 +104766,6 @@ let gained = rho * (speeds - j * over);
         <translation>%1 %2 mm er under de %3 mm, som en printer holder åben</translation>
     </message>
     <message>
-        <source>the %1 %2 mm is thicker than the largest wall of %3, %4 mm</source>
-        <translation>den %1 %2 mm er tykkere end den største væg af %3, %4 mm</translation>
-    </message>
-    <message>
-        <source>the %1 %2 mm is thinner than the smallest wall of %3, %4 mm</source>
-        <translation>den %1 %2 mm er tyndere end den mindste væg af %3, %4 mm</translation>
-    </message>
-    <message>
         <source>the %1 are %2 mm across at their thinnest, below the smallest wall of %3 mm</source>
         <translation>%1 er %2 mm igennem på deres tyndeste, under den mindste væg på %3 mm</translation>
     </message>
@@ -101074,18 +104840,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the %1 curves its profile names are no longer in its sketch</source>
         <translation>de %1 kurver, som dets profil angiver, er ikke længere i dets skitse</translation>
-    </message>
-    <message>
-        <source>the %1 cut does not meet the component</source>
-        <translation>%1-snittet opfylder ikke komponenten</translation>
-    </message>
-    <message>
-        <source>the %1 cut leaves nothing of the component</source>
-        <translation>%1 cut efterlader intet af komponenten</translation>
-    </message>
-    <message>
-        <source>the %1 cut&apos;s size must be greater than zero</source>
-        <translation>%1 cut&apos;s størrelse skal være større end nul</translation>
     </message>
     <message>
         <source>the %1 cuts the body apart</source>
@@ -101620,6 +105374,14 @@ let gained = rho * (speeds - j * over);
         <translation>Booleans legemer berører ingen af Body&apos;s legemer: forbundet med det første legeme som deres egne legemer</translation>
     </message>
     <message>
+        <source>the Build operation is no longer in the design</source>
+        <translation>Byg-operationen er ikke længere i designet</translation>
+    </message>
+    <message>
+        <source>the Build part is made from another library part now, but its joints and lengths, and what is placed on it, stay as they were for the old one: change a placed part with build_edit and `part`, which carries them over</source>
+        <translation>Byg-delen er nu lavet af en anden biblioteksdel, men dens samlinger og længder, og det, der er placeret på den, forbliver som for den gamle: ændr en placeret del med build_edit og `part`, som fører dem over</translation>
+    </message>
+    <message>
         <source>the CAM operation %1 of %2</source>
         <translation>den CAM operation %1 af %2</translation>
     </message>
@@ -102018,6 +105780,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the Neutral Radius unroll method needs the neutral radius</source>
         <translation>Neutral Radius unroll metoden har brug for den neutrale radius</translation>
+    </message>
+    <message>
+        <source>the Origin folder</source>
+        <translation>mappen Origo</translation>
     </message>
     <message>
         <source>the PDF page’s %1 %2 not drawn</source>
@@ -103236,6 +107002,14 @@ let gained = rho * (speeds - j * over);
         <translation>bukket ved siden af hjørnet har intet materiale</translation>
     </message>
     <message>
+        <source>the bend between the wing and the winglet is longer than the whole winglet: use a smaller junction radius or a greater height</source>
+        <translation>bøjningen mellem vingen og wingletten er længere end hele wingletten: brug en mindre overgangsradius eller en større højde</translation>
+    </message>
+    <message>
+        <source>the bend between the wing and the winglet is tighter than the section is thick, so that its inner side would run into itself: use a larger junction radius</source>
+        <translation>bøjningen mellem vingen og wingletten er strammere, end tværsnittet er tykt, så dens inderside ville løbe ind i sig selv: brug en større overgangsradius</translation>
+    </message>
+    <message>
         <source>the bend between them</source>
         <translation>bøjningen mellem dem</translation>
     </message>
@@ -103480,12 +107254,104 @@ let gained = rho * (speeds - j * over);
         <translation>Faset parret: %1</translation>
     </message>
     <message>
+        <source>the bevel, the neutral angle and the travel of a control surface must be less than 90 degrees</source>
+        <translation>en rorflades skråvinkel, neutralvinkel og udslag skal være mindre end 90 grader</translation>
+    </message>
+    <message>
         <source>the binder binds no sketch</source>
         <translation>Binderen indbinder ingen skitse</translation>
     </message>
     <message>
         <source>the binormal must be a direction of some length, got %1</source>
         <translation>den binormale skal være en retning af nogle længde, fik %1</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut does not meet the component</source>
+        <translation>Spærkærv: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut&apos;s size must be greater than zero</source>
+        <translation>Spærkærv: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut leaves nothing of the component</source>
+        <translation>Spærkærv: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>slot length</source>
+        <translation>slidslængde</translation>
+    </message>
+    <message>
+        <source>some lines have a phase and others have none</source>
+        <translation>nogle linjer har en fase, og andre har ingen</translation>
+    </message>
+    <message>
+        <source>something stands in it: pick the rim of the inner end too</source>
+        <translation>der står noget i den: vælg også randen af den indre ende</translation>
+    </message>
+    <message>
+        <source>the %1 of %2 would be inside %3</source>
+        <translation>%2: pladen (%1) ville være inde i %3</translation>
+    </message>
+    <message>
+        <source>the STL file is %1 MB: slicers on Windows and other programs that cannot read STL files over %2 MB may say that it has no geometry; choose a coarser refinement or export fewer bodies</source>
+        <translation>STL-filen er på %1 MB: slicere på Windows og andre programmer, der ikke kan læse STL-filer på over %2 MB, melder måske, at den ikke har nogen geometri; vælg en grovere raffinering, eller eksportér færre legemer</translation>
+    </message>
+    <message>
+        <source>the air and the walls are solved up to a frequency from 50 to 5000 Hz</source>
+        <translation>luften og væggene beregnes op til en frekvens fra 50 til 5000 Hz</translation>
+    </message>
+    <message>
+        <source>the air inside the box</source>
+        <translation>luften inde i kabinettet</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated up to its highest frequency: choose a lower one</source>
+        <translation>luften inde i kabinettet kunne ikke beregnes op til dens højeste frekvens: vælg en lavere</translation>
+    </message>
+    <message>
+        <source>the air inside the box could not be calculated: its mesh has elements that are too flat</source>
+        <translation>luften inde i kabinettet kunne ikke beregnes: dens net har elementer, der er for flade</translation>
+    </message>
+    <message>
+        <source>the air inside the box is not solved</source>
+        <translation>luften inde i kabinettet er ikke beregnet</translation>
+    </message>
+    <message>
+        <source>the air of the box could not be meshed: %1</source>
+        <translation>der kunne ikke dannes net for luften i kabinettet: %1</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a face of an element that is not there</source>
+        <translation>luftens net har en flade på et element, der ikke findes</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has a node that no element uses</source>
+        <translation>luftens net har et knudepunkt, som intet element bruger</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element turned inside out</source>
+        <translation>luftens net har et element vendt på vrangen</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element with a node that is not there</source>
+        <translation>luftens net har et element med et knudepunkt, der ikke findes</translation>
+    </message>
+    <message>
+        <source>the air&apos;s mesh has an element without a region</source>
+        <translation>luftens net har et element uden et område</translation>
+    </message>
+    <message>
+        <source>the air&apos;s temperature must be from -50 to 80 °C</source>
+        <translation>luftens temperatur skal være fra -50 til 80 °C</translation>
+    </message>
+    <message>
+        <source>the amplifier of %1 must be from 1 to 16</source>
+        <translation>forstærkeren for %1 skal være fra 1 til 16</translation>
+    </message>
+    <message>
+        <source>the birdsmouth cut: %1</source>
+        <translation>Spærkærv: %1</translation>
     </message>
     <message>
         <source>the biscuit&apos;s depth (%1 mm) must be less than the blade&apos;s radius (%2 mm)</source>
@@ -103532,8 +107398,16 @@ let gained = rho * (speeds - j * over);
         <translation>bladvinklen ved udløbet er %1°; beregningen gælder fra 5° til 90°</translation>
     </message>
     <message>
+        <source>the blade angles turn the blade past 90 degrees between its stations or towards an end: use smaller steps between them</source>
+        <translation>bladvinklerne drejer bladet mere end 90 grader mellem dets stationer eller mod en ende: brug mindre trin mellem dem</translation>
+    </message>
+    <message>
         <source>the blade is too thick for an airfoil</source>
         <translation>bladet er for tykt til et vingeprofil</translation>
+    </message>
+    <message>
+        <source>the blade is too wide for the propeller&apos;s diameter: use narrower chords or a larger diameter</source>
+        <translation>bladet er for bredt til propellens diameter: brug smallere korder eller en større diameter</translation>
     </message>
     <message>
         <source>the blade length must be positive</source>
@@ -103554,6 +107428,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blade tips move at %1 times the speed of sound; the method holds up to %2: lower the rotation speed</source>
         <translation>bladspidserne bevæger sig med %1 gange lydens hastighed; metoden gælder op til %2: sænk omdrejningstallet</translation>
+    </message>
+    <message>
+        <source>the blade turns or changes too fast along its length to be modeled: use a longer transition or smaller steps between the stations</source>
+        <translation>bladet drejer eller ændrer sig for hurtigt langs sin længde til at kunne modelleres: brug en længere overgang eller mindre trin mellem stationerne</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s last station must be an airfoil</source>
+        <translation>bladets sidste station skal være et vingeprofil</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s root is too wide for the hub: use a larger hub or a narrower root</source>
+        <translation>bladets rod er for bred til navet: brug et større nav eller en smallere rod</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s sections could not be made</source>
+        <translation>bladets tværsnit kunne ikke dannes</translation>
+    </message>
+    <message>
+        <source>the blade&apos;s solid does not match its sections: change the twist, the chords or the profiles</source>
+        <translation>bladets massive legeme stemmer ikke overens med dets tværsnit: ændr vridningen, korderne eller profilerne</translation>
+    </message>
+    <message>
+        <source>the blades and the hub do not make one solid: use a larger hub or a smaller root</source>
+        <translation>bladene og navet udgør ikke ét massivt legeme: brug et større nav eller en mindre rod</translation>
     </message>
     <message>
         <source>the blades are cut into other pieces %1 mm from the axis than at 75 % of the radius</source>
@@ -103596,6 +107494,10 @@ let gained = rho * (speeds - j * over);
         <translation>bladene er for korte: deres indløbsdiameter er næsten deres udløbsdiameter</translation>
     </message>
     <message>
+        <source>the blades could not be joined with the hub: use separate bodies, or change the root&apos;s section or the hub</source>
+        <translation>bladene kunne ikke sammenføjes med navet: brug separate legemer, eller ændr rodens tværsnit eller navet</translation>
+    </message>
+    <message>
         <source>the blades lean forward at the outlet (%1°); the calculation holds for blades that lean back</source>
         <translation>bladene hælder fremad ved udløbet (%1°); beregningen gælder for blade, der hælder bagud</translation>
     </message>
@@ -103606,6 +107508,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blades must begin within 70 % of the radius</source>
         <translation>bladene skal begynde inden for 70 % af radius</translation>
+    </message>
+    <message>
+        <source>the blades run into each other: use fewer or narrower blades, a larger hub or a steeper angle</source>
+        <translation>bladene løber ind i hinanden: brug færre eller smallere blade, et større nav eller en stejlere vinkel</translation>
     </message>
     <message>
         <source>the blades stand on no plate: the calculation holds for an impeller with a hub plate behind its blades</source>
@@ -103622,6 +107528,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blank is %1 mm long and %2 mm wide: the path&apos;s arcs rolled at neutral radii of %3</source>
         <translation>udfoldningen er %1 mm lang og %2 mm bred: stiens buer er valset ved neutrale radier på %3</translation>
+    </message>
+    <message>
+        <source>the blend at the hub is for one joined solid: separate bodies have no edge to round</source>
+        <translation>afrundingen ved navet er til ét samlet massivt legeme: separate legemer har ingen kant at afrunde</translation>
+    </message>
+    <message>
+        <source>the blend between the hub and the blades could not be made: use a smaller blend radius, a longer hub or a rounder root</source>
+        <translation>afrundingen mellem navet og bladene kunne ikke dannes: brug en mindre afrundingsradius, et længere nav eller en rundere rod</translation>
     </message>
     <message>
         <source>the blend corner type shapes nothing here: no three beveled edges meet at a vertex</source>
@@ -103658,6 +107572,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the blend is sewn into %1, which keeps its name and takes in %2</source>
         <translation>blandingen er syet ind i %1, som bevarer sit navn og tager i %2</translation>
+    </message>
+    <message>
+        <source>the blend radius at the hub must be greater than zero</source>
+        <translation>afrundingsradius ved navet skal være større end nul</translation>
     </message>
     <message>
         <source>the blend&apos;s %1 bulge must be -0.9 or more, got %2</source>
@@ -103852,6 +107770,10 @@ let gained = rho * (speeds - j * over);
         <translation>legemerne er i modellerversion %1, som denne import ikke læser</translation>
     </message>
     <message>
+        <source>the bodies are sent as one object and print with different values, and the slicer keeps one value for a whole object: left out, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>legemerne sendes som ét objekt og printes med forskellige værdier, og sliceren beholder én værdi for et helt objekt: udeladt, så sliceren bruger projektets værdi eller sin standardværdi; send legemerne som separate objekter, eller giv dem samme værdier</translation>
+    </message>
+    <message>
         <source>the bodies are the stored ones already</source>
         <translation>ligene er de gemte dem allerede</translation>
     </message>
@@ -103932,12 +107854,20 @@ let gained = rho * (speeds - j * over);
         <translation>legemerne bevægede sig, da justeringen flyttede dem (en fast transformation: geometrien den tilpasser er ikke afkodet)</translation>
     </message>
     <message>
+        <source>the bodies of %1 print with different values, and the slicer keeps one value for a whole object: left out there, so the slicer uses the project&apos;s value or its default; send the bodies as separate objects, or give them the same values</source>
+        <translation>legemerne i %1 printes med forskellige værdier, og sliceren beholder én værdi for et helt objekt: udeladt dér, så sliceren bruger projektets værdi eller sin standardværdi; send legemerne som separate objekter, eller giv dem samme værdier</translation>
+    </message>
+    <message>
         <source>the bodies of a pack item: %1</source>
         <translation>antallet af dele i en pakke: %1</translation>
     </message>
     <message>
         <source>the bodies overlap only where their threads mate: there is nothing to accept</source>
         <translation>legemerne overlapper kun, hvor deres gevind griber ind i hinanden: der er intet at acceptere</translation>
+    </message>
+    <message>
+        <source>the bodies print with different values, and the slicer keeps one value for the whole project: the first body&apos;s is used, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or give them the same values</source>
+        <translation>legemerne printes med forskellige værdier, og sliceren beholder én værdi for hele projektet: det første legemes værdi bruges, eller slicerens egen, hvor det første legeme ikke har nogen; send legemerne på separate plader med en fil pr. plade, eller giv dem samme værdier</translation>
     </message>
     <message>
         <source>the bodies sent as one part print with different materials (%1): give them one material, or send them as parts of their own</source>
@@ -103968,12 +107898,24 @@ let gained = rho * (speeds - j * over);
         <translation>legemerne svøbes %1 grader om aksen: en hel omgang kræver %2 kopier; %3 kopier lukker den, når aksen er %4 mm fra den neutrale flade</translation>
     </message>
     <message>
+        <source>the bodies&apos; appearances: %1</source>
+        <translation>legemernes udseender: %1</translation>
+    </message>
+    <message>
         <source>the bodies&apos; edges could not be projected: %1</source>
         <translation>organernes kanter kunne ikke projiceres: %1</translation>
     </message>
     <message>
+        <source>the bodies&apos; names, appearances and positions</source>
+        <translation>legemernes navne, udseender og positioner</translation>
+    </message>
+    <message>
         <source>the bodies&apos; occurrence</source>
         <translation>legemernes forekomst</translation>
+    </message>
+    <message>
+        <source>the bodies&apos; print settings keep different values that MitCad has no setting for, and the project gets one of each for all its bodies: the first body&apos;s, or the slicer&apos;s own where the first body has none; send the bodies on separate plates with a file per plate, or set the others in the slicer</source>
+        <translation>legemernes printindstillinger har forskellige værdier, som MitCad ikke har nogen indstilling for, og projektet får én af hver for alle sine legemer: det første legemes, eller slicerens egen, hvor det første legeme ikke har nogen; send legemerne på separate plader med en fil pr. plade, eller indstil de andre i sliceren</translation>
     </message>
     <message>
         <source>the bodies&apos; speeds must be numbers</source>
@@ -104030,6 +107972,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the body a local section&apos;s depth was picked on is not shown any more: it cuts at its depth value</source>
         <translation>legemet af en lokal sektion dybde blev plukket på vises ikke længere: det skærer ved sin dybde værdi</translation>
+    </message>
+    <message>
+        <source>the body clicked is a mesh: a component is mounted on a flat face of a solid body</source>
+        <translation>det legeme, der blev klikket på, er et net: en komponent monteres på en plan flade på et massivt legeme</translation>
+    </message>
+    <message>
+        <source>the body clicked is a surface body: a component is mounted on a flat face of a solid body</source>
+        <translation>det legeme, der blev klikket på, er et overfladelegeme: en komponent monteres på en plan flade på et massivt legeme</translation>
     </message>
     <message>
         <source>the body could not be copied at this step of the timeline</source>
@@ -104168,6 +108118,10 @@ let gained = rho * (speeds - j * over);
         <translation>Legemet er væk</translation>
     </message>
     <message>
+        <source>the body is no longer in the design</source>
+        <translation>legemet er ikke længere i designet</translation>
+    </message>
+    <message>
         <source>the body is no longer sheet metal and has no Flat Pattern: %1</source>
         <translation>Legemet er ikke længere metalplade og har ingen flad mønster: %1</translation>
     </message>
@@ -104284,6 +108238,10 @@ let gained = rho * (speeds - j * over);
         <translation>det legeme, det afrunder, har ingen form</translation>
     </message>
     <message>
+        <source>the body it uses is no longer in the linked design of %1: another body may have its geometry now, so pick the geometry again</source>
+        <translation>legemet, det bruger, er ikke længere i det tilknyttede design i %1: et andet legeme kan have dets geometri nu, så vælg geometrien igen</translation>
+    </message>
+    <message>
         <source>the body it works on was not found</source>
         <translation>det legeme, den bearbejder, blev ikke fundet</translation>
     </message>
@@ -104376,6 +108334,10 @@ let gained = rho * (speeds - j * over);
         <translation>legemet til at skære mangler i filen (dets reference mislykkedes der): Filen bevarer det cachede resultat</translation>
     </message>
     <message>
+        <source>the body with the rim of %1 is gone</source>
+        <translation>legemet med randen af %1 er væk</translation>
+    </message>
+    <message>
         <source>the body would wrap past one full turn: move the axis farther from the neutral face</source>
         <translation>legemet ville svøbes mere end en hel omgang: flyt aksen længere fra den neutrale flade</translation>
     </message>
@@ -104440,6 +108402,14 @@ let gained = rho * (speeds - j * over);
         <translation>krops trekanter: %1</translation>
     </message>
     <message>
+        <source>the bolts are left out: %1</source>
+        <translation>boltene er udeladt: %1</translation>
+    </message>
+    <message>
+        <source>the bolts need a size: choose it, or a hole that is one&apos;s</source>
+        <translation>boltene skal have en størrelse: vælg den, eller et hul, der passer til en bolt</translation>
+    </message>
+    <message>
         <source>the boolean operation failed</source>
         <translation>Den booleske operation mislykkedes</translation>
     </message>
@@ -104462,6 +108432,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the bore cuts the gear apart</source>
         <translation>Boret skærer tandhjulet fra hinanden</translation>
+    </message>
+    <message>
+        <source>the bore cuts the propeller apart: use a smaller bore or a larger hub</source>
+        <translation>boringen skærer propellen fra hinanden: brug en mindre boring eller et større nav</translation>
+    </message>
+    <message>
+        <source>the bore is too large for the hub: leave a wall between them</source>
+        <translation>boringen er for stor til navet: lad der være en væg mellem dem</translation>
     </message>
     <message>
         <source>the bore is wider than the spline&apos;s minor diameter of %1 mm</source>
@@ -104496,6 +108474,10 @@ let gained = rho * (speeds - j * over);
         <translation>Boret fjerner hele tandhjulet</translation>
     </message>
     <message>
+        <source>the bore&apos;s diameter must be greater than zero</source>
+        <translation>boringens diameter skal være større end nul</translation>
+    </message>
+    <message>
         <source>the boss left no body</source>
         <translation>fremspringet gav intet legeme</translation>
     </message>
@@ -104510,6 +108492,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the boss&apos;s root fillet: %1</source>
         <translation>fremspringets bundafrunding: %1</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>fremspringets væg (%1 mm) er tykkere end den største væg for %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the boss&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>fremspringets væg (%1 mm) er tyndere end den mindste væg for %2 (%3 mm)</translation>
     </message>
     <message>
         <source>the bot check could not be solved</source>
@@ -104644,6 +108634,22 @@ let gained = rho * (speeds - j * over);
         <translation>grænsens skitseprofil er ikke fundet: dens skitse har ikke længere den lukkede profil, eller skitsen er undertrykt eller efter tidslinjemarkøren</translation>
     </message>
     <message>
+        <source>the box has no air in it</source>
+        <translation>kabinettet har ingen luft i sig</translation>
+    </message>
+    <message>
+        <source>the box has no air to solve</source>
+        <translation>kabinettet har ingen luft at beregne</translation>
+    </message>
+    <message>
+        <source>the box has no outside</source>
+        <translation>kabinettet har ingen yderside</translation>
+    </message>
+    <message>
+        <source>the box has too many standing waves below its highest frequency: choose a lower one</source>
+        <translation>kabinettet har for mange stående bølger under sin højeste frekvens: vælg en lavere</translation>
+    </message>
+    <message>
         <source>the box is empty</source>
         <translation>Boksen er tom</translation>
     </message>
@@ -104668,6 +108674,10 @@ let gained = rho * (speeds - j * over);
         <translation>boksforbindelsens fingre (%1 mm) skal være bredere end det dobbelte af frihøjden</translation>
     </message>
     <message>
+        <source>the box leaks behind %1: the opening is about %2 mm wide at its narrowest place</source>
+        <translation>kabinettet er utæt bag %1: åbningen er cirka %2 mm bred på det smalleste sted</translation>
+    </message>
+    <message>
         <source>the box must be deeper than its front and back are thick</source>
         <translation>kassen skal være dybere end dens forside og bagside er tyk</translation>
     </message>
@@ -104678,6 +108688,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box of the geometry the file keeps</source>
         <translation>boksen af geometrien filen holder</translation>
+    </message>
+    <message>
+        <source>the box with its air and walls has no solution: check its values</source>
+        <translation>kabinettet med luft og vægge har ingen løsning: kontrollér dets værdier</translation>
     </message>
     <message>
         <source>the box&apos;s %1 must be greater than zero, got %2</source>
@@ -104710,6 +108724,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the box&apos;s turn is no rotation</source>
         <translation>boksens drejning er ikke en rotation</translation>
+    </message>
+    <message>
+        <source>the box&apos;s walls have no face on the air inside</source>
+        <translation>kabinettets vægge har ingen flade mod luften indeni</translation>
     </message>
     <message>
         <source>the branch&apos;s name is not valid</source>
@@ -105132,6 +109150,10 @@ let gained = rho * (speeds - j * over);
         <translation>midterlinjen på en rund flade set fra siden vælges ved dens start eller dens slutning</translation>
     </message>
     <message>
+        <source>the centers lie on one point: choose Horizontal, Vertical or an edge for the direction</source>
+        <translation>centrene ligger i ét punkt: vælg Vandret, Lodret eller en kant til retningen</translation>
+    </message>
+    <message>
         <source>the chain branches at (%1, %2, %3): %4</source>
         <translation>kædegrenene ved (%1, %2, %3): %4</translation>
     </message>
@@ -105328,12 +109350,20 @@ let gained = rho * (speeds - j * over);
         <translation>kontrol af en krops geometri</translation>
     </message>
     <message>
+        <source>the check of the wall for faces that cross each other did not finish; look for them with Check Geometry</source>
+        <translation>kontrollen af væggen for flader, der krydser hinanden, blev ikke færdig; find dem med Tjek geometri</translation>
+    </message>
+    <message>
         <source>the check that no buckling load was missed met an exact buckling load: ask for another number of modes</source>
         <translation>kontrollen af, at ingen knæklast blev overset, ramte en eksakt knæklast: bed om et andet antal egenformer</translation>
     </message>
     <message>
         <source>the check that no mode was missed met an exact natural frequency: ask for another number of modes</source>
         <translation>kontrollen af, at ingen egenform blev overset, ramte en eksakt egenfrekvens: bed om et andet antal egenformer</translation>
+    </message>
+    <message>
+        <source>the chord at the winglet&apos;s tip is zero or too short to model</source>
+        <translation>korden ved winglettens tip er nul eller for kort til at modellere</translation>
     </message>
     <message>
         <source>the chord is not a construction line</source>
@@ -105380,8 +109410,28 @@ let gained = rho * (speeds - j * over);
         <translation>den valgte fil gav intet for det</translation>
     </message>
     <message>
+        <source>the chosen file is not a MitCad design that can be read</source>
+        <translation>den valgte fil er ikke et MitCad-design, der kan læses</translation>
+    </message>
+    <message>
+        <source>the chosen file is not a circuit board that can be read</source>
+        <translation>den valgte fil er ikke et printkort, der kan læses</translation>
+    </message>
+    <message>
         <source>the chosen file is not there</source>
         <translation>Den valgte fil findes ikke</translation>
+    </message>
+    <message>
+        <source>the chosen file is outside the project, so the link would not be followed; move it into the project first</source>
+        <translation>den valgte fil er uden for projektet, så linket ville ikke blive fulgt; flyt den først ind i projektet</translation>
+    </message>
+    <message>
+        <source>the chosen file is this design: a design cannot be a component of itself</source>
+        <translation>den valgte fil er dette design: et design kan ikke være en komponent i sig selv</translation>
+    </message>
+    <message>
+        <source>the chosen file links this design, so this design would become a component of itself</source>
+        <translation>den valgte fil linker til dette design, så dette design ville blive en komponent i sig selv</translation>
     </message>
     <message>
         <source>the chosen fixed panel is not a panel of %1</source>
@@ -105512,6 +109562,10 @@ let gained = rho * (speeds - j * over);
         <translation>clearance må ikke være negativ, fik %1</translation>
     </message>
     <message>
+        <source>the clearance of a joiner must not be negative, and its sleeve&apos;s wall must be greater than zero</source>
+        <translation>en samlestangs frigang må ikke være negativ, og dens bøsnings væg skal være større end nul</translation>
+    </message>
+    <message>
         <source>the click is a pair of numbers</source>
         <translation>klikket er et talpar</translation>
     </message>
@@ -105526,6 +109580,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the clone&apos;s component was not made</source>
         <translation>klonens komponent blev ikke lavet</translation>
+    </message>
+    <message>
+        <source>the closed profile is no airfoil section: it needs a round leading edge, a trailing edge that is a corner or a short straight edge, and two surfaces between them that do not turn back</source>
+        <translation>den lukkede profil er ikke et vingeprofiltværsnit: den skal have en rund forkant, en bagkant, der er et hjørne eller en kort lige kant, og to overflader imellem, der ikke vender tilbage</translation>
+    </message>
+    <message>
+        <source>the closed spaces of the box cannot be found: %1</source>
+        <translation>kabinettets lukkede rum kan ikke findes: %1</translation>
     </message>
     <message>
         <source>the closest smooth curve is %1 off the path, more than the tolerance of %2: raise the tolerance or convert fewer pieces</source>
@@ -105552,24 +109614,64 @@ let gained = rho * (speeds - j * over);
         <translation>varmeudvidelseskoefficienten for %1 er ikke et tal</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be an angle of zero or more</source>
-        <translation>spolens %1 skal være en vinkel på nul eller mere</translation>
+        <source>the coil of a resonance correction has more resistance than the whole of it may have: choose a thicker coil wire</source>
+        <translation>spolen i en resonanskorrektion har mere modstand, end hele korrektionen må have: vælg en tykkere spoletråd</translation>
     </message>
     <message>
-        <source>the coil&apos;s %1 must be greater than zero, got %2</source>
-        <translation>spolens %1 skal være større end nul, fik %2</translation>
-    </message>
-    <message>
-        <source>the coil&apos;s %1 must be less than a full turn, or the coil lies on itself</source>
-        <translation>spolens %1 skal være mindre end en fuld tur, eller spolen ligger på sig selv</translation>
+        <source>the coil wire of %1 must be from 0.1 to 5 mm thick</source>
+        <translation>spoletråden for %1 skal være fra 0,1 til 5 mm tyk</translation>
     </message>
     <message>
         <source>the coil&apos;s angle must be less than 90 degrees either way, got %1 rad</source>
         <translation>spolens vinkel skal være mindre end 90 grader begge veje, fik %1 rad</translation>
     </message>
     <message>
+        <source>the coil&apos;s diameter must be greater than zero, got %1</source>
+        <translation>spiralens diameter skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s end transition must be an angle of zero or more</source>
+        <translation>spiralens slutovergang skal være en vinkel på nul eller mere</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be an angle of zero or more</source>
+        <translation>spiralens flade ende skal være en vinkel på nul eller mere</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat end must be less than a full turn, or the coil lies on itself</source>
+        <translation>spiralens flade ende skal være mindre end en hel omdrejning, ellers ligger spiralen oven i sig selv</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be an angle of zero or more</source>
+        <translation>spiralens flade start skal være en vinkel på nul eller mere</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s flat start must be less than a full turn, or the coil lies on itself</source>
+        <translation>spiralens flade start skal være mindre end en hel omdrejning, ellers ligger spiralen oven i sig selv</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s height must be greater than zero, got %1</source>
+        <translation>spiralens højde skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s pitch must be greater than zero, got %1</source>
+        <translation>spiralens stigning skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>spiralens antal omdrejninger skal være større end nul, fik %1</translation>
+    </message>
+    <message>
         <source>the coil&apos;s rotation was not decoded</source>
         <translation>spolens rotation blev ikke afkodet</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s section size must be greater than zero, got %1</source>
+        <translation>spiralens tværsnitsstørrelse skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the coil&apos;s start transition must be an angle of zero or more</source>
+        <translation>spiralens startovergang skal være en vinkel på nul eller mere</translation>
     </message>
     <message>
         <source>the collet</source>
@@ -105752,6 +109854,10 @@ let gained = rho * (speeds - j * over);
         <translation>komponenten %1 er væk</translation>
     </message>
     <message>
+        <source>the component clicked holds the one being mounted: click a face of another component</source>
+        <translation>den komponent, der blev klikket på, indeholder den, der monteres: klik på en flade på en anden komponent</translation>
+    </message>
+    <message>
         <source>the component does not exist</source>
         <translation>Komponenten findes ikke</translation>
     </message>
@@ -105768,12 +109874,20 @@ let gained = rho * (speeds - j * over);
         <translation>komponenten er væk</translation>
     </message>
     <message>
+        <source>the component is no Build part</source>
+        <translation>komponenten er ikke en Byg-del</translation>
+    </message>
+    <message>
         <source>the component is no connector: it brings no fasteners</source>
         <translation>komponenten er ikke en forbindelse: den har ingen fastgørelsesanordninger med</translation>
     </message>
     <message>
         <source>the component is not a gear drive, nor placed in one</source>
         <translation>komponenten ikke er et geardrev eller placeret i en</translation>
+    </message>
+    <message>
+        <source>the component is not a linked design; only a design linked from a file has a file to locate</source>
+        <translation>komponenten er ikke et linket design; kun et design, der er linket fra en fil, har en fil at finde</translation>
     </message>
     <message>
         <source>the component is not empty any more, so the file cannot fill it</source>
@@ -105864,6 +109978,10 @@ let gained = rho * (speeds - j * over);
         <translation>komponenterne i en SubD er ikke i orden</translation>
     </message>
     <message>
+        <source>the components&apos; Origin folders</source>
+        <translation>komponenternes Origo-mapper</translation>
+    </message>
+    <message>
         <source>the composite curve has no pieces</source>
         <translation>den sammensatte kurve har ingen stykker</translation>
     </message>
@@ -105874,6 +109992,30 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the computation was canceled</source>
         <translation>beregningen blev annulleret</translation>
+    </message>
+    <message>
+        <source>the computer has no threads free for the calculation</source>
+        <translation>computeren har ingen ledige tråde til beregningen</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for the air inside the box</source>
+        <translation>computeren har for lidt ledig hukommelse til luften inde i kabinettet</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis</source>
+        <translation>computeren har for lidt ledig hukommelse til denne analyse</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Element Size in Mesh Settings</source>
+        <translation>computeren har for lidt ledig hukommelse til denne analyse: luk andre programmer, eller angiv en større Elementstørrelse i Netindstillinger</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Optimize Infill</source>
+        <translation>computeren har for lidt ledig hukommelse til denne analyse: luk andre programmer, eller angiv en større Voxelstørrelse i Optimér fyld</translation>
+    </message>
+    <message>
+        <source>the computer has too little free memory for this analysis: close other programs, or set a larger Voxel Size in Topology Settings</source>
+        <translation>computeren har for lidt ledig hukommelse til denne analyse: luk andre programmer, eller angiv en større Voxelstørrelse i Topologiindstillinger</translation>
     </message>
     <message>
         <source>the condition of %1 cannot be worked out: %2</source>
@@ -105898,6 +110040,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cone fitted to the region has its tip inside the region; fit it in parts</source>
         <translation>keglen, der er monteret på regionen, har sin spids inde i regionen; monter den i dele</translation>
+    </message>
+    <message>
+        <source>the cone has more than %1 faces</source>
+        <translation>membranen har mere end %1 flader</translation>
+    </message>
+    <message>
+        <source>the cone of %1 is not on its bodies any more: pick its faces again in Driver Data</source>
+        <translation>membranen i %1 er ikke længere på dens legemer: vælg dens flader igen i Enhedsdata</translation>
     </message>
     <message>
         <source>the cone&apos;s face could not be opened at its seam</source>
@@ -105972,12 +110122,28 @@ let gained = rho * (speeds - j * over);
         <translation>det koniske flade: %1</translation>
     </message>
     <message>
+        <source>the connection cannot be shown here</source>
+        <translation>samlingen kan ikke vises her</translation>
+    </message>
+    <message>
         <source>the connection to the broker broke</source>
         <translation>Forbindelsen til mægleren blev afbrudt</translation>
     </message>
     <message>
+        <source>the connection&apos;s hole has nothing to stand on</source>
+        <translation>samlingens hul har intet at stå på</translation>
+    </message>
+    <message>
+        <source>the connection&apos;s hole: %1</source>
+        <translation>samlingens hul: %1</translation>
+    </message>
+    <message>
         <source>the connection&apos;s thread failed</source>
         <translation>forbindelsens tråd mislykkedes</translation>
+    </message>
+    <message>
+        <source>the connection: %1</source>
+        <translation>samlingen: %1</translation>
     </message>
     <message>
         <source>the connector brings no fasteners</source>
@@ -106228,6 +110394,10 @@ let gained = rho * (speeds - j * over);
         <translation>samtalen gemt med designet er udeladt: %1</translation>
     </message>
     <message>
+        <source>the converted mesh bodies could not be hidden: %1</source>
+        <translation>de konverterede netlegemer kunne ikke skjules: %1</translation>
+    </message>
+    <message>
         <source>the converted sheet has no shape</source>
         <translation>det konverterede ark har ingen form</translation>
     </message>
@@ -106266,6 +110436,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the coordinates written as expressions would over-constrain the sketch: they take no freedom away, the others already fix all they constrain</source>
         <translation>koordinaterne skrevet som udtryk ville over-begrænse skitsen: de tager ingen frihed væk, de andre allerede fastsætter alt, hvad de begrænser</translation>
+    </message>
+    <message>
+        <source>the cope does not say where its members stand</source>
+        <translation>udklinkningen angiver ikke, hvor dens elementer står</translation>
+    </message>
+    <message>
+        <source>the cope leaves a gap between them, and a weld needs them to touch</source>
+        <translation>udklinkningen efterlader et mellemrum mellem dem, og en svejsning kræver, at de rører hinanden</translation>
+    </message>
+    <message>
+        <source>the cope leaves nothing of the member</source>
+        <translation>udklinkningen efterlader intet af elementet</translation>
+    </message>
+    <message>
+        <source>the cope&apos;s gap must be zero or more</source>
+        <translation>udklinkningens mellemrum skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>the coped end cannot be unrolled</source>
+        <translation>den udklinkede ende kan ikke udfoldes</translation>
     </message>
     <message>
         <source>the copied geometry cannot be read</source>
@@ -106360,6 +110550,10 @@ let gained = rho * (speeds - j * over);
         <translation>kopien bevarer sin MitCad Cloud tilstand: %1</translation>
     </message>
     <message>
+        <source>the copy lands on no flat face</source>
+        <translation>kopien havner ikke på nogen plan flade</translation>
+    </message>
+    <message>
         <source>the copy left no sheet</source>
         <translation>kopien efterlod ikke noget ark</translation>
     </message>
@@ -106408,6 +110602,10 @@ let gained = rho * (speeds - j * over);
         <translation>kopien fjernede sin legeme</translation>
     </message>
     <message>
+        <source>the core bore of %1 is not the size the thread of %2 needs</source>
+        <translation>kernehullet i %1 har ikke den størrelse, gevindet på %2 kræver</translation>
+    </message>
+    <message>
         <source>the corner</source>
         <translation>I hjørnet</translation>
     </message>
@@ -106454,6 +110652,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the corner radius %1 mm must be less than half the shorter side (%2 mm)</source>
         <translation>hjørneradien %1 mm skal være mindre end halvdelen af den kortere side (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the corner radius of lightening openings must be greater than zero</source>
+        <translation>lettehullers hjørneradius skal være større end nul</translation>
     </message>
     <message>
         <source>the corner relief</source>
@@ -106652,6 +110854,18 @@ let gained = rho * (speeds - j * over);
         <translation>krydsningskurverne skal være to eller flere</translation>
     </message>
     <message>
+        <source>the crossover has no driver group: add one and its filters first</source>
+        <translation>delefilteret har ingen enhedsgruppe: tilføj først en med dens filtre</translation>
+    </message>
+    <message>
+        <source>the crossover has no driver with a response</source>
+        <translation>delefilteret har ingen enhed med en respons</translation>
+    </message>
+    <message>
+        <source>the crossover has no filter value to fit: add a filter, or let one be changed that is held</source>
+        <translation>delefilteret har ingen filterværdi at tilpasse: tilføj et filter, eller lad et, der er fastholdt, blive ændret</translation>
+    </message>
+    <message>
         <source>the crown (%1) is left out: the fill only passes through the loop and its points (a loop in a plane is filled by the plane either way)</source>
         <translation>kronen (%1) er udeladt: fyldet passerer kun gennem løkken og dens punkter (en løkke i et plan udfyldes af planet på begge måder)</translation>
     </message>
@@ -106772,6 +110986,10 @@ let gained = rho * (speeds - j * over);
         <translation>Kurven findes ikke</translation>
     </message>
     <message>
+        <source>the curve does not have a value for each of its frequencies</source>
+        <translation>kurven har ikke en værdi for hver af sine frekvenser</translation>
+    </message>
+    <message>
         <source>the curve does not lie in one plane (%1 is %2 mm off the plane through %3 and %4): a rib or a web grows in its curve&apos;s plane</source>
         <translation>kurven ligger ikke i et plan (%1 er %2 mm fra planen gennem %3 og %4): en rib eller et net vokser i dens kurveplan</translation>
     </message>
@@ -106794,6 +111012,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the curve has a corner that this offset would have to go round; offset the curve it was made from instead</source>
         <translation>kurven har et hjørne, som denne forskydning ville skulle gå rundt om; forskyd i stedet den kurve, den er lavet af</translation>
+    </message>
+    <message>
+        <source>the curve has a value that is not a number</source>
+        <translation>kurven har en værdi, der ikke er et tal</translation>
     </message>
     <message>
         <source>the curve has more than %1 points</source>
@@ -107032,6 +111254,10 @@ let gained = rho * (speeds - j * over);
         <translation>kurven ville ende, hvor den starter</translation>
     </message>
     <message>
+        <source>the curve&apos;s frequencies do not rise from a value over zero</source>
+        <translation>kurvens frekvenser stiger ikke fra en værdi over nul</translation>
+    </message>
+    <message>
         <source>the curved face the Unfold laid flat is not flat any more: there is nothing to fold back</source>
         <translation>det buede flade Unfold lagt fladt er ikke flad længere: der er intet at folde tilbage</translation>
     </message>
@@ -107232,6 +111458,10 @@ let gained = rho * (speeds - j * over);
         <translation>det skårne design kan ikke beregnes på sine voxler: %1</translation>
     </message>
     <message>
+        <source>the cut does not meet the component</source>
+        <translation>snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
         <source>the cut face is %1 mm thick: too thin for pins, which need %2 mm; choose Dovetail or None, or give the pins&apos; size</source>
         <translation>skærefladen er %1 mm tyk: for tynd til stifter, som skal bruge %2 mm; vælg Svalehale eller Ingen, eller angiv stifternes størrelse</translation>
     </message>
@@ -107258,6 +111488,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cut keeps the cutter&apos;s walls, which are not square to the material, so the sheet cannot be flattened; choose the Sheet Walls Square to Sheet to keep it sheet metal</source>
         <translation>Skæringen holder skærerens vægge, som ikke er firkantede til materialet, så pladen kan ikke flades ud; vælg Sheet Walls Square to Sheet for at holde det kvadratisk.</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the component</source>
+        <translation>snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>the cut leaves nothing of the member</source>
+        <translation>snittet efterlader intet af elementet</translation>
     </message>
     <message>
         <source>the cut of %1 is not made: </source>
@@ -107348,6 +111586,10 @@ let gained = rho * (speeds - j * over);
         <translation>snittets profil kunne ikke vikles gennem konturvalsningens tykkelse i ét stykke</translation>
     </message>
     <message>
+        <source>the cut&apos;s size must be greater than zero</source>
+        <translation>snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
         <source>the cut&apos;s sketch does not lie on the front or the back of a flat facet of the lofted flange</source>
         <translation>snitskitsen ikke ligger på forsiden eller bagsiden af en flad facet af den loftede flange</translation>
     </message>
@@ -107426,6 +111668,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the cylindrical face has no size</source>
         <translation>det cylindriske flade har ingen størrelse</translation>
+    </message>
+    <message>
+        <source>the dado cut&apos;s size must be greater than zero</source>
+        <translation>Tværnot: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the damping material %1 is not among the study&apos;s bodies</source>
+        <translation>dæmpematerialet %1 er ikke blandt studiets legemer</translation>
     </message>
     <message>
         <source>the damping must be from 0 to 1, got %1</source>
@@ -107648,6 +111898,10 @@ let gained = rho * (speeds - j * over);
         <translation>afledte posten blev ikke afkodet</translation>
     </message>
     <message>
+        <source>the derived bodies could not be hidden: %1</source>
+        <translation>de afledte legemer kunne ikke skjules: %1</translation>
+    </message>
+    <message>
         <source>the design</source>
         <translation>Om designet</translation>
     </message>
@@ -107694,6 +111948,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design has no %1 %2</source>
         <translation>designet har nr. %1 %2</translation>
+    </message>
+    <message>
+        <source>the design has no %1 now</source>
+        <translation>designet har ikke længere %1</translation>
     </message>
     <message>
         <source>the design has no Center of Mass marker</source>
@@ -107808,6 +112066,10 @@ let gained = rho * (speeds - j * over);
         <translation>designet er ikke gemt endnu, så en projektion kan ikke linke til sin samling</translation>
     </message>
     <message>
+        <source>the design is not saved yet, so its links have no folder to start from; save the design first</source>
+        <translation>designet er ikke gemt endnu, så dets links har ingen mappe at gå ud fra; gem designet først</translation>
+    </message>
+    <message>
         <source>the design is not saved yet, so the link is not followed; save the design, then Update Link</source>
         <translation>Designet er ikke gemt endnu, så linket følges ikke; gem designet og derefter Update Link</translation>
     </message>
@@ -107822,6 +112084,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design itself does not move: animate its occurrences or bodies</source>
         <translation>selve designet bevæger sig ikke: animer dets forekomster eller organer</translation>
+    </message>
+    <message>
+        <source>the design kept before that taken</source>
+        <translation>designet, der blev gemt før dette trin, er taget i brug</translation>
     </message>
     <message>
         <source>the design lift coefficient of an airfoil must be from 0 to 2, such as 0.3</source>
@@ -107840,8 +112106,24 @@ let gained = rho * (speeds - j * over);
         <translation>Designet har brug for sin tekst eller dens sha256</translation>
     </message>
     <message>
+        <source>the design no longer has the library part %1 is made from: give it one with the part it should be</source>
+        <translation>designet har ikke længere den biblioteksdel, som %1 er lavet af: giv den en med den del, den skal være</translation>
+    </message>
+    <message>
+        <source>the design now has %1 of %2</source>
+        <translation>designet har nu %1 af %2</translation>
+    </message>
+    <message>
         <source>the design of %1 cannot be read</source>
         <translation>designet af %1 kan ikke læses</translation>
+    </message>
+    <message>
+        <source>the design of the chosen file could not be taken</source>
+        <translation>designet i den valgte fil kunne ikke hentes</translation>
+    </message>
+    <message>
+        <source>the design places no solid %1</source>
+        <translation>designet placerer intet massivt legeme %1</translation>
     </message>
     <message>
         <source>the design policy has no setting `%1`</source>
@@ -107914,6 +112196,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the design&apos;s display of lengths is unknown to this version: lengths are shown as decimals</source>
         <translation>designets visning af længder er ukendt for denne version: længderne vises som decimaler</translation>
+    </message>
+    <message>
+        <source>the design&apos;s driver data are damaged</source>
+        <translation>designets enhedsdata er beskadiget</translation>
     </message>
     <message>
         <source>the design&apos;s flow data are damaged</source>
@@ -108042,6 +112328,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the deviation: %1</source>
         <translation>Afvigelsen: %1</translation>
+    </message>
+    <message>
+        <source>the diameter and the depth of a joint&apos;s pins must be greater than zero</source>
+        <translation>diameteren og dybden af en samlings stifter skal være større end nul</translation>
     </message>
     <message>
         <source>the diameter is a length above 0</source>
@@ -108292,6 +112582,10 @@ let gained = rho * (speeds - j * over);
         <translation>afstanden mellem kurver andre end linjer, cirkler og buer</translation>
     </message>
     <message>
+        <source>the distance between the faces must be greater than zero</source>
+        <translation>afstanden mellem fladerne skal være større end nul</translation>
+    </message>
+    <message>
         <source>the distance between the ribs must be greater than zero</source>
         <translation>afstanden mellem ribberne skal være større end nul</translation>
     </message>
@@ -108310,6 +112604,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the distance of surrounding bodies is 0 mm or more</source>
         <translation>afstanden til omgivende legemer er 0 mm eller mere</translation>
+    </message>
+    <message>
+        <source>the distance of the directivity must be positive and at most 1000 m</source>
+        <translation>afstanden for retningsvirkningen skal være positiv og højst 1000 m</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be over zero</source>
+        <translation>afstanden for niveauet skal være over nul</translation>
+    </message>
+    <message>
+        <source>the distance of the level must be positive and at most 1000 m</source>
+        <translation>afstanden for niveauet skal være positiv og højst 1000 m</translation>
     </message>
     <message>
         <source>the distance partly repeats the others; it still removes %1 degrees of freedom</source>
@@ -108664,12 +112970,32 @@ let gained = rho * (speeds - j * over);
         <translation>den drevne dimension (%1) måler intet, så de dimensioner, der bruger det, har ingen værdi</translation>
     </message>
     <message>
+        <source>the driver data must be an object</source>
+        <translation>enhedsdata skal være et objekt</translation>
+    </message>
+    <message>
+        <source>the driver data of %1 are those of the design it is made from; they change only there</source>
+        <translation>enhedsdata for %1 er dem fra det design, den er lavet af; de ændres kun dér</translation>
+    </message>
+    <message>
+        <source>the driver data were not kept</source>
+        <translation>enhedsdata blev ikke gemt</translation>
+    </message>
+    <message>
         <source>the driver does not lie between the lantern gear&apos;s discs along their axes: its teeth run into a disc</source>
         <translation>driveren ligger ikke mellem lanternegearets skiver langs deres akser: dens tænder løber ind i en skive</translation>
     </message>
     <message>
         <source>the driver must be no wider than the lantern gear&apos;s pins are long between its discs (%1 mm), got %2 mm</source>
         <translation>føreren må ikke være bredere end lanternen gearets stifter er lange mellem sine diske (%1 mm), fik %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 is missing and does not follow from its other values</source>
+        <translation>enhedens %1 mangler og følger ikke af dens andre værdier</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s %1 must be over zero</source>
+        <translation>enhedens %1 skal være over nul</translation>
     </message>
     <message>
         <source>the driver&apos;s teeth are made for a lantern gear of %1 pins, the lantern gear has %2</source>
@@ -108694,6 +113020,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the driver&apos;s tips reach into the lantern gear&apos;s bore: the bore must be less than %1 mm across, got %2 mm</source>
         <translation>førerens spidser når ind i lanterne gearets boring: boret skal være mindre end %1 mm i gennemsnit, fik %2 mm</translation>
+    </message>
+    <message>
+        <source>the driver&apos;s values must be an object</source>
+        <translation>enhedens værdier skal være et objekt</translation>
+    </message>
+    <message>
+        <source>the drivers have no response in the range of the target</source>
+        <translation>enhederne har ingen respons i målets område</translation>
     </message>
     <message>
         <source>the driving dimension</source>
@@ -108848,6 +113182,10 @@ let gained = rho * (speeds - j * over);
         <translation>kanten er tykkelsen kant af %1 panel hjørner</translation>
     </message>
     <message>
+        <source>the edge it uses was not found when the linked design of %1 was read again: pick the edge again</source>
+        <translation>kanten, det bruger, blev ikke fundet, da det tilknyttede design i %1 blev læst igen: vælg kanten igen</translation>
+    </message>
+    <message>
         <source>the edge its names fit, which another input of the item with another stored curve found too, lies %1 mm off its stored curve</source>
         <translation>kanten dens navne passer, som en anden indgang af elementet med en anden gemt kurve fundet også, ligger %1 mm fra sin gemte kurve</translation>
     </message>
@@ -108912,6 +113250,10 @@ let gained = rho * (speeds - j * over);
         <translation>kanten eller aksen, hvor en lokal sektions dybde blev valgt, ligger ikke længere på tværs af visningen: den skærer ved dens dybdeværdi</translation>
     </message>
     <message>
+        <source>the edge or hole the component is placed from is gone: its component was replaced or changed, and nothing there matches it; place the component again</source>
+        <translation>kanten eller hullet, som komponenten er placeret fra, er væk: dens komponent er blevet erstattet eller ændret, og intet der svarer til den; placer komponenten igen</translation>
+    </message>
+    <message>
         <source>the edge path closes on itself: leave one of its edges out, so that the flange has two ends</source>
         <translation>kantbanen lukker om sig selv: udelad en af dens kanter, så flangen har to ender</translation>
     </message>
@@ -108956,6 +113298,10 @@ let gained = rho * (speeds - j * over);
         <translation>kanten, der rammer først, er ikke i nettet</translation>
     </message>
     <message>
+        <source>the edge the component lines up with is square to the face</source>
+        <translation>kanten, som komponenten retter ind efter, er vinkelret på fladen</translation>
+    </message>
+    <message>
         <source>the edge to align to runs along the placement&apos;s axis</source>
         <translation>kanten, der skal justeres til, løber langs placeringens akse</translation>
     </message>
@@ -108966,6 +113312,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the edge to extend up to is no longer there</source>
         <translation>kanten at strække sig op til er ikke længere der</translation>
+    </message>
+    <message>
+        <source>the edge trim changed</source>
+        <translation>kantbeskæringen er ændret</translation>
+    </message>
+    <message>
+        <source>the edge trim must be from 0 to 500 mm</source>
+        <translation>kantbeskæringen skal være fra 0 til 500 mm</translation>
     </message>
     <message>
         <source>the edge, face or vertex the geometry was projected from is no longer in the assembly</source>
@@ -109156,6 +113510,14 @@ let gained = rho * (speeds - j * over);
         <translation>slutbetingelsen for en af dens sider oversættes ikke endnu</translation>
     </message>
     <message>
+        <source>the end does not reach %1: make the member longer</source>
+        <translation>enden når ikke %1: gør elementet længere</translation>
+    </message>
+    <message>
+        <source>the end does not reach all of the other member: make the member longer</source>
+        <translation>enden når ikke hele det andet element: gør elementet længere</translation>
+    </message>
+    <message>
         <source>the end is not found</source>
         <translation>enden blev ikke fundet</translation>
     </message>
@@ -109178,6 +113540,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end margin must not be negative, got %1</source>
         <translation>slutmarginen må ikke være negativ, fik %1</translation>
+    </message>
+    <message>
+        <source>the end of %1 is not square: %2 needs a square end</source>
+        <translation>enden af %1 er ikke vinkelret: %2 kræver en vinkelret ende</translation>
     </message>
     <message>
         <source>the end of a center line is picked by its line alone</source>
@@ -109228,6 +113594,10 @@ let gained = rho * (speeds - j * over);
         <translation>slutningen af ribbens kurver løber langs ribbens retning der og kan ikke forlænges; den bliver, hvor den er tegnet</translation>
     </message>
     <message>
+        <source>the end profile of a wingtip is drawn in a sketch of the wing&apos;s own component</source>
+        <translation>en vingetips endeprofil tegnes i en skitse i vingens egen komponent</translation>
+    </message>
+    <message>
         <source>the end profile&apos;s areas do not match the start&apos;s</source>
         <translation>slutprofilens områder ikke stemmer overens med startprofilens</translation>
     </message>
@@ -109242,6 +113612,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the end time must be positive</source>
         <translation>sluttiden skal være positiv</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell are thicker than the panels it is on: use thinner walls</source>
+        <translation>endevæggene i en hul skal er tykkere end de paneler, den er på: brug tyndere vægge</translation>
+    </message>
+    <message>
+        <source>the end walls of a hollow shell must be thicker than zero</source>
+        <translation>endevæggene i en hul skal skal være tykkere end nul</translation>
     </message>
     <message>
         <source>the end&apos;s plane has no normal</source>
@@ -109576,6 +113954,22 @@ let gained = rho * (speeds - j * over);
         <translation>fladen kan ikke lægges fladt: det er %1 buet i to retninger%2, så dets materiale ville skulle strække sig, og der laves ingen skæremønster til det; form emnet på en anden måde (presning, spinding eller hjulning), eller design det som separate udviklelige stykker: flade, cylindriske eller koniske flader</translation>
     </message>
     <message>
+        <source>the face cannot be set to this radius: the faces around it do not let it grow or shrink that far</source>
+        <translation>fladen kan ikke få denne radius: fladerne omkring den lader den ikke vokse eller skrumpe så meget</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read</source>
+        <translation>fladen, der blev klikket på, kan ikke læses</translation>
+    </message>
+    <message>
+        <source>the face clicked cannot be read: %1</source>
+        <translation>fladen, der blev klikket på, kan ikke læses: %1</translation>
+    </message>
+    <message>
+        <source>the face clicked is not flat: a component is mounted on a flat face</source>
+        <translation>fladen, der blev klikket på, er ikke plan: en komponent monteres på en plan flade</translation>
+    </message>
+    <message>
         <source>the face comes from a text or a face&apos;s edge, not from a sketch curve</source>
         <translation>fladen kommer fra en tekst eller et ansigts kant, ikke fra en skitsekurve</translation>
     </message>
@@ -109672,6 +114066,10 @@ let gained = rho * (speeds - j * over);
         <translation>fladen har ingen lige kant på eller nær en fri lige kant af arket, hvor Bøjningskanter ville slutte sig til det</translation>
     </message>
     <message>
+        <source>the face has no two straight edges to measure from</source>
+        <translation>fladen har ikke to lige kanter at måle fra</translation>
+    </message>
+    <message>
         <source>the face has too many parts</source>
         <translation>Fladen har for mange dele</translation>
     </message>
@@ -109724,6 +114122,10 @@ let gained = rho * (speeds - j * over);
         <translation>fladen er ikke cylindrisk: en roulettering sidder på den runde side af en aksel</translation>
     </message>
     <message>
+        <source>the face is not cylindrical: select the wall of a round bore or boss</source>
+        <translation>fladen er ikke cylindrisk: vælg væggen i en rund boring eller et rundt fremspring</translation>
+    </message>
+    <message>
         <source>the face is not flat: a member along an edge lies on a flat face</source>
         <translation>fladen er ikke fladt: et medlem langs en kant ligger på en flad flade</translation>
     </message>
@@ -109760,6 +114162,10 @@ let gained = rho * (speeds - j * over);
         <translation>fladen er ikke rund: %1</translation>
     </message>
     <message>
+        <source>the face is not round: measure from its edges or its middle</source>
+        <translation>fladen er ikke rund: mål fra dens kanter eller dens midte</translation>
+    </message>
+    <message>
         <source>the face is shorter than the bend&apos;s setback from the sheet&apos;s edge</source>
         <translation>fladen er kortere end bøjningens tilbagetrækning fra pladens kant</translation>
     </message>
@@ -109778,6 +114184,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the face it stands on is</source>
         <translation>fladen, den står på, er</translation>
+    </message>
+    <message>
+        <source>the face it uses was not found when the linked design of %1 was read again: pick the face again</source>
+        <translation>fladen, det bruger, blev ikke fundet, da det tilknyttede design i %1 blev læst igen: vælg fladen igen</translation>
     </message>
     <message>
         <source>the face laid flat is no longer the sheet&apos;s one face (a flange, a bend or another face was added to it): Refold folds a curved face back only on its own</source>
@@ -109856,6 +114266,10 @@ let gained = rho * (speeds - j * over);
         <translation>det flade, der er valgt til dybden, er ikke på legemet</translation>
     </message>
     <message>
+        <source>the face picked is not there any more: click another</source>
+        <translation>den valgte flade er der ikke længere: klik på en anden</translation>
+    </message>
+    <message>
         <source>the face picked is round: a component picked by a round face is mounted as a shaft into a hole, without a mount setup; click the hole to put it in</source>
         <translation>den valgte flade er rund: en komponent valgt via en rund flade monteres som aksel i et hul uden monteringsopsætning; klik på hullet, den skal i</translation>
     </message>
@@ -109904,8 +114318,8 @@ let gained = rho * (speeds - j * over);
         <translation>overfladen, der skal skæres, skal være plan</translation>
     </message>
     <message>
-        <source>the face was made by %1 (%2), not from a dimension</source>
-        <translation>fladen blev lavet af %1 (%2), ikke fra en dimension</translation>
+        <source>the face was made by an assembly cut and is only on this occurrence: set Holes In to This Occurrence Only</source>
+        <translation>fladen er lavet af et samlingssnit og findes kun på denne forekomst: sæt Huller i til Kun denne forekomst</translation>
     </message>
     <message>
         <source>the face width must be greater than zero</source>
@@ -109945,7 +114359,7 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the face&apos;s curve is in none of the feature&apos;s sketches</source>
-        <translation>fladens kurve er ikke i nogen af filmens skitser</translation>
+        <translation>fladens kurve er ikke i nogen af funktionens skitser</translation>
     </message>
     <message>
         <source>the face&apos;s curve is in several sketches</source>
@@ -110098,6 +114512,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the faces cannot be moved: the body rebuilt around them does not close up (the geometry kernel&apos;s offset leaves gaps between the body&apos;s faces)</source>
         <translation>fladerne kan ikke flyttes: legemet, der genopbygges omkring dem, slutter ikke tæt (geometrikernens forskydning efterlader huller mellem legemets flader)</translation>
+    </message>
+    <message>
+        <source>the faces cannot be set to this distance: the faces around them do not let the second one move there</source>
+        <translation>fladerne kan ikke få denne afstand: fladerne omkring dem lader ikke den anden flytte dertil</translation>
     </message>
     <message>
         <source>the faces close on themselves and are opened at a seam to lie flat: the corner gap there must be above 0</source>
@@ -110612,12 +115030,20 @@ let gained = rho * (speeds - j * over);
         <translation>filen har ingen container %1</translation>
     </message>
     <message>
+        <source>the file has no curve: it needs a line for each of two or more frequencies</source>
+        <translation>filen har ingen kurve: den skal have en linje for hver af to eller flere frekvenser</translation>
+    </message>
+    <message>
         <source>the file has no dimension style “Standard”: it was added</source>
         <translation>filen har ingen målstil “Standard”: den blev tilføjet</translation>
     </message>
     <message>
         <source>the file has no drawing %1</source>
         <translation>filen har ingen tegning %1</translation>
+    </message>
+    <message>
+        <source>the file has no driver values</source>
+        <translation>filen har ingen enhedsværdier</translation>
     </message>
     <message>
         <source>the file has no layer “0”: it was added</source>
@@ -110948,6 +115374,10 @@ let gained = rho * (speeds - j * over);
         <translation>filen angiver ingen komprimering, den kan læses med</translation>
     </message>
     <message>
+        <source>the file needs a name</source>
+        <translation>filen skal have et navn</translation>
+    </message>
+    <message>
         <source>the file puts %1 occurrences back where they were before the captured position before the item: a captured position of the item places them there</source>
         <translation>filen sætter %1 forekomster tilbage, hvor de var før den fangede position før elementet: en fanget position for elementet placerer dem der</translation>
     </message>
@@ -111078,6 +115508,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the file&apos;s history</source>
         <translation>Vis filens historie</translation>
+    </message>
+    <message>
+        <source>the file&apos;s history shows no change by it beyond the geometric tolerance (%1 mm), which its definition does not reproduce</source>
+        <translation>filens historik viser ingen ændring af det ud over den geometriske tolerance (%1 mm), hvilket dets definition ikke gengiver</translation>
     </message>
     <message>
         <source>the file&apos;s length unit is not one MitCad knows: millimeters assumed</source>
@@ -111272,6 +115706,10 @@ let gained = rho * (speeds - j * over);
         <translation>fingrenes riller skærer pladen %1 fra hinanden; gør fingrene smallere eller pladen bredere</translation>
     </message>
     <message>
+        <source>the first %1 of the body&apos;s %2: narrow them with %3, take geometry: true to see where each is, or read on with offset and limit</source>
+        <translation>de første %1 af legemets %2: indsnævr dem med %3, brug geometry: true for at se, hvor hver enkelt er, eller læs videre med offset og limit</translation>
+    </message>
+    <message>
         <source>the first and the last pick are not parallel: choose the stack&apos;s direction</source>
         <translation>det første og det sidste valg er ikke parallelle: vælg kædens retning</translation>
     </message>
@@ -111374,6 +115812,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the first version could not be recorded</source>
         <translation>Den første version kunne ikke optages</translation>
+    </message>
+    <message>
+        <source>the fit clearance of edge stock must not be negative</source>
+        <translation>en kantlistes pasningsspillerum må ikke være negativt</translation>
     </message>
     <message>
         <source>the fit of the path failed: %1</source>
@@ -111756,6 +116198,10 @@ let gained = rho * (speeds - j * over);
         <translation>strømningen går baglæns gennem den, hvilket dens data ikke dækker</translation>
     </message>
     <message>
+        <source>the flow resistivity of a damping material must be positive and at most 10 000 000 N·s/m⁴</source>
+        <translation>strømningsresistiviteten for et dæmpemateriale skal være positiv og højst 10 000 000 N·s/m⁴</translation>
+    </message>
+    <message>
         <source>the fluid&apos;s density and viscosity must be positive</source>
         <translation>fluidets massefylde og viskositet skal være positive</translation>
     </message>
@@ -111796,6 +116242,10 @@ let gained = rho * (speeds - j * over);
         <translation>mappen for versionen er ikke tom</translation>
     </message>
     <message>
+        <source>the folder for the wing&apos;s parts is not there: choose one</source>
+        <translation>mappen til vingens dele er der ikke: vælg en</translation>
+    </message>
+    <message>
         <source>the folder holds another MitCad Cloud project</source>
         <translation>mappen indeholder et andet MitCad Cloud-projekt</translation>
     </message>
@@ -111810,6 +116260,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the folder to move is not a MitCad project</source>
         <translation>mappen, der skal flyttes, er ikke et MitCad-projekt</translation>
+    </message>
+    <message>
+        <source>the folder&apos;s name is not readable as text</source>
+        <translation>mappens navn kan ikke læses som tekst</translation>
+    </message>
+    <message>
+        <source>the folders&apos; eyes</source>
+        <translation>mappernes øjne</translation>
     </message>
     <message>
         <source>the folding of %1: %2</source>
@@ -111988,6 +116446,10 @@ let gained = rho * (speeds - j * over);
         <translation>rammen har ingen funktioner at gruppere</translation>
     </message>
     <message>
+        <source>the frame has no members</source>
+        <translation>rammen har ingen konstruktionsdele</translation>
+    </message>
+    <message>
         <source>the frame has no normal</source>
         <translation>rammen har ingen normal</translation>
     </message>
@@ -112026,6 +116488,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frame plane %1</source>
         <translation>rammeplanet %1</translation>
+    </message>
+    <message>
+        <source>the frame plate has no plate</source>
+        <translation>rammepladen har ingen plade</translation>
+    </message>
+    <message>
+        <source>the frame plate is gone</source>
+        <translation>rammepladen er væk</translation>
     </message>
     <message>
         <source>the frame rate (fps) must be a positive number of frames per second, not %1</source>
@@ -112080,8 +116550,24 @@ let gained = rho * (speeds - j * over);
         <translation>den frie kant plukket som aksen ikke er lige</translation>
     </message>
     <message>
+        <source>the frequencies of the measured %1 must be above zero and grow from each point to the next</source>
+        <translation>frekvenserne i den målte %1 skal være over nul og vokse fra hvert punkt til det næste</translation>
+    </message>
+    <message>
+        <source>the frequency from which the measured %1 is used must be above zero</source>
+        <translation>frekvensen, hvorfra den målte %1 bruges, skal være over nul</translation>
+    </message>
+    <message>
+        <source>the frequency is lower than the one before it</source>
+        <translation>frekvensen er lavere end den foregående</translation>
+    </message>
+    <message>
         <source>the frequency is outside the range of %1</source>
         <translation>frekvensen er uden for området for %1</translation>
+    </message>
+    <message>
+        <source>the frequency must be above zero</source>
+        <translation>frekvensen skal være over nul</translation>
     </message>
     <message>
         <source>the frequency range holds %1 modes, more than the %2 computed: narrow the range</source>
@@ -112094,6 +116580,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the frequency range needs a lowest frequency of 0 or more below its highest</source>
         <translation>frekvensområdet kræver en laveste frekvens på 0 eller mere under sin højeste</translation>
+    </message>
+    <message>
+        <source>the frequency to tune to must be over zero</source>
+        <translation>frekvensen, der afstemmes til, skal være over nul</translation>
     </message>
     <message>
         <source>the front&apos;s overlay must not be negative</source>
@@ -112296,6 +116786,14 @@ let gained = rho * (speeds - j * over);
         <translation>geometrikernen vendte ikke tilbage til %1 s på %2</translation>
     </message>
     <message>
+        <source>the geometry kernel did not return for %1 s on the import&apos;s last steps; the design comes in without them: names, appearances, light bulbs and folders of its bodies and sketches, and positions inside other documents, may be missing</source>
+        <translation>geometrikernen svarede ikke i %1 s under importens sidste trin; designet importeres uden dem: navne, udseender, lyspærer og mapper for dets legemer og skitser samt positioner i andre dokumenter kan mangle</translation>
+    </message>
+    <message>
+        <source>the geometry kernel did not return for %1 s on the turn of the design to stand on Z up; the design comes in as it was modeled</source>
+        <translation>geometrikernen svarede ikke i %1 s, da designet skulle vendes, så Z peger opad; designet importeres, som det blev modelleret</translation>
+    </message>
+    <message>
         <source>the geometry kernel does not measure shapes</source>
         <translation>geometrikernen måler ikke former</translation>
     </message>
@@ -112424,6 +116922,10 @@ let gained = rho * (speeds - j * over);
         <translation>Gitterets vinkel og anker skal være tal</translation>
     </message>
     <message>
+        <source>the groove cut&apos;s size must be greater than zero</source>
+        <translation>Not: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
         <source>the groove is deeper than the parts</source>
         <translation>rillen er dybere end delene</translation>
     </message>
@@ -112484,6 +116986,10 @@ let gained = rho * (speeds - j * over);
         <translation>grupperne har ingen sektioner</translation>
     </message>
     <message>
+        <source>the growth of the transition at the hub must be from 1 to 3 times the section</source>
+        <translation>overgangens vækst ved navet skal være fra 1 til 3 gange tværsnittet</translation>
+    </message>
+    <message>
         <source>the guide a curve is patterned</source>
         <translation>guiden en kurve er mønstret</translation>
     </message>
@@ -112524,8 +117030,36 @@ let gained = rho * (speeds - j * over);
         <translation>det guidede punkt må ikke være slutningen af en bue: vælg dens centrum eller et frit punkt</translation>
     </message>
     <message>
+        <source>the gusset has no area</source>
+        <translation>knudepladen har intet areal</translation>
+    </message>
+    <message>
+        <source>the gusset is longer than its member: Leg %1 is %2 mm and the member has %3 mm from the corner on</source>
+        <translation>knudepladen er længere end sit element: Ben %1 er %2 mm, og elementet har %3 mm fra hjørnet</translation>
+    </message>
+    <message>
+        <source>the gusset stands beside the members: make its offset smaller</source>
+        <translation>knudepladen står ved siden af elementerne: gør dens forskydning mindre</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s legs must be longer than zero</source>
+        <translation>knudepladens ben skal være længere end nul</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose leaves nothing of its long edge</source>
+        <translation>knudepladens spidshøjde efterlader intet af dens lange kant</translation>
+    </message>
+    <message>
+        <source>the gusset&apos;s nose must be greater than zero</source>
+        <translation>knudepladens spidshøjde skal være større end nul</translation>
+    </message>
+    <message>
         <source>the gzip header at %1 is cut</source>
         <translation>gzip-overskriften ved %1 er skåret</translation>
+    </message>
+    <message>
+        <source>the half-lap cut&apos;s size must be greater than zero</source>
+        <translation>Bladsamling: snittets størrelse skal være større end nul</translation>
     </message>
     <message>
         <source>the halves meet where no coplanar panels or coaxial bends share a seam (a wall that is not in a panel&apos;s plane, or a bend that is not on one cylinder with the other half&apos;s, crosses where they meet)</source>
@@ -112668,14 +117202,6 @@ let gained = rho * (speeds - j * over);
         <translation>Spiralkurven har brug for en radius, eller et cylindrisk eller konisk flade til at tage det fra</translation>
     </message>
     <message>
-        <source>the helix curve&apos;s %1 must be a finite number, got %2</source>
-        <translation>spiralkurvens %1 skal være et endeligt tal, fik %2</translation>
-    </message>
-    <message>
-        <source>the helix curve&apos;s %1 must be greater than zero, got %2</source>
-        <translation>spiralkurvens %1 skal være større end nul, fik %2</translation>
-    </message>
-    <message>
         <source>the helix curve&apos;s axis has no direction</source>
         <translation>spiralkurvens akse har ingen retning</translation>
     </message>
@@ -112688,16 +117214,12 @@ let gained = rho * (speeds - j * over);
         <translation>spiralen har ingen akse</translation>
     </message>
     <message>
+        <source>the helix is too long for this profile: use fewer revolutions</source>
+        <translation>helixen er for lang til denne profil: brug færre omdrejninger</translation>
+    </message>
+    <message>
         <source>the helix path has no length</source>
         <translation>spiralstien har ingen længde</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be an angle of zero or more, got %2</source>
-        <translation>spiralens %1 skal være en vinkel på nul eller mere, fik %2</translation>
-    </message>
-    <message>
-        <source>the helix&apos;s %1 must be greater than zero, got %2</source>
-        <translation>spiralens %1 skal være større end nul, fik %2</translation>
     </message>
     <message>
         <source>the helix&apos;s axis has no direction</source>
@@ -112706,6 +117228,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the helix&apos;s axis has no length</source>
         <translation>spiralens akse har ingen længde</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end flat must be an angle of zero or more, got %1</source>
+        <translation>helixens flade ende skal være en vinkel på nul eller mere, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s end transition must be an angle of zero or more, got %1</source>
+        <translation>helixens slutovergang skal være en vinkel på nul eller mere, fik %1</translation>
     </message>
     <message>
         <source>the helix&apos;s gap between turns must not be negative</source>
@@ -112724,6 +117254,10 @@ let gained = rho * (speeds - j * over);
         <translation>spiralens stykke skift skal være mindst 0 og mindre end en tredjedel af en tur, fik %1</translation>
     </message>
     <message>
+        <source>the helix&apos;s pitch must be greater than zero, got %1</source>
+        <translation>helixens stigning skal være større end nul, fik %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s pitch must not be zero</source>
         <translation>spiralens pitch må ikke være nul</translation>
     </message>
@@ -112732,8 +117266,20 @@ let gained = rho * (speeds - j * over);
         <translation>helixens radius skal være positiv</translation>
     </message>
     <message>
+        <source>the helix&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>helixens antal omdrejninger skal være større end nul, fik %1</translation>
+    </message>
+    <message>
         <source>the helix&apos;s rise per turn</source>
         <translation>helixens stigning pr. vinding</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start flat must be an angle of zero or more, got %1</source>
+        <translation>helixens flade start skal være en vinkel på nul eller mere, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix&apos;s start transition must be an angle of zero or more, got %1</source>
+        <translation>helixens startovergang skal være en vinkel på nul eller mere, fik %1</translation>
     </message>
     <message>
         <source>the helix&apos;s turns</source>
@@ -112752,8 +117298,28 @@ let gained = rho * (speeds - j * over);
         <translation>spiralens x-akse løber langs dens akse</translation>
     </message>
     <message>
+        <source>the highest frequency of the air inside must be over zero</source>
+        <translation>den højeste frekvens for luften indeni skal være over nul</translation>
+    </message>
+    <message>
+        <source>the hinge gap of a control surface must be greater than zero, and its end clearance must not be negative</source>
+        <translation>en rorflades hængselmellemrum skal være større end nul, og dens endefrigang må ikke være negativ</translation>
+    </message>
+    <message>
         <source>the hinge has %1 slits, more than the %2 one Living Hinge cuts: use longer slits, a larger row pitch or a smaller area</source>
         <translation>hængslet har %1 slidser, flere end de %2, som ét Levende hængsel skærer: brug længere slidser, en større rækkeafstand eller et mindre område</translation>
+    </message>
+    <message>
+        <source>the hinge line of a control surface lies on the chord, between the leading and the trailing edge</source>
+        <translation>en rorflades hængsellinje ligger på korden, mellem forkanten og bagkanten</translation>
+    </message>
+    <message>
+        <source>the hinges of %1 must be a whole number from 1 to %2</source>
+        <translation>antallet af hængsler i %1 skal være et helt tal fra 1 til %2</translation>
+    </message>
+    <message>
+        <source>the hinges of a control surface do not fit beside each other: use fewer or narrower ones</source>
+        <translation>en rorflades hængsler er der ikke plads til ved siden af hinanden: brug færre eller smallere</translation>
     </message>
     <message>
         <source>the history shows no change</source>
@@ -112821,19 +117387,19 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the hole fitted to the thread: %1</source>
-        <translation>hullet monteret på gevindet: %1</translation>
+        <translation>hullet er tilpasset gevindet: %1</translation>
     </message>
     <message>
         <source>the hole has no axis</source>
         <translation>hullet har ingen akse</translation>
     </message>
     <message>
-        <source>the hole has no position</source>
-        <translation>hullet har ingen position</translation>
+        <source>the hole has no outline</source>
+        <translation>hullet har intet omrids</translation>
     </message>
     <message>
-        <source>the hole has to be changed by hand (%1)</source>
-        <translation>hullet skal ændres manuelt (%1)</translation>
+        <source>the hole has no position</source>
+        <translation>hullet har ingen position</translation>
     </message>
     <message>
         <source>the hole in a bend</source>
@@ -112854,10 +117420,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the hole is picked geometry or a mount frame named by `frame`: give one of them</source>
         <translation>hullet er valgt geometri eller en monteringsramme angivet med `frame`: angiv en af dem</translation>
-    </message>
-    <message>
-        <source>the hole meets no wall of %1 there: choose Through Profile or a distance</source>
-        <translation>hullet rammer ingen væg i %1 der: vælg Gennem profil eller en afstand</translation>
     </message>
     <message>
         <source>the hole or circle the hole callout points at is not in the model</source>
@@ -112984,6 +117546,10 @@ let gained = rho * (speeds - j * over);
         <translation>hullerne kan ikke vises: %1</translation>
     </message>
     <message>
+        <source>the holes need a diameter</source>
+        <translation>hullerne skal have en diameter</translation>
+    </message>
+    <message>
         <source>the holes of %1: %2</source>
         <translation>hullerne i %1: %2</translation>
     </message>
@@ -113000,12 +117566,36 @@ let gained = rho * (speeds - j * over);
         <translation>hullerne i de %1 stykker overlapper: %2 mm langs fladen hver med clearance, deres midterste %3 mm fra hinanden</translation>
     </message>
     <message>
+        <source>the holes run into each other: use fewer or smaller ones</source>
+        <translation>hullerne løber ind i hinanden: brug færre eller mindre huller</translation>
+    </message>
+    <message>
+        <source>the holes&apos; diameter must be greater than zero</source>
+        <translation>hullernes diameter skal være større end nul</translation>
+    </message>
+    <message>
         <source>the horizontal distance partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>Den horisontale afstand gentager delvist de andre; den fjerner stadig %1 frihedsgrader</translation>
     </message>
     <message>
         <source>the horizontal distance partly repeats the others; it still removes one degree of freedom</source>
         <translation>Den horisontale afstand gentager delvist de andre; den fjerner stadig en frihedsgrad</translation>
+    </message>
+    <message>
+        <source>the housing cut does not meet the component</source>
+        <translation>Indfældning: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>the housing cut&apos;s size must be greater than zero</source>
+        <translation>Indfældning: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the housing cut leaves nothing of the component</source>
+        <translation>Indfældning: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>the housing cut: %1</source>
+        <translation>Indfældning: %1</translation>
     </message>
     <message>
         <source>the housing was made in no component of its own</source>
@@ -113024,12 +117614,36 @@ let gained = rho * (speeds - j * over);
         <translation>navet dækker udløbshullerne: det skal være mindre end %1 mm på tværs</translation>
     </message>
     <message>
+        <source>the hub cuts the blade apart: use a larger hub or a smaller root</source>
+        <translation>navet skærer bladet fra hinanden: brug et større nav eller en mindre rod</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blade&apos;s root: use a longer hub, a smaller root or a smaller angle there</source>
+        <translation>navet er for kort til bladets rod: brug et længere nav, en mindre rod eller en mindre vinkel dér</translation>
+    </message>
+    <message>
+        <source>the hub is too short for the blend at the blades&apos; roots: use a smaller blend radius, a longer hub or a smaller root</source>
+        <translation>navet er for kort til afrundingen ved bladenes rødder: brug en mindre afrundingsradius, et længere nav eller en mindre rod</translation>
+    </message>
+    <message>
+        <source>the hub must be smaller than the propeller&apos;s diameter</source>
+        <translation>navet skal være mindre end propellens diameter</translation>
+    </message>
+    <message>
         <source>the hub must be smaller than the suction opening</source>
         <translation>navet skal være mindre end sugeåbningen</translation>
     </message>
     <message>
         <source>the hub must be wider than the bore</source>
         <translation>Navet skal være bredere end boret</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s diameter must be greater than zero</source>
+        <translation>navets diameter skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the hub&apos;s length must be greater than zero</source>
+        <translation>navets længde skal være større end nul</translation>
     </message>
     <message>
         <source>the hypocycloid disc makes a pin ring of its own: a lantern gear meshes with a disc without its pair</source>
@@ -113152,6 +117766,10 @@ let gained = rho * (speeds - j * over);
         <translation>løbehjulets specifikke omdrejningstal er %1; beregningen gælder for radiale løbehjul, %2 til %3</translation>
     </message>
     <message>
+        <source>the import before its first item; it runs again with the time limit over, every modeling item keeping its place without a result</source>
+        <translation>importen før dens første element; den kører igen med tidsgrænsen overskredet, og hvert modelleringselement beholder sin plads uden et resultat</translation>
+    </message>
+    <message>
         <source>the import before its first item; it runs again with the time limit over, every modeling item taking the file&apos;s bodies</source>
         <translation>importen før dens første element; den kører igen med tidsgrænsen overskredet, og hvert modelleringselement tager filens legemer</translation>
     </message>
@@ -113244,12 +117862,20 @@ let gained = rho * (speeds - j * over);
         <translation>importen ville give listen “%1” to størrelser med betegnelsen %2; intet blev importeret</translation>
     </message>
     <message>
+        <source>the import&apos;s last steps were given up before the turn</source>
+        <translation>importens sidste trin blev opgivet før vendingen</translation>
+    </message>
+    <message>
         <source>the import&apos;s memory limit</source>
         <translation>Importens hukommelsesgrænse</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over before the file was read</source>
         <translation>importens tidsgrænse på %1 s udløb, før filen var læst</translation>
+    </message>
+    <message>
+        <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items kept their places without being tried</source>
+        <translation>importens tidsgrænse på %1 s var overskredet, da den kørte igen: dens modelleringselementer beholdt deres pladser uden at blive forsøgt</translation>
     </message>
     <message>
         <source>the import&apos;s time limit of %1 s was over when it ran again: its modeling items took the file&apos;s bodies without being tried</source>
@@ -113406,6 +118032,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the internal teeth come to a point above the minor diameter</source>
         <translation>de indvendige tænder kommer til et punkt over den mindre diameter</translation>
+    </message>
+    <message>
+        <source>the intersection of target %1 and tools %2 has no solid: Intersect needs solid bodies that overlap, and surface bodies have no volume (%3)</source>
+        <translation>skæringen mellem mål %1 og værktøjer %2 har intet massivt legeme: Skæringspunkt kræver solide legemer, der overlapper, og overfladelegemer har ikke noget volumen (%3)</translation>
     </message>
     <message>
         <source>the iso curves came back short</source>
@@ -113584,6 +118214,10 @@ let gained = rho * (speeds - j * over);
         <translation>den sammenføjede flades skitse %1 er ikke på en overflade af et panel af ark %2</translation>
     </message>
     <message>
+        <source>the joined solid of %1 faces lacks %2</source>
+        <translation>det samlede massive legeme med %1 flader mangler %2</translation>
+    </message>
+    <message>
         <source>the joined wall %1 has no length</source>
         <translation>den sammenføjede væg %1 har ingen længde</translation>
     </message>
@@ -113674,10 +118308,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the joint of %1 and %2 is stale: a section changed; set the joint again</source>
         <translation>samlingen af %1 og %2 er forældet: en sektion ændret; sæt leddet igen</translation>
-    </message>
-    <message>
-        <source>the joint of %1 at end %2 is stale: no profile remains along the line it meets</source>
-        <translation>samlingen af %1 i slutningen af %2 er forældet: ingen profil forbliver langs linjen, den møder</translation>
     </message>
     <message>
         <source>the joint of the motion is not in the design</source>
@@ -113776,6 +118406,10 @@ let gained = rho * (speeds - j * over);
         <translation>fugernes dybde skal være større end nul</translation>
     </message>
     <message>
+        <source>the joints&apos; eyes</source>
+        <translation>leddenes øjne</translation>
+    </message>
+    <message>
         <source>the junction at %1</source>
         <translation>forgreningen ved %1</translation>
     </message>
@@ -113856,6 +118490,10 @@ let gained = rho * (speeds - j * over);
         <translation>bøjningens radius (%1 mm) er mindre end dens spaltegitterbøjning til (%2 mm): afstanden mellem spalterne skal være tættere eller bredere</translation>
     </message>
     <message>
+        <source>the kerf changed</source>
+        <translation>snitbredden er ændret</translation>
+    </message>
+    <message>
         <source>the kerf cuts need a %1</source>
         <translation>de kerf nedskæringer har brug for en %1</translation>
     </message>
@@ -113894,6 +118532,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the kerf must be from 0 to 10 mm, got %1</source>
         <translation>skæret skal være fra 0 til 10 mm, fik %1</translation>
+    </message>
+    <message>
+        <source>the kerf must be from 0 to 20 mm</source>
+        <translation>snitbredden skal være fra 0 til 20 mm</translation>
     </message>
     <message>
         <source>the kerf must be zero or more, got %1</source>
@@ -114080,12 +118722,28 @@ let gained = rho * (speeds - j * over);
         <translation>den sidste sektions indstillingsvinkel og vingetippens rotation skal tilsammen være mindre end 90 grader til hver side: ud over det vender dens ende forkert</translation>
     </message>
     <message>
+        <source>the last station is at %1 mm; the tip starts %2 mm from the axis</source>
+        <translation>den sidste station er ved %1 mm; spidsen begynder %2 mm fra aksen</translation>
+    </message>
+    <message>
+        <source>the last station lies in the tip: use a shorter tip or move the station inward</source>
+        <translation>den sidste station ligger i spidsen: brug en kortere spids, eller flyt stationen indad</translation>
+    </message>
+    <message>
+        <source>the last station lies outside the propeller&apos;s diameter</source>
+        <translation>den sidste station ligger uden for propellens diameter</translation>
+    </message>
+    <message>
         <source>the last two digits of a five-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>de to sidste cifre i en femcifret NACA-kode er tykkelsen i procent og kan ikke være 00</translation>
     </message>
     <message>
         <source>the last two digits of a four-digit NACA code are the thickness in percent and cannot be 00</source>
         <translation>de to sidste cifre i en firecifret NACA-kode er tykkelsen i procent og kan ikke være 00</translation>
+    </message>
+    <message>
+        <source>the last two stations are too close to each other at the blade&apos;s end: move the inner one inward</source>
+        <translation>de sidste to stationer er for tæt på hinanden ved bladets ende: flyt den inderste indad</translation>
     </message>
     <message>
         <source>the latest version lacks %1%2 as it is in the folder, so deleting would lose it: save it as a version first, or delete with force</source>
@@ -114140,12 +118798,24 @@ let gained = rho * (speeds - j * over);
         <translation>den ønskede mindste frigang skal være nul eller mere</translation>
     </message>
     <message>
+        <source>the least depth of %1 must not be negative</source>
+        <translation>den mindste dybde af %1 må ikke være negativ</translation>
+    </message>
+    <message>
+        <source>the least edge and web widths of lightening openings must be greater than zero</source>
+        <translation>lettehullers mindste kantbredde og bredde mellem åbninger skal være større end nul</translation>
+    </message>
+    <message>
         <source>the least gap</source>
         <translation>det mindste mellemrum</translation>
     </message>
     <message>
         <source>the least gap allowed is more than the largest</source>
         <translation>det mindste tilladte mellemrum er større end det største</translation>
+    </message>
+    <message>
+        <source>the leaves of a hinge are too short for its pin: use longer leaves or a thinner pin</source>
+        <translation>et hængsels blade er for korte til dets stift: brug længere blade eller en tyndere stift</translation>
     </message>
     <message>
         <source>the length %1 mm is longer than the part&apos;s longest, %2 mm</source>
@@ -114200,6 +118870,10 @@ let gained = rho * (speeds - j * over);
         <translation>længden af en kurve, der ikke er en linje eller en bue</translation>
     </message>
     <message>
+        <source>the length of the transition at the hub must be greater than zero</source>
+        <translation>længden af overgangen ved navet skal være større end nul</translation>
+    </message>
+    <message>
         <source>the length parameter is missing</source>
         <translation>længdeparameteren mangler</translation>
     </message>
@@ -114244,6 +118918,10 @@ let gained = rho * (speeds - j * over);
         <translation>biblioteket %1 er ikke blevet hentet her</translation>
     </message>
     <message>
+        <source>the library %1 lists no connection %2</source>
+        <translation>biblioteket %1 har ingen samling %2</translation>
+    </message>
+    <message>
         <source>the library has a flex type of that id already</source>
         <translation>biblioteket har en flex type af dette id allerede</translation>
     </message>
@@ -114286,6 +118964,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the library no longer has these sheet rules</source>
         <translation>biblioteket har ikke længere disse pladeregler</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from has no length it is cut to</source>
+        <translation>biblioteksdelen, som %1 er lavet af, har ingen længde, den skæres til</translation>
+    </message>
+    <message>
+        <source>the library part %1 is made from is not a panel</source>
+        <translation>biblioteksdelen, som %1 er lavet af, er ikke et panel</translation>
     </message>
     <message>
         <source>the library resolver cannot read texture %1 of %2</source>
@@ -114450,6 +119136,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the line of an edge could not be built</source>
         <translation>linjen af en kant kunne ikke bygges</translation>
+    </message>
+    <message>
+        <source>the line or edge is in another component than the place it was picked in: pick it again where the design shows it</source>
+        <translation>linjen eller kanten er i en anden komponent end det sted, den blev valgt: vælg den igen dér, hvor designet viser den</translation>
     </message>
     <message>
         <source>the line or the circle it was picked on is gone</source>
@@ -114788,6 +119478,10 @@ let gained = rho * (speeds - j * over);
         <translation>Maskinen har allerede %1 værktøjer</translation>
     </message>
     <message>
+        <source>the machining allowance of edge stock must not be negative</source>
+        <translation>en kantlistes bearbejdningstillæg må ikke være negativt</translation>
+    </message>
+    <message>
         <source>the magnetic mode needs at least two `points`</source>
         <translation>magnettilstand kræver mindst to `points`</translation>
     </message>
@@ -115080,10 +119774,6 @@ let gained = rho * (speeds - j * over);
         <translation>elementerne i %1 redigeres sammen i deres del og størrelse: redigér `%2` på ét element</translation>
     </message>
     <message>
-        <source>the members of %1 run along one axis: no %2 there</source>
-        <translation>medlemmerne af %1 kører langs en akse: ingen %2 der</translation>
-    </message>
-    <message>
         <source>the members&apos; turn is fixed at its value now (it follows no parameter)</source>
         <translation>medlemmernes tur er fastsat til sin værdi nu (det følger ingen parameter)</translation>
     </message>
@@ -115098,6 +119788,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the memory the system has left without swap</source>
         <translation>den hukommelse, systemet har tilbage uden swap</translation>
+    </message>
+    <message>
+        <source>the mesh bodies&apos; appearances: %1</source>
+        <translation>netlegemernes udseender: %1</translation>
     </message>
     <message>
         <source>the mesh body ends before its placement</source>
@@ -115808,6 +120502,10 @@ let gained = rho * (speeds - j * over);
         <translation>monteringens koblede punkt: %1</translation>
     </message>
     <message>
+        <source>the mount&apos;s plane: %1</source>
+        <translation>monteringens plan: %1</translation>
+    </message>
+    <message>
         <source>the mounted component has no occurrence to copy</source>
         <translation>den monterede komponent har ingen forekomst at kopiere</translation>
     </message>
@@ -115972,6 +120670,10 @@ let gained = rho * (speeds - j * over);
         <translation>navnets formel er tom</translation>
     </message>
     <message>
+        <source>the narrowest strip to tell about cannot be negative</source>
+        <translation>den smalleste strimmel, der skal oplyses om, kan ikke være negativ</translation>
+    </message>
+    <message>
         <source>the narrowing Taper Angle closes the profile, or a part of it, %1 mm along the path from it, before the end of the sweep; make the Taper Angle closer to zero or the path shorter</source>
         <translation>den indsnævrende koniske vinkel lukker profilen, eller en del af den, %1 mm langs stien fra den, før enden af baneføringen; gør Konisk vinkel tættere på nul eller stien kortere</translation>
     </message>
@@ -116092,8 +120794,20 @@ let gained = rho * (speeds - j * over);
         <translation>den nye gering har brug for sin vinkel</translation>
     </message>
     <message>
+        <source>the new part has no %1 that stands for the old one&apos;s; it stays, marked as broken, until it is given new geometry</source>
+        <translation>den nye del har ingen %1, der svarer til den gamles; den forbliver, markeret som brudt, indtil den får ny geometri</translation>
+    </message>
+    <message>
         <source>the new part has no mount frame %1</source>
         <translation>den nye del har ingen monteringsramme %1</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame %1; its mount frame %2 takes its place, matched by order: check that it is the right one</source>
+        <translation>den nye del har ingen monteringsramme %1; dens monteringsramme %2 træder i stedet, fundet efter rækkefølge: kontrollér, at det er den rigtige</translation>
+    </message>
+    <message>
+        <source>the new part has no mount frame for %1; it stays, marked as broken, until it is given new geometry</source>
+        <translation>den nye del har ingen monteringsramme til %1; den forbliver, markeret som brudt, indtil den får ny geometri</translation>
     </message>
     <message>
         <source>the new value</source>
@@ -116118,6 +120832,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the new value would over-constrain the sketch: it takes no freedom away, the others already fix all it constrains</source>
         <translation>den nye værdi ville over-begrænse skitsen: det tager ingen frihed væk, de andre allerede løser alt det begrænser</translation>
+    </message>
+    <message>
+        <source>the new-component operation</source>
+        <translation>operationen med ny komponent</translation>
     </message>
     <message>
         <source>the newer library size cannot be taken: %1</source>
@@ -116168,6 +120886,26 @@ let gained = rho * (speeds - j * over);
         <translation>de normales naboer skal være fra 3 til %1, fik %2</translation>
     </message>
     <message>
+        <source>the nose or the tail of %1 changes its kind along the span: change its thickness, its part of the chord or its panels a little</source>
+        <translation>næsen eller halen af %1 skifter type langs spændvidden: ændr dens tykkelse, dens del af korden eller dens paneler lidt</translation>
+    </message>
+    <message>
+        <source>the notch cut does not meet the component</source>
+        <translation>Udskæring: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>the notch cut&apos;s size must be greater than zero</source>
+        <translation>Udskæring: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the notch cut leaves nothing of the component</source>
+        <translation>Udskæring: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>the notch cut: %1</source>
+        <translation>Udskæring: %1</translation>
+    </message>
+    <message>
         <source>the note&apos;s pick has no point to point at: pick it where the arrow goes</source>
         <translation>nodens pick har ingen punkt at pege på: plukke det, hvor pilen går</translation>
     </message>
@@ -116190,6 +120928,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the nozzle assignments of the plates (a library keeps no plates: import into the design to use them)</source>
         <translation>pladernes dysetildelinger (et bibliotek gemmer ingen plader: importér til designet for at bruge dem)</translation>
+    </message>
+    <message>
+        <source>the number of blades must be a whole number from 1 to %1</source>
+        <translation>antallet af blade skal være et helt tal fra 1 til %1</translation>
     </message>
     <message>
         <source>the number of elements must be a whole number of at least %1, got %2</source>
@@ -116234,6 +120976,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the numbering of the parameters is damaged</source>
         <translation>parametrenes nummerering er beskadiget</translation>
+    </message>
+    <message>
+        <source>the numbers of this wingtip are known when the wing is made: its guide curves are neither a sketch&apos;s curves nor named edges</source>
+        <translation>tallene for denne vingetip kendes først, når vingen er lavet: dens styrekurver er hverken en skitses kurver eller navngivne kanter</translation>
     </message>
     <message>
         <source>the nut must be wider than the screw</source>
@@ -116800,6 +121546,10 @@ let gained = rho * (speeds - j * over);
         <translation>åbningen krydser symmetriplanet: tag symmetrien væk for at udfylde den</translation>
     </message>
     <message>
+        <source>the opening for a control surface</source>
+        <translation>åbningen til en rorflade</translation>
+    </message>
+    <message>
         <source>the opening of the patch runs along no named face</source>
         <translation>åbningen af plasteret løber langs ingen navngivet flade</translation>
     </message>
@@ -117068,6 +121818,10 @@ let gained = rho * (speeds - j * over);
         <translation>overlejringen af %1 efterlader %2 stykker af det genopbyggede ark</translation>
     </message>
     <message>
+        <source>the overrides&apos; appearances: %1</source>
+        <translation>tilsidesættelsernes udseender: %1</translation>
+    </message>
+    <message>
         <source>the own preset %1 is now named %2: %3 is the name of a built-in preset</source>
         <translation>den egne forudindstilling %1 hedder nu %2: %3 er navnet på en indbygget forudindstilling</translation>
     </message>
@@ -117164,6 +121918,10 @@ let gained = rho * (speeds - j * over);
         <translation>panelet er ikke placeret ved en samling: det kan ikke vokse</translation>
     </message>
     <message>
+        <source>the panel joint&apos;s parts are no longer placed as Build places them</source>
+        <translation>panelsamlingens dele er ikke længere placeret, som Byg placerer dem</translation>
+    </message>
+    <message>
         <source>the panel of a face holds no material of a body</source>
         <translation>panelet af en flade indeholder ikke noget materiale af et legeme</translation>
     </message>
@@ -117180,6 +121938,14 @@ let gained = rho * (speeds - j * over);
         <translation>paneltykkelsen skal være større end nul, fik %1</translation>
     </message>
     <message>
+        <source>the panel “%1” bends too sharply to go over into the next one without an edge: use less difference between its stations or a longer span, or set the transition to a break</source>
+        <translation>panelet “%1” bøjer for skarpt til at gå over i det næste uden en kant: brug mindre forskel mellem dets stationer eller en større spændvidde, eller sæt overgangen til et knæk</translation>
+    </message>
+    <message>
+        <source>the panel “%1” has an elliptical chord distribution, which gives it a course of its own: make its chord linear or set the transition into it to a break</source>
+        <translation>panelet “%1” har en elliptisk kordefordeling, som giver det sit eget forløb: gør dets korde lineær, eller sæt overgangen til det til et knæk</translation>
+    </message>
+    <message>
         <source>the panel&apos;s %1 does not set its size along the joint</source>
         <translation>panelets %1 sætter ikke sin størrelse langs leddet</translation>
     </message>
@@ -117190,6 +121956,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel&apos;s edge does not meet the other part: place the edge on the other part&apos;s face</source>
         <translation>panelets kant ikke møder den anden del: placer kanten på den anden dels overflade</translation>
+    </message>
+    <message>
+        <source>the panel&apos;s edge is no longer in the joint: put the panel back into it, or delete the panel</source>
+        <translation>panelets kant er ikke længere i samlingen: sæt panelet tilbage i den, eller slet panelet</translation>
     </message>
     <message>
         <source>the panel&apos;s sheet has no shape</source>
@@ -117288,6 +122058,10 @@ let gained = rho * (speeds - j * over);
         <translation>parameteren på en forskydning skal være endelig, dens rækkevidde lavere først</translation>
     </message>
     <message>
+        <source>the parametric history is not preserved: an assembly&apos;s parts come in as their stored bodies, their design history is not read</source>
+        <translation>den parametriske historik bevares ikke: en sammenstillings dele kommer ind som deres gemte legemer, deres designhistorik læses ikke</translation>
+    </message>
+    <message>
         <source>the part and target must move independently in this assembly</source>
         <translation>delen og målet skal bevæge sig uafhængigt i denne enhed</translation>
     </message>
@@ -117304,10 +122078,6 @@ let gained = rho * (speeds - j * over);
         <translation>Delen har ingen designhistorie</translation>
     </message>
     <message>
-        <source>the part has no end B to measure from</source>
-        <translation>delen har ingen ende B at måle fra</translation>
-    </message>
-    <message>
         <source>the part has no flat ends across the surface&apos;s direction</source>
         <translation>delen har ingen flade ender på tværs af overfladens retning</translation>
     </message>
@@ -117318,6 +122088,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the part has no length to find the free stretch&apos;s end</source>
         <translation>delen har ingen længde til at finde den frie stræknings ende</translation>
+    </message>
+    <message>
+        <source>the part has no length to measure from End B</source>
+        <translation>delen har ingen længde at måle fra ende B</translation>
     </message>
     <message>
         <source>the part has no mesh</source>
@@ -117624,6 +122398,10 @@ let gained = rho * (speeds - j * over);
         <translation>stien har ingen længde</translation>
     </message>
     <message>
+        <source>the path has too many turns for this profile: shorten the path or give it fewer turns</source>
+        <translation>stien har for mange vindinger til denne profil: gør stien kortere, eller giv den færre vindinger</translation>
+    </message>
+    <message>
         <source>the path is in the profile&apos;s sketch: the path lies in a sketch square to the profile&apos;s</source>
         <translation>stien er i profilens skitse: stien ligger i en skitse vinkelret på profilens</translation>
     </message>
@@ -117646,6 +122424,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the path needs at least one sketch line or arc</source>
         <translation>stien kræver mindst én skitselinje eller skitsebue</translation>
+    </message>
+    <message>
+        <source>the path of the chosen file cannot be read</source>
+        <translation>stien til den valgte fil kan ikke læses</translation>
     </message>
     <message>
         <source>the path runs along no sketch&apos;s curves</source>
@@ -118334,6 +123116,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the placement of a mesh body of class version %1 is not read</source>
         <translation>Placeringen af en maskelegeme af klasseversion %1 læses ikke</translation>
+    </message>
+    <message>
+        <source>the placement of the wing it is linked to is gone</source>
+        <translation>placeringen af den vinge, den er linket til, er væk</translation>
     </message>
     <message>
         <source>the placement of this design the projection was made in is no longer in the assembly</source>
@@ -119520,6 +124306,14 @@ let gained = rho * (speeds - j * over);
         <translation>profilen vender tilbage på sig selv, hvor to af dens linjer møder hinanden</translation>
     </message>
     <message>
+        <source>the profile whose end meets has no core bore</source>
+        <translation>profilen, hvis ende støder til, har intet kernehul</translation>
+    </message>
+    <message>
+        <source>the profile&apos;s core bore is not the size its thread needs</source>
+        <translation>profilens kernehul har ikke den størrelse, gevindet kræver</translation>
+    </message>
+    <message>
         <source>the profile&apos;s curves</source>
         <translation>profilens kurver</translation>
     </message>
@@ -119568,6 +124362,10 @@ let gained = rho * (speeds - j * over);
         <translation>profilens tur om stien følger stien, ikke filens faste retning</translation>
     </message>
     <message>
+        <source>the profiles are already connected there: replace the connection</source>
+        <translation>profilerne er allerede samlet dér: erstat samlingen</translation>
+    </message>
+    <message>
         <source>the profiles as decoded</source>
         <translation>Profilerne som dekodet</translation>
     </message>
@@ -119586,6 +124384,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the profiles do not match: the %1 of %2 and %3 differ</source>
         <translation>profilerne stemmer ikke overens: de %1 af %2 og %3 er forskellige</translation>
+    </message>
+    <message>
+        <source>the profiles do not meet there</source>
+        <translation>profilerne mødes ikke dér</translation>
     </message>
     <message>
         <source>the profiles enclose no area to cut slits in</source>
@@ -119632,12 +124434,24 @@ let gained = rho * (speeds - j * over);
         <translation>Profilerne skal komme fra en enkelt skitse</translation>
     </message>
     <message>
+        <source>the profiles no longer meet there</source>
+        <translation>profilerne mødes ikke længere dér</translation>
+    </message>
+    <message>
         <source>the profiles of %1 sketches as one profile of their curves</source>
         <translation>profilerne af %1 skitser som en profil af deres kurver</translation>
     </message>
     <message>
         <source>the profiles of one sketch must be picked at one place of the design</source>
         <translation>profilerne i en skitse skal vælges på et sted i designet</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the winglet&apos;s tip are too different: the winglet&apos;s surfaces cross between them</source>
+        <translation>profilerne ved vingens sidste station og ved winglettens tip er for forskellige: winglettens overflader krydser hinanden imellem dem</translation>
+    </message>
+    <message>
+        <source>the profiles of the wing&apos;s last station and of the wingtip&apos;s end are too different: the wingtip&apos;s surfaces cross between them</source>
+        <translation>profilerne ved vingens sidste station og ved vingetippens ende er for forskellige: vingetippens overflader krydser hinanden imellem dem</translation>
     </message>
     <message>
         <source>the profiles&apos; directions do not match up at their ends</source>
@@ -120156,8 +124970,32 @@ let gained = rho * (speeds - j * over);
         <translation>propellen har ingen størrelse</translation>
     </message>
     <message>
+        <source>the propeller has no stations</source>
+        <translation>propellen har ingen stationer</translation>
+    </message>
+    <message>
+        <source>the propeller has no such station</source>
+        <translation>propellen har ingen sådan station</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s axis has no direction</source>
+        <translation>propellens akse har ingen retning</translation>
+    </message>
+    <message>
         <source>the propeller&apos;s curves cannot be read: solve its study again</source>
         <translation>propellens kurver kan ikke læses: beregn dens studie igen</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s diameter must be greater than zero</source>
+        <translation>propellens diameter skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the propeller&apos;s pitch must be greater than zero</source>
+        <translation>propellens stigning skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the propeller_blade query needs the feature&apos;s uid</source>
+        <translation>propeller_blade-forespørgslen har brug for funktionens uid</translation>
     </message>
     <message>
         <source>the properties of %1 are not known at %2 °C</source>
@@ -120292,6 +125130,10 @@ let gained = rho * (speeds - j * over);
         <translation>Mængden blev ikke afkodet</translation>
     </message>
     <message>
+        <source>the rabbet cut&apos;s size must be greater than zero</source>
+        <translation>Fals: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
         <source>the raceway is cut into a cylindrical face: a bore or a shaft</source>
         <translation>løbebanen er skåret i en cylindrisk overflade: et hul eller en aksel</translation>
     </message>
@@ -120360,6 +125202,10 @@ let gained = rho * (speeds - j * over);
         <translation>radius skal være positiv, fik %1</translation>
     </message>
     <message>
+        <source>the radius must lie on the blade, between the hub and the start of its tip</source>
+        <translation>radius skal ligge på bladet, mellem navet og begyndelsen af dets spids</translation>
+    </message>
+    <message>
         <source>the radius partly repeats the others; it still removes %1 degrees of freedom</source>
         <translation>radius gentager delvist de andre; det fjerner stadig %1 frihedsgrader</translation>
     </message>
@@ -120370,6 +125216,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the radius step must be finite</source>
         <translation>radiustrinnet skal være endeligt</translation>
+    </message>
+    <message>
+        <source>the raked tip&apos;s end chord must be from 5 % to 100 % of the chord it starts with</source>
+        <translation>den tilbagebøjede spids&apos; endekorde skal være fra 5 % til 100 % af den korde, den begynder med</translation>
     </message>
     <message>
         <source>the range has %1 steps: at most %2 are solved at a time</source>
@@ -120576,8 +125426,16 @@ let gained = rho * (speeds - j * over);
         <translation>referencenettet har ingen tetraedre</translation>
     </message>
     <message>
+        <source>the reference mesh is too coarse for the 1 %: its last split (%1) moved the largest displacement by %2 %</source>
+        <translation>referencenettet er for groft til de tilladte 1 %: dets sidste opdeling (%1) ændrede den største flytning med %2 %</translation>
+    </message>
+    <message>
         <source>the reference mesh needs the mesh&apos;s max_size</source>
         <translation>referencenettet kræver nettets max_size</translation>
+    </message>
+    <message>
+        <source>the reference mesh&apos;s %1 elements are too many to split (%2 at most)</source>
+        <translation>referencenettets %1 elementer er for mange til at opdele (højst %2)</translation>
     </message>
     <message>
         <source>the reference mesh&apos;s node %1 is no point</source>
@@ -120976,6 +125834,14 @@ let gained = rho * (speeds - j * over);
         <translation>Opløsningen er tom</translation>
     </message>
     <message>
+        <source>the rest&apos;s wall %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>støttens væg (%1 mm) er tykkere end den største væg for %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the rest&apos;s wall %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>støttens væg (%1 mm) er tyndere end den mindste væg for %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the rest&apos;s wall (%1 mm) must be thinner than half its width (%2 mm)</source>
         <translation>restens væg (%1 mm) skal være tyndere end halvdelen af dens bredde (%2 mm)</translation>
     </message>
@@ -121146,6 +126012,294 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rip</source>
         <translation>rippet</translation>
+    </message>
+    <message>
+        <source>the rip cut does not meet the component</source>
+        <translation>Længdesnit: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>the rip cut&apos;s size must be greater than zero</source>
+        <translation>Længdesnit: snittets størrelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the rip cut leaves nothing of the component</source>
+        <translation>Længdesnit: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>the inner corner cut is as long as the gusset&apos;s leg</source>
+        <translation>det indvendige hjørnesnit er lige så langt som knudepladens ben</translation>
+    </message>
+    <message>
+        <source>the inner corner cut must be zero or more</source>
+        <translation>det indvendige hjørnesnit skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>the length of %1 does not follow %2 as it should: the tuning was not reached</source>
+        <translation>længden af %1 følger ikke %2, som den skulle: afstemningen blev ikke nået</translation>
+    </message>
+    <message>
+        <source>the length of %1 is typed in the study and does not follow the design: take it away first</source>
+        <translation>længden af %1 er indtastet i studiet og følger ikke designet: fjern den først</translation>
+    </message>
+    <message>
+        <source>the length of %1 must be positive</source>
+        <translation>længden af %1 skal være positiv</translation>
+    </message>
+    <message>
+        <source>the level cut does not meet the member</source>
+        <translation>det vandrette snit rammer ikke elementet</translation>
+    </message>
+    <message>
+        <source>the level needs a distance over zero and the air a loss of zero or more</source>
+        <translation>niveauet kræver en afstand over nul, og luften et tab på nul eller mere</translation>
+    </message>
+    <message>
+        <source>the linked design is outside the project, so its name cannot be read; move its file into the project first</source>
+        <translation>det linkede design er uden for projektet, så dets navn kan ikke læses; flyt først dets fil ind i projektet</translation>
+    </message>
+    <message>
+        <source>the linked design&apos;s file cannot be read, so the component keeps its name</source>
+        <translation>det linkede designs fil kan ikke læses, så komponenten beholder sit navn</translation>
+    </message>
+    <message>
+        <source>the listening distance must be over zero</source>
+        <translation>lytteafstanden skal være over nul</translation>
+    </message>
+    <message>
+        <source>the losses of a chamber must be over zero</source>
+        <translation>et kammers tab skal være over nul</translation>
+    </message>
+    <message>
+        <source>the losses of a port must be over zero</source>
+        <translation>en ports tab skal være over nul</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no driver</source>
+        <translation>højttaleren har ingen enhed</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no face on the solved side of its symmetry</source>
+        <translation>højttaleren har ingen flade på den beregnede side af sin symmetri</translation>
+    </message>
+    <message>
+        <source>the loudspeaker has no outer surface</source>
+        <translation>højttaleren har ingen ydre overflade</translation>
+    </message>
+    <message>
+        <source>the loudspeaker reaches through the wall or floor it stands at</source>
+        <translation>højttaleren rager gennem den væg eller det gulv, den står ved</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s circuit has no solution: check its values</source>
+        <translation>højttalerens kredsløb har ingen løsning: kontrollér dets værdier</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s front and its upward direction must be two directions</source>
+        <translation>højttalerens front og dens retning opad skal være to retninger</translation>
+    </message>
+    <message>
+        <source>the loudspeaker&apos;s values cannot be read: %1</source>
+        <translation>højttalerens værdier kan ikke læses: %1</translation>
+    </message>
+    <message>
+        <source>the lowest impedance must be positive</source>
+        <translation>den laveste impedans skal være positiv</translation>
+    </message>
+    <message>
+        <source>the measured %1 has more than %2 points</source>
+        <translation>den målte %1 har mere end %2 punkter</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs at least two points</source>
+        <translation>den målte %1 skal have mindst to punkter</translation>
+    </message>
+    <message>
+        <source>the measured %1 needs its points: frequency, value and phase</source>
+        <translation>den målte %1 skal have sine punkter: frekvens, værdi og fase</translation>
+    </message>
+    <message>
+        <source>the measured curve does not reach the frequency it is to be used from</source>
+        <translation>den målte kurve når ikke den frekvens, hvorfra den skal bruges</translation>
+    </message>
+    <message>
+        <source>the member leans too far from the plate&apos;s level</source>
+        <translation>elementet hælder for meget i forhold til pladens plan</translation>
+    </message>
+    <message>
+        <source>the members are not in line: a splice plate lies over two that are</source>
+        <translation>elementerne er ikke på linje: en laskeplade ligger over to, der er det</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a gusset stands in their corner</source>
+        <translation>elementerne mødes ikke: en knudeplade står i deres hjørne</translation>
+    </message>
+    <message>
+        <source>the members do not meet: a splice plate lies over their joint</source>
+        <translation>elementerne mødes ikke: en laskeplade ligger over deres samling</translation>
+    </message>
+    <message>
+        <source>the members run in line: there is no corner for a gusset</source>
+        <translation>elementerne er på linje: der er intet hjørne til en knudeplade</translation>
+    </message>
+    <message>
+        <source>the model does not have a value for each frequency</source>
+        <translation>modellen har ikke en værdi for hver frekvens</translation>
+    </message>
+    <message>
+        <source>the mouth of %1 cannot be closed: %2</source>
+        <translation>mundingen af %1 kan ikke lukkes: %2</translation>
+    </message>
+    <message>
+        <source>the mouth of %1: %2</source>
+        <translation>mundingen af %1: %2</translation>
+    </message>
+    <message>
+        <source>the other member has no outline</source>
+        <translation>det andet element har intet omrids</translation>
+    </message>
+    <message>
+        <source>the outer surface has a corner that is nowhere</source>
+        <translation>den ydre overflade har et hjørne, der ikke er noget sted</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle with a corner that is not there</source>
+        <translation>den ydre overflade har en trekant med et hjørne, der ikke findes</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without a group</source>
+        <translation>den ydre overflade har en trekant uden en gruppe</translation>
+    </message>
+    <message>
+        <source>the outer surface has a triangle without an area</source>
+        <translation>den ydre overflade har en trekant uden et areal</translation>
+    </message>
+    <message>
+        <source>the outline cannot be grown by %1 mm: %2</source>
+        <translation>omridset kan ikke udvides med %1 mm: %2</translation>
+    </message>
+    <message>
+        <source>the outside of the box cannot be made: %1</source>
+        <translation>kabinettets yderside kan ikke laves: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box could not be meshed: %1</source>
+        <translation>der kunne ikke dannes net for kabinettets yderside: %1</translation>
+    </message>
+    <message>
+        <source>the outside of the box: %1</source>
+        <translation>kabinettets yderside: %1</translation>
+    </message>
+    <message>
+        <source>the overhang is one value, or one for each side</source>
+        <translation>overhænget er én værdi eller én for hver side</translation>
+    </message>
+    <message>
+        <source>the picture goes from above zero to at most 100 m around the box</source>
+        <translation>billedet går fra over nul til højst 100 m omkring kabinettet</translation>
+    </message>
+    <message>
+        <source>the picture needs a frequency</source>
+        <translation>billedet skal have en frekvens</translation>
+    </message>
+    <message>
+        <source>the plate cut does not say where its member stands</source>
+        <translation>pladesnittet angiver ikke, hvor dets element står</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its member stands</source>
+        <translation>pladen angiver ikke, hvor dens element står</translation>
+    </message>
+    <message>
+        <source>the plate does not say where its other member stands</source>
+        <translation>pladen angiver ikke, hvor dens andet element står</translation>
+    </message>
+    <message>
+        <source>the plate has no size: give it a width and a depth</source>
+        <translation>pladen har ingen størrelse: giv den en bredde og en dybde</translation>
+    </message>
+    <message>
+        <source>the plate has no such hole</source>
+        <translation>pladen har ikke et sådant hul</translation>
+    </message>
+    <message>
+        <source>the plate is not on this member</source>
+        <translation>pladen sidder ikke på dette element</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s %1 must be zero or more</source>
+        <translation>pladens %1 skal være nul eller mere</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s level has no direction</source>
+        <translation>pladens vandrette plan har ingen retning</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s thickness must be greater than zero</source>
+        <translation>pladens tykkelse skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the plate&apos;s two members are one and the same</source>
+        <translation>pladens to elementer er et og samme element</translation>
+    </message>
+    <message>
+        <source>the port to tune is not there</source>
+        <translation>porten, der skal afstemmes, findes ikke</translation>
+    </message>
+    <message>
+        <source>the port would have no length left at that frequency: give it a larger opening or tune lower</source>
+        <translation>porten ville ikke have nogen længde tilbage ved den frekvens: giv den en større åbning, eller afstem lavere</translation>
+    </message>
+    <message>
+        <source>the ports would have no length left at that frequency: give them larger openings or tune lower</source>
+        <translation>portene ville ikke have nogen længde tilbage ved den frekvens: giv dem større åbninger, eller afstem lavere</translation>
+    </message>
+    <message>
+        <source>the profile is gone</source>
+        <translation>profilen er væk</translation>
+    </message>
+    <message>
+        <source>the radiation at %1 Hz did not converge (relative residual %2)</source>
+        <translation>udstrålingen ved %1 Hz konvergerede ikke (relativ residual %2)</translation>
+    </message>
+    <message>
+        <source>the radiation goes from %1 Hz or more up to %2 Hz or less</source>
+        <translation>udstrålingen går fra %1 Hz eller mere op til %2 Hz eller mindre</translation>
+    </message>
+    <message>
+        <source>the radiation has no frequency</source>
+        <translation>udstrålingen har ingen frekvens</translation>
+    </message>
+    <message>
+        <source>the radiation has no solution on this outer surface</source>
+        <translation>udstrålingen har ingen løsning på denne ydre overflade</translation>
+    </message>
+    <message>
+        <source>the radiation needs %1 MiB of memory and %2 MiB may be used: choose a lower highest frequency</source>
+        <translation>udstrålingen kræver %1 MiB hukommelse, og %2 MiB må bruges: vælg en lavere højeste frekvens</translation>
+    </message>
+    <message>
+        <source>the radiation needs a tolerance between 0 and 0.1</source>
+        <translation>udstrålingen kræver en tolerance mellem 0 og 0,1</translation>
+    </message>
+    <message>
+        <source>the radiation&apos;s surface does not fit its pressures</source>
+        <translation>udstrålingens overflade passer ikke til dens tryk</translation>
+    </message>
+    <message>
+        <source>the radius must be greater than zero</source>
+        <translation>radius skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the range of the target must begin over zero and end higher</source>
+        <translation>målets område skal begynde over nul og slutte højere</translation>
+    </message>
+    <message>
+        <source>the results file of %1 is damaged</source>
+        <translation>resultatfilen for %1 er beskadiget</translation>
+    </message>
+    <message>
+        <source>the rip cut: %1</source>
+        <translation>Længdesnit: %1</translation>
     </message>
     <message>
         <source>the rip does not cross the material of the face</source>
@@ -121392,6 +126546,10 @@ let gained = rho * (speeds - j * over);
         <translation>den valgte runde flade er en aksels yderside, ikke et huls væg: klik på et hul</translation>
     </message>
     <message>
+        <source>the round face runs smoothly into the faces along its sides, as a rounding or the end of a slot does, so its radius cannot change about its axis without moving them</source>
+        <translation>den runde flade går jævnt over i fladerne langs sine sider, som en afrunding eller enden af en not gør, så dens radius kan ikke ændres om dens akse uden at flytte dem</translation>
+    </message>
+    <message>
         <source>the round face the section cuts is not seen from the side: the section&apos;s plane leaves too little of it behind to show its diameter; dimension it in a view that sees it whole</source>
         <translation>den runde flade, snittet skærer, ses ikke fra siden: snittets plan efterlader for lidt af den bagved til at vise dens diameter; mål den i en visning, der ser den hel</translation>
     </message>
@@ -121402,6 +126560,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the rounded face is not seen from the side on that side of its axis</source>
         <translation>det afrundede flade ses ikke fra siden på den side af sin akse</translation>
+    </message>
+    <message>
+        <source>the rounded tip is too long for the chord there: its length must be less than half the chord, or use an elliptical tip</source>
+        <translation>den afrundede spids er for lang til korden dér: dens længde skal være mindre end halvdelen af korden, eller brug en elliptisk spids</translation>
     </message>
     <message>
         <source>the rounding is kept as the bodies stored in the imported file have it, although it does not close cleanly</source>
@@ -121584,6 +126746,10 @@ let gained = rho * (speeds - j * over);
         <translation>den samme kurve er taget mere end én gang: fjern det gentagne valg</translation>
     </message>
     <message>
+        <source>the same face is selected twice: select two parallel flat faces</source>
+        <translation>den samme flade er valgt to gange: vælg to parallelle plane flader</translation>
+    </message>
+    <message>
         <source>the same id and version were seen with other values (%1): correct the size&apos;s id or version</source>
         <translation>samme id og version er set med andre værdier (%1): ret størrelsens id eller version</translation>
     </message>
@@ -121626,6 +126792,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the saved shape of a linked part: %1</source>
         <translation>den gemte form af en sammenkædet del: %1</translation>
+    </message>
+    <message>
+        <source>the saw plan has not been computed</source>
+        <translation>savplanen er ikke beregnet</translation>
+    </message>
+    <message>
+        <source>the saw plan would take more than %1 sheets</source>
+        <translation>savplanen ville kræve mere end %1 plader</translation>
+    </message>
+    <message>
+        <source>the saw plan&apos;s sheets do not match its components</source>
+        <translation>savplanens plader passer ikke til dens komponenter</translation>
     </message>
     <message>
         <source>the scale</source>
@@ -121776,8 +126954,16 @@ let gained = rho * (speeds - j * over);
         <translation>sømmene af spiralens stykker skiftet med en sjettedel af et sving</translation>
     </message>
     <message>
+        <source>the search needs a step above zero and a last value that is not below the first</source>
+        <translation>søgningen kræver et trin over nul og en sidste værdi, der ikke er mindre end den første</translation>
+    </message>
+    <message>
         <source>the search order of &apos;xlookup&apos; (its sixth argument)</source>
         <translation>Søgerækkefølgen for &apos;xlookup&apos; (dets sjette argument)</translation>
+    </message>
+    <message>
+        <source>the search tries at most %1 values: take a longer step</source>
+        <translation>søgningen prøver højst %1 værdier: vælg et større trin</translation>
     </message>
     <message>
         <source>the search tries at most %1 wall loop counts</source>
@@ -122156,6 +127342,10 @@ let gained = rho * (speeds - j * over);
         <translation>segmentet ville ikke have nogen længde: dens ende er højst %1 mm fra dens start</translation>
     </message>
     <message>
+        <source>the selected curves bound no area</source>
+        <translation>de valgte kurver afgrænser intet område</translation>
+    </message>
+    <message>
         <source>the selected edge is not an edge of the cage</source>
         <translation>den valgte kant er ikke en kant af buret</translation>
     </message>
@@ -122333,11 +127523,7 @@ let gained = rho * (speeds - j * over);
     </message>
     <message>
         <source>the shaft fitted to the thread: %1</source>
-        <translation>skaftet monteret på gevindet: %1</translation>
-    </message>
-    <message>
-        <source>the shaft has to be changed by hand (%1)</source>
-        <translation>akslen skal udskiftes manuelt (%1)</translation>
+        <translation>skaftet er tilpasset gevindet: %1</translation>
     </message>
     <message>
         <source>the shaft is thinner than the spline&apos;s major diameter of %1 mm</source>
@@ -122458,6 +127644,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sharp edge angle</source>
         <translation>den skarpe kantvinkel</translation>
+    </message>
+    <message>
+        <source>the sheet</source>
+        <translation>pladen</translation>
     </message>
     <message>
         <source>the sheet beside its bend was not seen on the stored bodies</source>
@@ -122676,6 +127866,10 @@ let gained = rho * (speeds - j * over);
         <translation>arkets tykkelse skal være større end nul, fik %1</translation>
     </message>
     <message>
+        <source>the sheets&apos; size changed</source>
+        <translation>pladernes størrelse er ændret</translation>
+    </message>
+    <message>
         <source>the shelf-pin rows of the casework</source>
         <translation>hylde-pin rækker af casework</translation>
     </message>
@@ -122796,6 +127990,14 @@ let gained = rho * (speeds - j * over);
         <translation>simuleringen laver fra %1 til %2 samlinger, fik %3</translation>
     </message>
     <message>
+        <source>the simulation study %1 has other settings</source>
+        <translation>simuleringsstudiet %1 har andre indstillinger</translation>
+    </message>
+    <message>
+        <source>the simulation study %1: %2</source>
+        <translation>simuleringsstudiet %1: %2</translation>
+    </message>
+    <message>
         <source>the simulation study needs a name</source>
         <translation>simuleringsstudiet skal have et navn</translation>
     </message>
@@ -122830,6 +128032,14 @@ let gained = rho * (speeds - j * over);
         <translation>størrelsen skal være større end nul, fik %1</translation>
     </message>
     <message>
+        <source>the size of a picked curve: %1</source>
+        <translation>størrelsen på en valgt kurve: %1</translation>
+    </message>
+    <message>
+        <source>the size of a picked face: %1</source>
+        <translation>størrelsen på en valgt flade: %1</translation>
+    </message>
+    <message>
         <source>the size of a pixel must be greater than zero, got %1</source>
         <translation>størrelsen af en pixel skal være større end nul, fik %1</translation>
     </message>
@@ -122840,6 +128050,26 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the size per step must be more than 0 %, so the pattern makes no copies</source>
         <translation>størrelsen pr. trin skal være mere end 0 %, så mønsteret laver ingen kopier</translation>
+    </message>
+    <message>
+        <source>the sizes of a joiner must be greater than zero, and its wall less than half of it</source>
+        <translation>en samlestangs størrelser skal være større end nul, og dens væg mindre end halvdelen af den</translation>
+    </message>
+    <message>
+        <source>the sizes of edge stock must be greater than zero</source>
+        <translation>en kantlistes størrelser skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the sizes of hinges must be greater than zero</source>
+        <translation>hængslers størrelser skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the sizes of lightening openings must be greater than zero</source>
+        <translation>lettehullers størrelser skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the sizes of the hinges of %1 must be greater than zero</source>
+        <translation>størrelserne af hængslerne i %1 skal være større end nul</translation>
     </message>
     <message>
         <source>the sizes on its surface could not be read</source>
@@ -123082,6 +128312,22 @@ let gained = rho * (speeds - j * over);
         <translation>Skitsen navngiver et punkt, der ikke findes</translation>
     </message>
     <message>
+        <source>the sketch no longer has the closed profile that a section or an opening of the wing structure is: choose it again</source>
+        <translation>skitsen har ikke længere den lukkede profil, som er et tværsnit eller en åbning i vingestrukturen: vælg den igen</translation>
+    </message>
+    <message>
+        <source>the sketch no longer has the closed profile that the wingtip ends with: choose it again</source>
+        <translation>skitsen har ikke længere den lukkede profil, som vingetippen ender med: vælg den igen</translation>
+    </message>
+    <message>
+        <source>the sketch of a guide curve of the wingtip is not there</source>
+        <translation>skitsen til en styrekurve for vingetippen er der ikke</translation>
+    </message>
+    <message>
+        <source>the sketch of a section or an opening of the wing structure has no result</source>
+        <translation>skitsen til et tværsnit eller en åbning i vingestrukturen har intet resultat</translation>
+    </message>
+    <message>
         <source>the sketch of its %1 was not imported</source>
         <translation>Skitsen af dens %1 blev ikke importeret</translation>
     </message>
@@ -123104,6 +128350,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sketch of the blend&apos;s second end has no result: it was suppressed, removed or failed</source>
         <translation>skitsen af blandingens anden ende har intet resultat: det blev undertrykt, fjernet eller mislykkedes</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile has no result</source>
+        <translation>skitsen til vingetippens endeprofil har intet resultat</translation>
+    </message>
+    <message>
+        <source>the sketch of the wingtip&apos;s end profile must lie in a plane parallel to the wing&apos;s root</source>
+        <translation>skitsen til vingetippens endeprofil skal ligge i et plan parallelt med vingens rod</translation>
     </message>
     <message>
         <source>the sketch on the coordinate system was not imported</source>
@@ -123266,6 +128520,14 @@ let gained = rho * (speeds - j * over);
         <translation>skitsens rotation i dens plan skal være et endeligt tal, fik %1</translation>
     </message>
     <message>
+        <source>the sketched section of edge stock lies outside the wing: draw it on the side of the sketch&apos;s origin where x is positive</source>
+        <translation>det skitserede tværsnit af kantlisten ligger uden for vingen: tegn det på den side af skitsens origo, hvor x er positiv</translation>
+    </message>
+    <message>
+        <source>the skin leaves no room inside the wing, or is thicker than the wing&apos;s surface bends: use a thinner skin, a smaller part of the chord, or thicker airfoils</source>
+        <translation>beklædningen efterlader ingen plads inde i vingen eller er tykkere, end vingens overflade bøjer: brug en tyndere beklædning, en mindre del af korden eller tykkere vingeprofiler</translation>
+    </message>
+    <message>
         <source>the slide along the side is missing</source>
         <translation>Sliden langs siden mangler</translation>
     </message>
@@ -123284,6 +128546,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the sliding lid&apos;s groove meets the bottom: make the box higher</source>
         <translation>glidelågets rille møder bunden: gør kassen højere</translation>
+    </message>
+    <message>
+        <source>the slit around %1 cannot be closed: %2</source>
+        <translation>spalten omkring %1 kan ikke lukkes: %2</translation>
+    </message>
+    <message>
+        <source>the slit has no edge</source>
+        <translation>spalten har ingen kant</translation>
     </message>
     <message>
         <source>the slit width and the slit gap must be at least %1 mm</source>
@@ -123362,6 +128632,14 @@ let gained = rho * (speeds - j * over);
         <translation>den glatte kurve gennem vingeprofilfilens punkter krydser sig selv: filen skal have flere punkter, hvor tværsnittet bøjer</translation>
     </message>
     <message>
+        <source>the snap fit&apos;s arm %1 mm is thicker than the largest wall of %2, %3 mm</source>
+        <translation>snaplåsens arm (%1 mm) er tykkere end den største væg for %2 (%3 mm)</translation>
+    </message>
+    <message>
+        <source>the snap fit&apos;s arm %1 mm is thinner than the smallest wall of %2, %3 mm</source>
+        <translation>snaplåsens arm (%1 mm) er tyndere end den mindste væg for %2 (%3 mm)</translation>
+    </message>
+    <message>
         <source>the snap fit&apos;s arm stands beside the wall; move its point onto the face</source>
         <translation>snaplåsens arm står ved siden af væggen; flyt dens punkt ind på fladen</translation>
     </message>
@@ -123386,6 +128664,10 @@ let gained = rho * (speeds - j * over);
         <translation>de faste stoffers volumen</translation>
     </message>
     <message>
+        <source>the solve stops after 0 seconds or more</source>
+        <translation>beregningen stopper efter 0 sekunder eller mere</translation>
+    </message>
+    <message>
         <source>the solved geometry is not valid</source>
         <translation>den løst geometri er ikke gyldig</translation>
     </message>
@@ -123400,6 +128682,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the solver&apos;s tolerance must be between 0 and 1</source>
         <translation>løserens tolerance skal være mellem 0 og 1</translation>
+    </message>
+    <message>
+        <source>the sound around the box</source>
+        <translation>lyden omkring kabinettet</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved</source>
+        <translation>lyden omkring kabinettet er ikke beregnet</translation>
+    </message>
+    <message>
+        <source>the sound around the box is not solved for the design as it is now</source>
+        <translation>lyden omkring kabinettet er ikke beregnet for designet, som det er nu</translation>
+    </message>
+    <message>
+        <source>the sound around the box is solved from %1 to %2 Hz, not over the target&apos;s whole range: choose a narrower target, or solve the radiation over a wider range</source>
+        <translation>lyden omkring kabinettet er beregnet fra %1 til %2 Hz, ikke over hele målets område: vælg et smallere mål, eller beregn udstrålingen over et bredere område</translation>
     </message>
     <message>
         <source>the source %1 must be an object</source>
@@ -123442,6 +128740,18 @@ let gained = rho * (speeds - j * over);
         <translation>kilden er et punkt, ikke en kurve: tilføj et punkt til det</translation>
     </message>
     <message>
+        <source>the source is flat across %1 and %2: give those sides an offset</source>
+        <translation>kilden er flad på tværs af %1 og %2: giv de sider en forskydning</translation>
+    </message>
+    <message>
+        <source>the source is flat across %1: give that side an offset</source>
+        <translation>kilden er flad på tværs af %1: giv den side en forskydning</translation>
+    </message>
+    <message>
+        <source>the source is flat across X, Y and Z: give those sides an offset</source>
+        <translation>kilden er flad på tværs af X, Y og Z: giv de sider en forskydning</translation>
+    </message>
+    <message>
         <source>the source is no face</source>
         <translation>Kilden er intet flade</translation>
     </message>
@@ -123458,8 +128768,16 @@ let gained = rho * (speeds - j * over);
         <translation>Kilden til en vedhæftet fil: %1</translation>
     </message>
     <message>
+        <source>the source of the driver&apos;s values must be a text</source>
+        <translation>kilden til enhedens værdier skal være en tekst</translation>
+    </message>
+    <message>
         <source>the source or destination is placed by a timeline feature; moving its history between occurrence contexts is not supported</source>
         <translation>kilden eller destinationen er placeret af en tidslinjefunktion; flytning af dens historie mellem forekomstkontekster understøttes ikke</translation>
+    </message>
+    <message>
+        <source>the sources do not fit each other</source>
+        <translation>kilderne passer ikke til hinanden</translation>
     </message>
     <message>
         <source>the sources have no usable anchor geometry</source>
@@ -123722,6 +129040,10 @@ let gained = rho * (speeds - j * over);
         <translation>stallhastigheden kræver flyets masse</translation>
     </message>
     <message>
+        <source>the standing waves inside the box could not be calculated</source>
+        <translation>de stående bølger inde i kabinettet kunne ikke beregnes</translation>
+    </message>
+    <message>
         <source>the start and end offsets (%1 and %2 mm) leave less than a piece&apos;s %3 mm of the end face (%4 mm)</source>
         <translation>start- og slutforskydningerne (%1 og %2 mm) efterlader mindre end et stykkes %3 mm af endefladen (%4 mm)</translation>
     </message>
@@ -123854,6 +129176,10 @@ let gained = rho * (speeds - j * over);
         <translation>den stationære panel af %1 er ikke registreret</translation>
     </message>
     <message>
+        <source>the stations are not in order: each must lie farther out than the one before</source>
+        <translation>stationerne er ikke i rækkefølge: hver station skal ligge længere ude end den foregående</translation>
+    </message>
+    <message>
         <source>the statistical outliers must use from 1 to %1 neighbors, got %2</source>
         <translation>de statistiske outliers skal bruge fra 1 til %1 naboer, fik %2</translation>
     </message>
@@ -123876,6 +129202,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the step must be positive, got %1</source>
         <translation>trinnet skal være positivt, fik %1</translation>
+    </message>
+    <message>
+        <source>the step of the directivity must be from 2 to 45 degrees</source>
+        <translation>retningsvirkningens trin skal være fra 2 til 45 grader</translation>
     </message>
     <message>
         <source>the steps of %1 must be from 2 to %2</source>
@@ -123964,6 +129294,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the stored results are damaged: %1</source>
         <translation>de gemte resultater er beskadiget: %1</translation>
+    </message>
+    <message>
+        <source>the stored results are of the study before its elastic bed (mitcad#7358): write them again</source>
+        <translation>de gemte resultater er fra studiet før dets elastiske underlag (mitcad#7358): skriv dem igen</translation>
     </message>
     <message>
         <source>the stored results have no %1</source>
@@ -124150,8 +129484,16 @@ let gained = rho * (speeds - j * over);
         <translation>studiet har ingen termiske betingelser</translation>
     </message>
     <message>
+        <source>the study has no way up</source>
+        <translation>studiet har ingen retning op</translation>
+    </message>
+    <message>
         <source>the study needs a direction things fall to</source>
         <translation>studiet skal have en retning, som ting falder i</translation>
+    </message>
+    <message>
+        <source>the study&apos;s bodies have a passive radiator but no driver</source>
+        <translation>studiets legemer har en passiv radiator, men ingen enhed</translation>
     </message>
     <message>
         <source>the study&apos;s gravity is 0, so the liquid does not press</source>
@@ -124686,6 +130028,10 @@ let gained = rho * (speeds - j * over);
         <translation>målmassen %1 kg er ikke mindre end designrummets %2 kg</translation>
     </message>
     <message>
+        <source>the target may rise or fall by at most 24 dB in an octave</source>
+        <translation>målet må stige eller falde med højst 24 dB på en oktav</translation>
+    </message>
+    <message>
         <source>the target mesh as a solid: %1</source>
         <translation>målnettet som et fast stof: %1</translation>
     </message>
@@ -124702,6 +130048,10 @@ let gained = rho * (speeds - j * over);
         <translation>Målet skal være inde i indsatsens enhed</translation>
     </message>
     <message>
+        <source>the target needs a direction to hold for</source>
+        <translation>målet skal have en retning at gælde for</translation>
+    </message>
+    <message>
         <source>the target occurrence no longer holds the selected body</source>
         <translation>Målforekomsten indeholder ikke længere den valgte legeme</translation>
     </message>
@@ -124714,8 +130064,16 @@ let gained = rho * (speeds - j * over);
         <translation>Målets flader som trekanter: %1</translation>
     </message>
     <message>
+        <source>the target&apos;s level must be from 20 to 160 dB</source>
+        <translation>målets niveau skal være fra 20 til 160 dB</translation>
+    </message>
+    <message>
         <source>the target&apos;s nearest points: %1</source>
         <translation>Målets nærmeste punkter: %1</translation>
+    </message>
+    <message>
+        <source>the target&apos;s range must rise from a frequency above zero</source>
+        <translation>målets område skal stige fra en frekvens over nul</translation>
     </message>
     <message>
         <source>the target: a body cannot replace its own faces</source>
@@ -124796,6 +130154,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the temperatures: %1</source>
         <translation>temperaturerne: %1</translation>
+    </message>
+    <message>
+        <source>the template of %1 cannot be drawn: %2</source>
+        <translation>skabelonen for %1 kan ikke tegnes: %2</translation>
+    </message>
+    <message>
+        <source>the template of %1 has no outline</source>
+        <translation>skabelonen for %1 har intet omrids</translation>
     </message>
     <message>
         <source>the temporary folder&apos;s name is not readable as text</source>
@@ -125016,6 +130382,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the thin nut comes in screw sizes M3 to M12</source>
         <translation>Den tynde møtrik fås i skruestørrelser fra M3 til M12</translation>
+    </message>
+    <message>
+        <source>the thinnest plate must be above zero and not thicker than the thickest</source>
+        <translation>den tyndeste plade skal være over nul og ikke tykkere end den tykkeste</translation>
     </message>
     <message>
         <source>the third chain: %1</source>
@@ -125302,6 +130672,22 @@ let gained = rho * (speeds - j * over);
         <translation>tiderne på tidsprøver er af typen %1, ikke en liste over dobbelt</translation>
     </message>
     <message>
+        <source>the tip leaves no blade outside the hub: make it shorter</source>
+        <translation>spidsen efterlader intet blad uden for navet: gør den kortere</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s chord reference must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
+        <translation>spidsens kordereference skal ligge på korden, fra 0 % ved forkanten til 100 % ved bagkanten</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s length must be greater than zero</source>
+        <translation>spidsens længde skal være større end nul</translation>
+    </message>
+    <message>
+        <source>the tip&apos;s rake angle must be at most 75 degrees either way</source>
+        <translation>spidsens tilbagebøjningsvinkel må højst være 75 grader til hver side</translation>
+    </message>
+    <message>
         <source>the title block&apos;s SVG images name fonts this computer does not have (%1): the %2 file draws their text in %3</source>
         <translation>titelblokkens SVG billeder navngiver skrifttyper, som denne computer ikke har (%1): filen %2 tegner deres tekst i %3</translation>
     </message>
@@ -125384,6 +130770,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the tongue (%1 mm) must be thinner than the panel (%2 mm)</source>
         <translation>tungen (%1 mm) skal være tyndere end panelet (%2 mm)</translation>
+    </message>
+    <message>
+        <source>the tongue cut&apos;s size must be greater than zero</source>
+        <translation>Fer: snittets størrelse skal være større end nul</translation>
     </message>
     <message>
         <source>the tongue&apos;s offset takes it past the panel&apos;s face</source>
@@ -125510,6 +130900,10 @@ let gained = rho * (speeds - j * over);
         <translation>overførslen er ikke i sin destinationskomponent</translation>
     </message>
     <message>
+        <source>the transition at the hub and the tip leave no blade between them: make them shorter</source>
+        <translation>overgangen ved navet og spidsen efterlader intet blad mellem dem: gør dem kortere</translation>
+    </message>
+    <message>
         <source>the transition could not be laid flat by triangulation: %1</source>
         <translation>overgangen kunne ikke lægges fladt ved triangulering: %1</translation>
     </message>
@@ -125602,6 +130996,10 @@ let gained = rho * (speeds - j * over);
         <translation>det opgivne forsøg kører stadig, og hukommelsen er knap: det næste forsøg venter på plads</translation>
     </message>
     <message>
+        <source>the tuning must be above zero</source>
+        <translation>afstemningen skal være over nul</translation>
+    </message>
+    <message>
         <source>the turn and the move must be finite</source>
         <translation>drejningen og flytningen skal være endelige</translation>
     </message>
@@ -125612,6 +131010,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the turn of the origin&apos;s frame about z is MitCad&apos;s</source>
         <translation>drejningen af oprindelsens ramme om z er MitCad&apos;s</translation>
+    </message>
+    <message>
+        <source>the turn to stand on Z up</source>
+        <translation>vendingen, så Z peger opad</translation>
     </message>
     <message>
         <source>the turn&apos;s angle must be finite</source>
@@ -125682,12 +131084,20 @@ let gained = rho * (speeds - j * over);
         <translation>de to ekstruderingsafstande skal lægges sammen til mere end nul</translation>
     </message>
     <message>
+        <source>the two faces are not parallel: select two parallel flat faces</source>
+        <translation>de to flader er ikke parallelle: vælg to parallelle plane flader</translation>
+    </message>
+    <message>
         <source>the two faces are not parallel: they give no plane of symmetry</source>
         <translation>De to sider er ikke parallelle: de giver ingen symmetriplan</translation>
     </message>
     <message>
         <source>the two faces give no plane of symmetry</source>
         <translation>de to flader giver ingen symmetriplan</translation>
+    </message>
+    <message>
+        <source>the two faces lie in one plane: select two parallel faces with a distance between them</source>
+        <translation>de to flader ligger i ét plan: vælg to parallelle flader med en afstand mellem sig</translation>
     </message>
     <message>
         <source>the two faces of a center are not parallel</source>
@@ -125760,6 +131170,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the two profiles go along lines of different components: their joint cannot be kept</source>
         <translation>de to profiler går langs linjer af forskellige komponenter: deres fælles kan ikke holdes</translation>
+    </message>
+    <message>
+        <source>the two rims of %1 are not the ends of one closed way of air</source>
+        <translation>de to rande af %1 er ikke enderne af én lukket vej for luften</translation>
     </message>
     <message>
         <source>the two selections are the same</source>
@@ -126026,6 +131440,10 @@ let gained = rho * (speeds - j * over);
         <translation>toppunktet er væk fra %1</translation>
     </message>
     <message>
+        <source>the vertex it uses was not found when the linked design of %1 was read again: pick the vertex again</source>
+        <translation>hjørnepunktet, det bruger, blev ikke fundet, da det tilknyttede design i %1 blev læst igen: vælg hjørnepunktet igen</translation>
+    </message>
+    <message>
         <source>the vertex of a circumscribed polygon is the middle of a side, a place [x, y, z]: a point id is taken as the vertex of an inscribed polygon (its first corner)</source>
         <translation>hjørnet af en omskreven polygon er midten af en side, et sted [x, y, z]: et punkt id tages som hjørnet i en indskrevet polygon (dets første hjørne)</translation>
     </message>
@@ -126104,6 +131522,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the view does not show the body the outline was picked on</source>
         <translation>visningen viser ikke legemet, som konturen blev plukket på</translation>
+    </message>
+    <message>
+        <source>the view does not show the body this is on</source>
+        <translation>visningen viser ikke det legeme, som dette ligger på</translation>
     </message>
     <message>
         <source>the view does not show the body%1</source>
@@ -126206,6 +131628,10 @@ let gained = rho * (speeds - j * over);
         <translation>visningen tegner ikke længere sine automatiske midterlinjer</translation>
     </message>
     <message>
+        <source>the view no longer draws the outline of the round face it was picked on</source>
+        <translation>visningen tegner ikke længere konturen af den runde flade, den blev valgt på</translation>
+    </message>
+    <message>
         <source>the view no longer shows %1: its line style is kept</source>
         <translation>visningen viser ikke længere %1: dens linjestil bevares</translation>
     </message>
@@ -126306,12 +131732,20 @@ let gained = rho * (speeds - j * over);
         <translation>de synlige organer er skrevet, når ingen organer er opført: give organerne eller synlige, ikke begge</translation>
     </message>
     <message>
+        <source>the voltage must be positive and at most 1000 V</source>
+        <translation>spændingen skal være positiv og højst 1000 V</translation>
+    </message>
+    <message>
         <source>the volume difference failed</source>
         <translation>lydstyrkeforskellen mislykkedes</translation>
     </message>
     <message>
         <source>the volume fraction must be between 0 and 1</source>
         <translation>volumenandelen skal være mellem 0 og 1</translation>
+    </message>
+    <message>
+        <source>the volume of a chamber cannot be measured: %1</source>
+        <translation>et kammers volumen kan ikke måles: %1</translation>
     </message>
     <message>
         <source>the vortices&apos; strength must be above 0</source>
@@ -126454,8 +131888,24 @@ let gained = rho * (speeds - j * over);
         <translation>væggene og top- og bundlagene fylder hele delen: intet indre er tilbage til fyld</translation>
     </message>
     <message>
+        <source>the walls cannot move: the material of a body has no %1. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>væggene kan ikke bevæge sig: materialet i et legeme har ingen %1. Vælg et materiale, der har det, eller slå Væggene bevæger sig fra i studiets indstillinger</translation>
+    </message>
+    <message>
+        <source>the walls cannot move: the material of body %1 has no %2. Choose a material that has it, or turn off The Walls Move in the study&apos;s settings</source>
+        <translation>væggene kan ikke bevæge sig: materialet i legemet %1 har ingen %2. Vælg et materiale, der har det, eller slå Væggene bevæger sig fra i studiets indstillinger</translation>
+    </message>
+    <message>
         <source>the walls follow the sketch&apos;s curves</source>
         <translation>Væggene følger skitsens kurver</translation>
+    </message>
+    <message>
+        <source>the walls have a triangle with a corner that is not there</source>
+        <translation>væggene har en trekant med et hjørne, der ikke findes</translation>
+    </message>
+    <message>
+        <source>the walls have modes and no surface</source>
+        <translation>væggene har egenformer og ingen overflade</translation>
     </message>
     <message>
         <source>the walls of the selected taper edges could not be leaned by their angles; make the angles smaller</source>
@@ -126468,6 +131918,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the walls run side by side, so neither can end against the other; choose Miter</source>
         <translation>vægge løber side om side, så ingen af dem kan ende mod den anden; vælg Miter</translation>
+    </message>
+    <message>
+        <source>the walls were solved as if of stone: they do not move</source>
+        <translation>væggene blev beregnet som af sten: de bevæger sig ikke</translation>
+    </message>
+    <message>
+        <source>the walls&apos; modes do not have a speed at each frequency of the radiation</source>
+        <translation>væggenes egenformer har ikke en hastighed ved hver af udstrålingens frekvenser</translation>
     </message>
     <message>
         <source>the wanted stability margin must be from 0 to %1 of the mean chord</source>
@@ -126560,6 +132018,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the weld&apos;s size must be greater than zero and at most %1 mm, got %2</source>
         <translation>svejsningens størrelse skal være større end nul og højst %1 mm, fik %2</translation>
+    </message>
+    <message>
+        <source>the welds are not grouped in the timeline: %1</source>
+        <translation>svejsningerne er ikke grupperet i tidslinjen: %1</translation>
+    </message>
+    <message>
+        <source>the welds&apos; size must be greater than zero</source>
+        <translation>svejsningernes størrelse skal være større end nul</translation>
     </message>
     <message>
         <source>the wheel&apos;s bore must be greater than zero</source>
@@ -127034,6 +132500,10 @@ let gained = rho * (speeds - j * over);
         <translation>den flade, det skærer gevind på, er ikke en cylinder</translation>
     </message>
     <message>
+        <source>the face was made by %1, not from a dimension</source>
+        <translation>fladen blev lavet af %1, ikke fra et mål</translation>
+    </message>
+    <message>
         <source>the faces in colors of their own are sent as colors of the geometry only and print in one filament: choose a material for the body to send a print project that prints each color with a filament of its own</source>
         <translation>fladerne med egne farver sendes kun som geometriens farver og udskrives med ét filament: vælg et materiale til kroppen for at sende et udskriftsprojekt, der udskriver hver farve med et eget filament</translation>
     </message>
@@ -127110,6 +132580,38 @@ let gained = rho * (speeds - j * over);
         <translation>jorden ligger langs X og Y: giv strømningen en retning langs den</translation>
     </message>
     <message>
+        <source>the half-lap cut does not meet the component</source>
+        <translation>Bladsamling: snittet rammer ikke komponenten</translation>
+    </message>
+    <message>
+        <source>the half-lap cut leaves nothing of the component</source>
+        <translation>Bladsamling: snittet efterlader intet af komponenten</translation>
+    </message>
+    <message>
+        <source>the half-lap cut: %1</source>
+        <translation>Bladsamling: %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s growth must be a finite number, got %1</source>
+        <translation>helixkurvens vækst skal være et endeligt tal, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s pitch must be greater than zero, got %1</source>
+        <translation>helixkurvens stigning skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s radius must be greater than zero, got %1</source>
+        <translation>helixkurvens radius skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s revolutions must be greater than zero, got %1</source>
+        <translation>helixkurvens antal omdrejninger skal være større end nul, fik %1</translation>
+    </message>
+    <message>
+        <source>the helix curve&apos;s start angle must be a finite number, got %1</source>
+        <translation>helixkurvens startvinkel skal være et endeligt tal, fik %1</translation>
+    </message>
+    <message>
         <source>the hole for its press-in hardware comes in without the hardware&apos;s name</source>
         <translation>hullet til presdelen kommer med uden presdelens navn</translation>
     </message>
@@ -127118,12 +132620,20 @@ let gained = rho * (speeds - j * over);
         <translation>hullet har ingen væg til gevind</translation>
     </message>
     <message>
+        <source>the hole meets no wall of %1 there: choose Through or a distance</source>
+        <translation>hullet møder ingen væg i %1 der: vælg Gennem eller en afstand</translation>
+    </message>
+    <message>
         <source>the holes are cut through the sheet; </source>
         <translation>hullerne skæres gennem pladen; </translation>
     </message>
     <message>
         <source>the image has %1 million pixels, more than the %2 million that are read</source>
         <translation>billedet har %1 millioner pixels, mere end de %2 millioner, der læses</translation>
+    </message>
+    <message>
+        <source>the joint of %1 at End %2 is stale: no profile remains along the line it meets</source>
+        <translation>samlingen af %1 ved ende %2 er forældet: der er ingen profil tilbage langs den linje, den møder</translation>
     </message>
     <message>
         <source>the junction %1: %2</source>
@@ -127152,6 +132662,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the loss of the expansion is worked out by a formula</source>
         <translation>tabet i udvidelsen beregnes med en formel</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no half-lap there</source>
+        <translation>Bladsamling: elementerne ligger langs samme akse, så samlingen kan ikke laves der</translation>
+    </message>
+    <message>
+        <source>the members run along one axis: no notch there</source>
+        <translation>Udskæring: elementerne ligger langs samme akse, så samlingen kan ikke laves der</translation>
     </message>
     <message>
         <source>the mesh is open (it has holes) after welding within %1 mm: edges of one triangle only: %2; Faceted solid needs a closed mesh in which every edge is on two triangles; Repair Mesh with Fill Holes closes holes up to its Largest Hole across</source>
@@ -127256,6 +132774,18 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the panel “%1” narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
         <translation>panelet “%1” smalner for meget til en elliptisk kordefordeling: brug en længere korde ved den smalle ende eller mindre vridning</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: no thread could be started for another try of the import (%1). Preserve geometry brings the part&apos;s stored bodies</source>
+        <translation>den parametriske historik kunne ikke bevares: ingen tråd kunne startes til endnu et importforsøg (%1). Bevar geometri henter delens gemte legemer</translation>
+    </message>
+    <message>
+        <source>the parametric history could not be preserved: the geometry kernel did not return for %1 s outside the timeline&apos;s items. Preserve geometry brings the design&apos;s stored bodies</source>
+        <translation>den parametriske historik kunne ikke bevares: geometrikernen svarede ikke i %1 s uden for tidslinjens elementer. Bevar geometri henter designets gemte legemer</translation>
+    </message>
+    <message>
+        <source>the part has no End B to measure from</source>
+        <translation>delen har ingen ende B at måle fra</translation>
     </message>
     <message>
         <source>the part of the chord that %1 has lies on the chord, from 0 % at the leading edge to 100 % at the trailing edge</source>
@@ -127442,6 +132972,14 @@ let gained = rho * (speeds - j * over);
         <translation>tykkelsen af %1 skal være større end nul</translation>
     </message>
     <message>
+        <source>the thread&apos;s size custom %1 does not fit its hole: the hole is Ø%2, not narrower than the size&apos;s major diameter Ø%3; the size does not follow the hole, so choose one that fits</source>
+        <translation>den brugerdefinerede gevindstørrelse %1 passer ikke til hullet: hullet er Ø%2, ikke smallere end størrelsens hoveddiameter Ø%3; størrelsen følger ikke hullet, så vælg en, der passer</translation>
+    </message>
+    <message>
+        <source>the thread&apos;s size custom %1 does not fit its shaft: the shaft is Ø%2, not thicker than the size&apos;s minor diameter Ø%3; the size does not follow the shaft, so choose one that fits</source>
+        <translation>den brugerdefinerede gevindstørrelse %1 passer ikke til skaftet: skaftet er Ø%2, ikke tykkere end størrelsens mindre diameter Ø%3; størrelsen følger ikke skaftet, så vælg en, der passer</translation>
+    </message>
+    <message>
         <source>the three faces of its full round are on different bodies</source>
         <translation>de tre flader i dets fulde afrunding er på forskellige legemer</translation>
     </message>
@@ -127522,8 +133060,20 @@ let gained = rho * (speeds - j * over);
         <translation>vingen løfter ikke</translation>
     </message>
     <message>
+        <source>the wing has no chord there</source>
+        <translation>vingen har ingen korde dér</translation>
+    </message>
+    <message>
+        <source>the wing has no chord where edge stock starts or ends</source>
+        <translation>vingen har ingen korde, hvor en kantliste begynder eller slutter</translation>
+    </message>
+    <message>
         <source>the wing has no mirrored half to make a structure in: choose the other half or give the wing both</source>
         <translation>vingen har ingen spejlet halvdel at lave en struktur i: vælg den anden halvdel, eller giv vingen begge</translation>
+    </message>
+    <message>
+        <source>the wing has no part with the mark %1</source>
+        <translation>vingen har ingen del med mærket %1</translation>
     </message>
     <message>
         <source>the wing has no section %1</source>
@@ -127536,6 +133086,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wing has no such place for a section</source>
         <translation>vingen har ikke sådan et sted til en sektion</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to has no result</source>
+        <translation>den vinge, den er linket til, har intet resultat</translation>
+    </message>
+    <message>
+        <source>the wing it is linked to is gone</source>
+        <translation>den vinge, den er linket til, er væk</translation>
     </message>
     <message>
         <source>the wing narrows too far for an elliptical chord distribution: use a longer chord at its narrow end or less twist</source>
@@ -127552,14 +133110,6 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wing structure has a material that the design does not know: choose another one</source>
         <translation>vingestrukturen har et materiale, som designet ikke kender: vælg et andet</translation>
-    </message>
-    <message>
-        <source>the wing structure has more rib groups, panels, ribs or spars than its bodies can be numbered for</source>
-        <translation>vingestrukturen har flere ribbegrupper, paneler, ribber eller bjælker, end dens legemer kan nummereres til</translation>
-    </message>
-    <message>
-        <source>the wing structure has no ribs and no spars: add a rib or a spar, or leave fewer ribs out</source>
-        <translation>vingestrukturen har ingen ribber og ingen bjælker: tilføj en ribbe eller en bjælke, eller udelad færre ribber</translation>
     </message>
     <message>
         <source>the wing structure is for a wing panel that is no longer there: choose its panels again</source>
@@ -127638,12 +133188,64 @@ let gained = rho * (speeds - j * over);
         <translation>vingens tip er vredet for meget i forhold til roden til så kort et panel: brug mindre vridning eller en større spændvidde</translation>
     </message>
     <message>
+        <source>the winglet bends too sharply to be drawn within its tolerance: use a larger junction radius, or less twist or a longer chord at its tip</source>
+        <translation>wingletten bøjer for skarpt til at kunne tegnes inden for dens tolerance: brug en større overgangsradius, mindre vridning eller en længere korde ved dens tip</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s cant must be from 90 degrees down to 90 degrees up: beyond that it leans back over the wing</source>
+        <translation>winglettens hældningsvinkel skal være fra 90 grader nedad til 90 grader opad: ud over det læner den sig tilbage over vingen</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s height is zero or too short to model</source>
+        <translation>winglettens højde er nul eller for lille til at modellere</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s junction radius must not be negative</source>
+        <translation>winglettens overgangsradius må ikke være negativ</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s section is lost in its bend: the last panel tapers or twists so fast that it runs out there. Use a smaller junction radius, or less taper or twist in the last panel</source>
+        <translation>winglettens tværsnit går tabt i dens bøjning: det sidste panel smalner eller vrider sig så hurtigt, at det slipper op dér. Brug en mindre overgangsradius eller mindre tilspidsning eller vridning i det sidste panel</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s sweep must be less than 90 degrees either way</source>
+        <translation>winglettens pilvinkel skal være mindre end 90 grader til hver side</translation>
+    </message>
+    <message>
+        <source>the winglet&apos;s toe, and the toe and the twist together, must be less than 90 degrees either way: beyond that its section is the wrong way round</source>
+        <translation>winglettens spidsningsvinkel, og spidsningsvinklen og vridningen tilsammen, skal være mindre end 90 grader til hver side: ud over det vender dens tværsnit forkert</translation>
+    </message>
+    <message>
         <source>the wings lift at no angle: check the direction of flight</source>
         <translation>vingerne løfter ikke ved nogen vinkel: kontrollér flyveretningen</translation>
     </message>
     <message>
         <source>the wingtip bends too sharply to be drawn within its tolerance: use a longer extension</source>
         <translation>vingetippen bøjer for skarpt til at kunne tegnes inden for dens tolerance: brug en længere forlængelse</translation>
+    </message>
+    <message>
+        <source>the wingtip has no end profile</source>
+        <translation>vingetippen har ingen endeprofil</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve has no length</source>
+        <translation>vingetippens styrekurve “%1” har ingen længde</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve is not finite</source>
+        <translation>vingetippens styrekurve “%1” er ikke endelig</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must leave the wing&apos;s last section outwards, not along it</source>
+        <translation>vingetippens styrekurve “%1” skal forlade vingens sidste tværsnit udad, ikke langs det</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must run outwards all the way: it turns back towards the root or goes along it</source>
+        <translation>vingetippens styrekurve “%1” skal løbe udad hele vejen: den vender tilbage mod roden eller går langs den</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s %1 guide curve must start at the %2 edge of the wing&apos;s last section</source>
+        <translation>vingetippens styrekurve “%1” skal begynde ved kanten “%2” på vingens sidste tværsnit</translation>
     </message>
     <message>
         <source>the wingtip&apos;s beveled end must be turned less than 90 degrees either way</source>
@@ -127658,12 +133260,28 @@ let gained = rho * (speeds - j * over);
         <translation>vingetippens skråskårne ende ville skære ind i det sidste panel: brug en længere forlængelse eller en mindre vinkel</translation>
     </message>
     <message>
+        <source>the wingtip&apos;s end and the wing do not fit together: one of them has a sharp trailing edge and the other does not. Choose a sharp or a custom trailing edge for the wing, or another profile for the wingtip</source>
+        <translation>vingetippens ende og vingen passer ikke sammen: den ene af dem har en skarp bagkant, og den anden har ikke. Vælg en skarp eller en brugerdefineret bagkant til vingen eller en anden profil til vingetippen</translation>
+    </message>
+    <message>
         <source>the wingtip&apos;s end crosses itself: use a smaller angle</source>
         <translation>vingetippens ende krydser sig selv: brug en mindre vinkel</translation>
     </message>
     <message>
         <source>the wingtip&apos;s end point must lie on the chord, from 0 % at the leading edge to 100 % at the trailing edge: use the offset for a point outside it</source>
         <translation>vingetippens slutpunkt skal ligge på korden, fra 0 % ved forkanten til 100 % ved bagkanten: brug forskydningen til et punkt uden for den</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile has no trailing edge: its aft end, seen along the wing&apos;s root chord, must be a corner or a short straight edge</source>
+        <translation>vingetippens endeprofil har ingen bagkant: dens bageste ende, set langs vingens rodkorde, skal være et hjørne eller en kort lige kant</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile must have no holes in it</source>
+        <translation>vingetippens endeprofil må ikke have huller i sig</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s end profile: %1</source>
+        <translation>vingetippens endeprofil: %1</translation>
     </message>
     <message>
         <source>the wingtip&apos;s extension is zero or too short to model</source>
@@ -127684,6 +133302,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>the wingtip&apos;s sweep must be less than 90 degrees either way</source>
         <translation>vingetippens pilvinkel skal være mindre end 90 grader til hver side</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves cross: the leading one must stay ahead of the trailing one all the way</source>
+        <translation>vingetippens to styrekurver krydser hinanden: den forreste skal blive foran den bageste hele vejen</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves end too close together for a section between them: let them meet in one point or end farther apart</source>
+        <translation>vingetippens to styrekurver ender for tæt på hinanden til et tværsnit imellem dem: lad dem mødes i ét punkt eller ende længere fra hinanden</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves meet in a point, so there is no place for an end profile: leave the profile out or end the curves apart</source>
+        <translation>vingetippens to styrekurver mødes i et punkt, så der er ikke plads til en endeprofil: udelad profilen, eller lad kurverne ende fra hinanden</translation>
+    </message>
+    <message>
+        <source>the wingtip&apos;s two guide curves must end at the same distance from the root: that is where the wingtip ends</source>
+        <translation>vingetippens to styrekurver skal ende i samme afstand fra roden: det er dér, vingetippen ender</translation>
     </message>
     <message>
         <source>the wood %1 added overlaps the board once it is bent</source>
@@ -127838,6 +133472,10 @@ let gained = rho * (speeds - j * over);
         <translation>der er mere end 399 ribber mellem to ender: brug færre ribber eller en større afstand mellem dem</translation>
     </message>
     <message>
+        <source>there are more than 50 lightening openings in one rib: use larger ones</source>
+        <translation>der er mere end 50 lettehuller i én ribbe: brug større huller</translation>
+    </message>
+    <message>
         <source>there are no bodies in the extrude direction</source>
         <translation>der er ingen legemer i ekstruderingsretningen</translation>
     </message>
@@ -127892,6 +133530,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there are no visible bodies to export</source>
         <translation>Der er ingen synlige organer til eksport</translation>
+    </message>
+    <message>
+        <source>there are not enough sheets for the %1 components</source>
+        <translation>der er ikke nok plader til de %1 komponenter</translation>
     </message>
     <message>
         <source>there are two forms named %1</source>
@@ -128186,6 +133828,10 @@ let gained = rho * (speeds - j * over);
         <translation>Der er ingen punktsky %1</translation>
     </message>
     <message>
+        <source>there is no port %1</source>
+        <translation>der er ingen port %1</translation>
+    </message>
+    <message>
         <source>there is no profile</source>
         <translation>Der er ikke nogen profil</translation>
     </message>
@@ -128228,6 +133874,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>there is no shape %1</source>
         <translation>der er ingen form %1</translation>
+    </message>
+    <message>
+        <source>there is no sheet %1 thick for %2</source>
+        <translation>der er ingen plade med tykkelsen %1 til %2</translation>
     </message>
     <message>
         <source>there is no shot %1</source>
@@ -128334,6 +133984,10 @@ let gained = rho * (speeds - j * over);
         <translation>der er intet at fange: designet har ingen ledd, der bevæger sig og ingen parameter blev valgt</translation>
     </message>
     <message>
+        <source>there is nothing to delete</source>
+        <translation>der er intet at slette</translation>
+    </message>
+    <message>
         <source>there is nothing to frame: the origin is shown</source>
         <translation>der er intet at indramme: oprindelsen vises</translation>
     </message>
@@ -128392,6 +134046,22 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>they are</source>
         <translation>de er</translation>
+    </message>
+    <message>
+        <source>they are not the results of a radiation</source>
+        <translation>de er ikke resultaterne af en udstråling</translation>
+    </message>
+    <message>
+        <source>they end too early</source>
+        <translation>de slutter for tidligt</translation>
+    </message>
+    <message>
+        <source>they have too many sources</source>
+        <translation>de har for mange kilder</translation>
+    </message>
+    <message>
+        <source>they run into each other</source>
+        <translation>de løber ind i hinanden</translation>
     </message>
     <message>
         <source>they stay</source>
@@ -128634,8 +134304,20 @@ let gained = rho * (speeds - j * over);
         <translation>denne geometrikerne skriver ingen annoteringer: eksportér uden dem</translation>
     </message>
     <message>
+        <source>this is not a frequency with its values</source>
+        <translation>dette er ikke en frekvens med sine værdier</translation>
+    </message>
+    <message>
         <source>this is not a link MitCad opens</source>
         <translation>Dette er ikke et link MitCad åbner</translation>
+    </message>
+    <message>
+        <source>this is not a possible frequency</source>
+        <translation>dette er ikke en mulig frekvens</translation>
+    </message>
+    <message>
+        <source>this is not a possible phase</source>
+        <translation>dette er ikke en mulig fase</translation>
     </message>
     <message>
         <source>this is not a property forms file</source>
@@ -128738,6 +134420,10 @@ let gained = rho * (speeds - j * over);
         <translation>Denne type af sektion er ikke understøttet</translation>
     </message>
     <message>
+        <source>this line has no value: it is not a driver&apos;s file</source>
+        <translation>denne linje har ingen værdi: det er ikke en enhedsfil</translation>
+    </message>
+    <message>
         <source>this one</source>
         <translation>Denne her.</translation>
     </message>
@@ -128776,6 +134462,14 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>this thread size is conflicting: its id and version were seen with other values. Correct its id or version in the Thread Library first</source>
         <translation>denne gevindstørrelse er i konflikt: dens id og version er set med andre værdier. Ret først dens id eller version i Gevindbibliotek</translation>
+    </message>
+    <message>
+        <source>this value is not a number</source>
+        <translation>denne værdi er ikke et tal</translation>
+    </message>
+    <message>
+        <source>this version of MitCad cannot open it</source>
+        <translation>denne version af MitCad kan ikke åbne det</translation>
     </message>
     <message>
         <source>those points are not kept on the sketch plane</source>
@@ -128896,6 +134590,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>timeline item %1 came in as stored bodies</source>
         <translation>Tidslinjepost %1 kom ind som opbevarede legemer</translation>
+    </message>
+    <message>
+        <source>timeline item %1; it keeps its place without a result</source>
+        <translation>tidslinjeelement %1; det beholder sin plads uden et resultat</translation>
     </message>
     <message>
         <source>timeline item %1; it takes the file&apos;s bodies</source>
@@ -129026,6 +134724,10 @@ let gained = rho * (speeds - j * over);
         <translation>til: %1 er ikke et koordinatsystem</translation>
     </message>
     <message>
+        <source>to: a face has no origin to run to</source>
+        <translation>to: en flade har intet origo at løbe til</translation>
+    </message>
+    <message>
         <source>to: a face is not planar (%1)</source>
         <translation>til: en flade er ikke planar (%1)</translation>
     </message>
@@ -129080,6 +134782,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>too large</source>
         <translation>for stor</translation>
+    </message>
+    <message>
+        <source>too many areas have been numbered in this feature: use another feature for some of the profiles</source>
+        <translation>for mange områder er blevet nummereret i denne funktion: brug en anden funktion til nogle af profilerne</translation>
     </message>
     <message>
         <source>too many attempts; try again later</source>
@@ -129282,6 +134988,10 @@ let gained = rho * (speeds - j * over);
         <translation>Din indkøbskurv er tom: Indtast mindst ét</translation>
     </message>
     <message>
+        <source>trailing guide curve</source>
+        <translation>bageste styrekurve</translation>
+    </message>
+    <message>
         <source>transform &quot;%1&quot; does not have 12 values</source>
         <translation>transform &quot;%1&quot; har ikke 12 værdier</translation>
     </message>
@@ -129336,6 +135046,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>triangles with no area</source>
         <translation>trekanter uden areal</translation>
+    </message>
+    <message>
+        <source>triangular stock is for a trailing edge: use fitted stock at the leading edge</source>
+        <translation>en trekantet liste er til en bagkant: brug en tilpasset liste ved forkanten</translation>
     </message>
     <message>
         <source>trim material domain is unavailable</source>
@@ -129446,6 +135160,10 @@ let gained = rho * (speeds - j * over);
         <translation>to retninger målt forskelligt er ikke oversat</translation>
     </message>
     <message>
+        <source>two driver groups are named %1</source>
+        <translation>to enhedsgrupper hedder %1</translation>
+    </message>
+    <message>
         <source>two events at %1 mm: one event per height</source>
         <translation>to begivenheder på %1 mm: en begivenhed pr. højde</translation>
     </message>
@@ -129518,6 +135236,10 @@ let gained = rho * (speeds - j * over);
         <translation>to maskiner har samme id</translation>
     </message>
     <message>
+        <source>two neighboring sections of the blade are too different: its surfaces cross between them</source>
+        <translation>to nabotværsnit på bladet er for forskellige: dets overflader krydser hinanden mellem dem</translation>
+    </message>
+    <message>
         <source>two nests have the same id</source>
         <translation>to reder har samme id</translation>
     </message>
@@ -129566,8 +135288,28 @@ let gained = rho * (speeds - j * over);
         <translation>to egne forudindstillinger hedder %1</translation>
     </message>
     <message>
+        <source>two parts have the id %1</source>
+        <translation>to dele har id&apos;et %1</translation>
+    </message>
+    <message>
+        <source>two parts of the chord that stay whole have the same id</source>
+        <translation>to dele af korden, der forbliver hele, har samme id</translation>
+    </message>
+    <message>
+        <source>two parts of the wing structure have the same id</source>
+        <translation>to dele af vingestrukturen har samme id</translation>
+    </message>
+    <message>
+        <source>two pins of a joint have the same id</source>
+        <translation>to stifter i en samling har samme id</translation>
+    </message>
+    <message>
         <source>two points of the curve on the face, one after the other, are at the same place: pick each point once</source>
         <translation>to punkter i kurven på fladen, den ene efter den anden, er på samme sted: vælg hvert punkt én gang</translation>
+    </message>
+    <message>
+        <source>two ports are named %1</source>
+        <translation>to porte hedder %1</translation>
     </message>
     <message>
         <source>two pressures are given at one place</source>
@@ -129616,6 +135358,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>two spars have the same id</source>
         <translation>to bjælker har samme id</translation>
+    </message>
+    <message>
+        <source>two stations lie at the same radius: move them apart or remove one</source>
+        <translation>to stationer ligger ved samme radius: flyt dem fra hinanden, eller fjern en af dem</translation>
     </message>
     <message>
         <source>two symmetry planes across %1</source>
@@ -129776,6 +135522,10 @@ let gained = rho * (speeds - j * over);
     <message>
         <source>unit exponent out of range</source>
         <translation>enhedseksponenten er uden for området</translation>
+    </message>
+    <message>
+        <source>unit_system is metric, inch or both, not %1</source>
+        <translation>unit_system er metric, inch eller both, ikke %1</translation>
     </message>
     <message>
         <source>units of a version MitCad does not read</source>
@@ -130238,6 +135988,10 @@ let gained = rho * (speeds - j * over);
         <translation>brug &apos;^&apos; for magter, ikke &apos;**&apos;</translation>
     </message>
     <message>
+        <source>used above %1 Hz</source>
+        <translation>bruges over %1 Hz</translation>
+    </message>
+    <message>
         <source>used by %1</source>
         <translation>Brugt af %1</translation>
     </message>
@@ -130622,6 +136376,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>vægge i pladen, der mødes uden en bøjning imellem dem, rives fra hinanden af Hjørnespalten på ét sted, hver væg skæres der, og bøjningerne ved siden af ender, hvor rivningen tillader det</translation>
     </message>
     <message>
+        <source>walls, floors and planes of symmetry must stand square to each other</source>
+        <translation>vægge, gulve og symmetriplaner skal stå vinkelret på hinanden</translation>
+    </message>
+    <message>
         <source>warning: %1 links %2 (component %3), outside the project: other copies of the project do not have it</source>
         <translation>advarsel: %1 links %2 (komponent %3), uden for projektet: andre kopier af projektet har det ikke</translation>
     </message>
@@ -130714,6 +136472,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>hvad den gør ved sine flader, blev ikke læst</translation>
     </message>
     <message>
+        <source>what it is linked to is no wing</source>
+        <translation>det, den er linket til, er ikke en vinge</translation>
+    </message>
+    <message>
         <source>what it is pinned to cannot be read</source>
         <translation>hvad det er fastgjort til kan ikke læses</translation>
     </message>
@@ -130770,6 +136532,10 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>hvor en detaljes cirkel skærer en kant, bestemmes af kanten alene</translation>
     </message>
     <message>
+        <source>where a near or a far side was clicked is three numbers</source>
+        <translation>stedet, hvor der blev klikket på en nærmeste eller fjerneste side, er tre tal</translation>
+    </message>
+    <message>
         <source>where a tangent continuous rounding meets a curvature continuous corner, the corner is tangent continuous (G1) to it, curvature continuous (G2) elsewhere</source>
         <translation>hvor en tangentkontinuert afrunding møder et krumningskontinuert hjørne, er hjørnet tangentkontinuert (G1) med den og krumningskontinuert (G2) andre steder</translation>
     </message>
@@ -130790,8 +136556,16 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>hvor dens tykkelse ligger blev ikke læst</translation>
     </message>
     <message>
+        <source>where sketches were made</source>
+        <translation>hvor skitserne blev lavet</translation>
+    </message>
+    <message>
         <source>where the error is large</source>
         <translation>hvor fejlen er stor</translation>
+    </message>
+    <message>
+        <source>where the first driver looks</source>
+        <translation>hvor den første enhed peger hen</translation>
     </message>
     <message>
         <source>where two edges cross is a point a linear or an ordinate dimension measures from</source>
@@ -130894,6 +136668,14 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>hvilken vej flyet flyver, kan ikke afgøres ud fra dets legemer; angiv retningen fremad</translation>
     </message>
     <message>
+        <source>whose end meets: end, side</source>
+        <translation>hvis ende støder til: end, side</translation>
+    </message>
+    <message>
+        <source>whose side is met: slot, far</source>
+        <translation>hvis side mødes: slot, far</translation>
+    </message>
+    <message>
         <source>wide flange</source>
         <translation>Bred flange</translation>
     </message>
@@ -130904,6 +136686,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>will settings without a will</source>
         <translation>vil indstillinger uden en vilje</translation>
+    </message>
+    <message>
+        <source>wing: %1 is measured on picks, not on a wing</source>
+        <translation>vinge: %1 måles på valg, ikke på en vinge</translation>
     </message>
     <message>
         <source>wing_structure_info takes a wing structure&apos;s uid or a definition</source>
@@ -130928,6 +136714,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>with a draft angle, a rib grown Normal to Curves takes lines and arcs: %1 is neither; give it no draft</source>
         <translation>Normal til Curves tager linjer og buer: %1 er hverken det ene eller det andet; giv den intet udkast</translation>
+    </message>
+    <message>
+        <source>with a passive radiator</source>
+        <translation>med en passiv radiator</translation>
     </message>
     <message>
         <source>with constraints or dimensions on them</source>
@@ -130982,6 +136772,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>without a propeller the aircraft cannot hold its height</source>
         <translation>uden en propel kan flyet ikke holde sin højde</translation>
+    </message>
+    <message>
+        <source>without an edge to its neighbor the panel “%1” bends so far that its section is lost between its two stations: use less difference in chord and twist, a longer span, or set the transition to a break</source>
+        <translation>uden en kant til sin nabo bøjer panelet “%1” så meget, at dets tværsnit går tabt mellem dets to stationer: brug mindre forskel i korde og vridning, en større spændvidde, eller sæt overgangen til et knæk</translation>
     </message>
     <message>
         <source>without end</source>
@@ -131466,6 +137260,10 @@ var j = vec3&lt;f32&gt;(0.0);
     <message>
         <source>“%1” is not a command&apos;s id</source>
         <translation>“%1” er ikke en kommandos id</translation>
+    </message>
+    <message>
+        <source>“%1” is not a component that can be deleted</source>
+        <translation>“%1” er ikke en komponent, der kan slettes</translation>
     </message>
     <message>
         <source>“%1” is not a date (YYYY-MM-DD)</source>
@@ -132129,6 +137927,34 @@ var j = vec3&lt;f32&gt;(0.0);
         <translation>
             <numerusform>Afrundingens tangentkæde stopper, hvor andre skarpe kanter mødes: %n kant, der fortsætter den, forbliver skarp.</numerusform>
             <numerusform>Afrundingens tangentkæde stopper, hvor andre skarpe kanter mødes: %n kanter, der fortsætter den, forbliver skarpe.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down at X%1 Y%2 and %n more places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Værktøjet går lige ned ved X%1 Y%2 og %n sted mere: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</numerusform>
+            <numerusform>Værktøjet går lige ned ved X%1 Y%2 og %n steder mere: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down in %n places: the cut is too short there for a ramp. Use an end mill that cuts at its center.</source>
+        <translation>
+            <numerusform>Værktøjet går lige ned på %n sted: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</numerusform>
+            <numerusform>Værktøjet går lige ned på %n steder: snittet er for kort til en rampe der. Brug en endefræser, der skærer i midten.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material at X%1 Y%2 and %n more places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Værktøjet går lige ned i materialet ved X%1 Y%2 og %n sted mere: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</numerusform>
+            <numerusform>Værktøjet går lige ned i materialet ved X%1 Y%2 og %n steder mere: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</numerusform>
+        </translation>
+    </message>
+    <message numerus="yes">
+        <source>The tool goes straight down into the material in %n places: no helix fits there. Set a Minimum Ramp Diameter to leave such an area for a smaller tool.</source>
+        <translation>
+            <numerusform>Værktøjet går lige ned i materialet på %n sted: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</numerusform>
+            <numerusform>Værktøjet går lige ned i materialet på %n steder: der er ikke plads til en spiral der. Angiv en Minimum rampe diameter for at efterlade et sådant område til et mindre værktøj.</numerusform>
         </translation>
     </message>
     <message numerus="yes">

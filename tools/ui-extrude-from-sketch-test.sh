@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/extrude-from-sketch.mitcad-ui
 # Extrude (E) started from a zoomed sketch on a box's top face (mitcad#1227,
 # mitcad#1226) through the real UI, the shared input script
-# tools/ui-scripts/extrude-from-sketch.mitcad-ui (also run by
-# tools/ui-windows-extrude-from-sketch-test.ps1) on a design that mitcad-cli
+# tools/ui-scripts/extrude-from-sketch.mitcad-ui on a design that mitcad-cli
 # makes (tools/ui-scripts/extrude-from-sketch.json): the sketch and the box
-# come back inside the view's free area, not under the ribbon, the cards
-# or the cube, and the automatic profiles are the drawn circles (the
-# outline set, mitcad#2194), not the face's leftover region.
+# come back inside the view's free area, not under the ribbon, the cards or the
+# cube, and the automatic profiles are the drawn circles (the outline set,
+# mitcad#2194), not the face's leftover region.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-from-sketch-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-from-sketch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-from-sketch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-from-sketch.mitcad-ui

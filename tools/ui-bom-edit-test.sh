@@ -10,11 +10,10 @@
 # check-all sources: tools/ui-scripts/bom-edit-bracket.json
 # Editing the Bill of Materials (mitcad#3538; its UI test mitcad#3601)
 # through the real UI, Docked and Floating, by the shared steps
-# tools/ui-scripts/bom-edit.mitcad-ui (also run by
-# tools/ui-windows-bom-edit-test.ps1) on a project Bench that mitcad-cli
-# makes for each run: assembly.mitcad (open; Base, Rail twice and a drawing
-# with a Bill of Materials and its balloons) and parts/bracket.mitcad
-# (another Base and Bracket):
+# tools/ui-scripts/bom-edit.mitcad-ui on a project Bench that mitcad-cli makes
+# for each run: assembly.mitcad (open; Base, Rail twice and a drawing with a
+# Bill of Materials and its balloons) and parts/bracket.mitcad (another Base
+# and Bracket):
 #   - Part Number, Supplier and a property column typed in their cells,
 #     one undo step each; the drawing's table shows the number, its
 #     balloons keep their items;

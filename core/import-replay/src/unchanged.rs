@@ -23,7 +23,7 @@ use mitcad_model::FeatureUid;
 use serde_json::Value;
 
 /// See the module comment.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Unchanged {
     /// The extrusion definition each extrusion feature came in with (or was
     /// edited to for a later pattern or mirror), with its item's timeline

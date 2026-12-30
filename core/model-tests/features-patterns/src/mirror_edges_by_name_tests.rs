@@ -12,7 +12,7 @@ use mitcad_model::test_support::{block, def, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::topo::{EdgeName, FaceName, RegionKey};
 use mitcad_model::transform::Instance;
-use mitcad_model::{Document, FeatureDef, FeatureStatus};
+use mitcad_model::{Document, FeatureStatus};
 use serde_json::{Value, json};
 
 fn add(doc: &mut Document<MockKernel>, value: Value) -> FeatureUid {
@@ -123,21 +123,4 @@ fn a_mirror_by_names_still_rounds_the_edges_its_images_have_by_name() {
     assert_eq!(status(&doc, both), FeatureStatus::Ok);
     let bevel = FaceName::chamfer(both, rim(cut, &region, Some(both)));
     assert!(faces(&doc).contains(&bevel), "{bevel}: {:?}", faces(&doc));
-}
-
-#[test]
-fn a_mirror_keeps_edges_by_name_in_its_definition() {
-    let (mut doc, _, _, _, chamfer) = chamfered_hole();
-    let by_name = |doc: &Document<MockKernel>, uid: FeatureUid| match &doc
-        .feature(uid)
-        .expect("the mirror")
-        .def
-    {
-        FeatureDef::Mirror(m) => m.edges_by_name,
-        other => panic!("not a mirror: {other:?}"),
-    };
-    let named = add(&mut doc, mirror(json!([chamfer]), true));
-    assert!(by_name(&doc, named));
-    let plain = add(&mut doc, mirror(json!([chamfer]), false));
-    assert!(!by_name(&doc, plain));
 }

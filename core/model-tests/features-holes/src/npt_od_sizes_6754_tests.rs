@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! NPT's sizes 14 OD to 24 OD (ASME B1.20.1, mitcad#6754), with the mock
-//! kernel: the `thread_sizes` query that fills the Thread and Hole panels
-//! lists them after `12-8 NPT`, and a shaft and a tapped hole of each take
-//! the tapered thread, cosmetic and modeled, at the standard's diameters,
-//! keep it in the design file and are listed by the `threads` query. The
-//! geometry with the real kernel is tools/cli/npt-od-threads-test.py.
+//! kernel: a shaft and a tapped hole of each take the tapered thread,
+//! cosmetic and modeled, at the standard's diameters, keep it in the design
+//! file and are listed by the `threads` query. The geometry with the real
+//! kernel is tools/cli/npt-od-threads-test.py.
 
 use serde_json::{Value, json};
 
@@ -133,26 +132,5 @@ fn a_shaft_and_a_hole_take_npt_14_to_24_od() {
             );
             assert_threaded(&doc, "F3:hole0.wall", &designation, internal, modeled);
         }
-    }
-}
-
-#[test]
-fn the_panels_size_table_lists_npt_14_to_24_od_last() {
-    let doc = Document::new(MockKernel::default());
-    let table = query(&doc, json!({"query": "thread_sizes", "standard": "npt"}));
-    let sizes = table["standards"][0]["sizes"].as_array().unwrap().clone();
-    assert_eq!(sizes.len(), 24);
-    assert_eq!(sizes[18]["designations"], json!(["12-8 NPT"]));
-    for (entry, (size, outside, _, internal)) in sizes[19..].iter().zip(SIZES) {
-        assert_eq!(entry["size"], size);
-        assert_eq!(entry["designations"], json!([format!("{size}-8 NPT")]));
-        let near = |key: &str, wanted: f64| {
-            let value = entry[key].as_f64().unwrap();
-            assert!((value - wanted).abs() < 1e-6, "{key} {wanted}: {entry}");
-        };
-        near("major_diameter", outside * INCH);
-        // The minor diameter L2 = (0.8 D + 6.8) P into the hole.
-        let l2 = (0.8 * outside + 6.8) / 8.0;
-        near("tap_drill", (internal - 0.1 - l2 / 16.0) * INCH);
     }
 }

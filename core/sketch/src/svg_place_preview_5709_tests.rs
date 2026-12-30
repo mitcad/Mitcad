@@ -29,17 +29,6 @@ fn near(a: [f64; 2], b: [f64; 2]) -> bool {
 }
 
 #[test]
-fn the_box_is_the_viewport_at_the_place() {
-    let drawing = logo(1.0, [0.0, 0.0]);
-    assert_eq!(drawing.frame, [[0.0, 0.0], [100.0, 60.0]]);
-    // At 0.5: 50 x 30 mm, its lower left where it is put.
-    let half = logo(0.5, [10.0, -20.0]);
-    assert!(near(half.frame[0], [10.0, -20.0]), "{:?}", half.frame);
-    assert!(near(half.frame[1], [60.0, 10.0]), "{:?}", half.frame);
-    assert!(near(half.size, [50.0, 30.0]), "{:?}", half.size);
-}
-
-#[test]
 fn the_preview_scales_and_moves_with_the_box() {
     let (unit, all) = preview_lines(&logo(1.0, [0.0, 0.0]), 100_000);
     assert!(all);

@@ -176,6 +176,17 @@ fn a_point_on_a_sheet_snaps_to_its_views_and_its_grid() {
         assert_eq!(answer["snap"], kind, "{answer}");
         assert!(lands(&answer, on_top(&doc, target)), "{answer}");
     }
+    // A kind turned off for the query (mitcad#7755): the edge's middle no
+    // longer, and near the hole's centre the nearest point of another kind.
+    let without = |kind: &str| json!({"sheet_snaps": true, "running_changes": {kind: false}});
+    let answer = snap(&doc, on_top(&doc, [50.6, -0.5]), without("midpoint"));
+    assert!(answer["snap"].is_null(), "{answer}");
+    let by_centre = on_top(&doc, [30.3, 61.7]);
+    let answer = snap(&doc, by_centre, on_sheet());
+    assert_eq!(answer["snap"], "center", "{answer}");
+    let answer = snap(&doc, by_centre, without("center"));
+    assert_eq!(answer["snap"], "quadrant", "{answer}");
+    assert!(lands(&answer, on_top(&doc, [30.0, 64.0])), "{answer}");
     // Asked without `sheet_snaps` (a script's own query) neither the view
     // nor the grid holds the point.
     let at = on_top(&doc, [99.5, 0.4]);

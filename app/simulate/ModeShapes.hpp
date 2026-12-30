@@ -46,6 +46,12 @@ public:
   // (re cos φ − im sin φ). Empty unless it is of `shown`'s vertices.
   static ModeAnimation phased(const QJsonObject& motion, const ResultsMesh& shown);
 
+  // The same places with values that swing (mitcad#7998: a sound pressure):
+  // at a phase φ size · (re cos φ − im sin φ) for each vertex. Empty unless
+  // there is one of each for `shown`'s vertices.
+  static ModeAnimation pulsed(const std::vector<float>& re, const std::vector<float>& im, double size,
+                              const ResultsMesh& shown);
+
   bool empty() const { return m_deformed.empty(); }
   // Whether it moves to both sides.
   bool swings() const { return m_swing; }
@@ -66,6 +72,9 @@ private:
   // A phased swing's two parts, x, y, z per vertex; empty: none.
   std::vector<float> m_re;
   std::vector<float> m_im;
+  // Swinging values' two parts, one per vertex; empty: none.
+  std::vector<float> m_valueRe;
+  std::vector<float> m_valueIm;
 };
 
 } // namespace mitcad::simulate

@@ -7,8 +7,11 @@
 // the definition made from them and loaded back, the answer of the query
 // `wing_structure_info`, and what the choice View shows of a preview. The
 // command (WingStructureCommand.cpp) adds the wing's pick and the queries.
+// The lists of edge stock, skins, lightening openings, joints and control
+// surfaces are WingStructureParts.hpp's (mitcad#7785).
 // Everything here works on a CommandState, so that app/tests/
-// wing_structure_inputs.cpp checks it without a model.
+// wing_structure_inputs.cpp and wing_structure_parts.cpp check it without a
+// model.
 
 #include <functional>
 #include <memory>
@@ -31,6 +34,7 @@
 #include "../framework/Command.hpp"
 #include "../framework/EditedRows.hpp"
 #include "WingStructureKeys.hpp"
+#include "WingStructureParts.hpp"
 
 namespace mitcad::cmd {
 
@@ -79,6 +83,8 @@ struct WingStructureInfo {
     QStringList between;
     double share = 0.0;
     std::vector<gp_Pnt> outline;
+    // Its lightening openings: the id of the definition's (l1) and the line.
+    std::vector<std::pair<QString, std::vector<gp_Pnt>>> openings;
   };
   struct Spar {
     QString id;
@@ -87,11 +93,25 @@ struct WingStructureInfo {
     QVector<bool> mirrored; // whether each is on the mirrored half
     std::vector<std::vector<gp_Pnt>> axes; // each member's, the first half's first
   };
+  // Edge stock, a skin, a joint or a control surface (mitcad#7785).
+  struct Part {
+    QString id; // e1, k1, j1, c1
+    struct Member {
+      qint64 body = -1;
+      bool mirrored = false;
+      // What is highlighted of it: the lines round its ends, a joiner's or a
+      // pin's axis, a control surface's outline and hinge line.
+      std::vector<std::vector<gp_Pnt>> lines;
+      std::optional<gp_Pnt> at; // where its mark is
+    };
+    std::vector<Member> members;
+  };
   struct Finding {
     QString kind;
     QString message; // as the model says it
     QString rib;
     QStringList spars;
+    QStringList parts; // the ids of joints and other parts it is about
     QJsonArray places;
   };
   struct Unresolved {
@@ -101,6 +121,7 @@ struct WingStructureInfo {
   };
   std::vector<Rib> ribs;
   std::vector<Spar> spars;
+  std::vector<Part> parts;
   std::vector<Finding> findings;
   std::vector<Unresolved> unresolved;
   // The members a finding other than an override's is about, by number.
@@ -119,12 +140,13 @@ WingStructureInfo readWingStructureInfo(const QJsonObject& answer);
 // What a structure's body is, by the number in its uid (docs/wings.md,
 // "Body numbers"); none for a uid without one.
 struct WingStructureBody {
-  enum class Kind { Joined, Rib, Spar };
+  enum class Kind { Joined, Rib, Spar, Edge, Skin, Joint, Control };
   Kind kind = Kind::Joined;
   bool mirrored = false;
   int group = 0; // of a rib
   int spar = 0;
-  int panel = 0; // 0: a rib of no section by its number, a spar of one body
+  int part = 0;  // of the others: the number of its id
+  int panel = 0; // 0: a rib of no section by its number, a spar of one body, a joint's
   int place = 0; // of a rib in its section
   static std::optional<WingStructureBody> of(qint64 number);
 };
@@ -140,7 +162,7 @@ struct WingStructureShared {
   QJsonObject infoOf;  // the definition `info` is of
   QString infoFailure; // what the preview of it said, empty for a good one
   QString infoError;   // why nothing was checked, in words
-  QString infoSpar;    // the id of the spar that is about, if one
+  QString infoAbout;   // the id of the spar or the part that is about, if one
   // The wing's own bodies, drawn as View says also while they are hidden.
   std::vector<std::pair<QString, std::shared_ptr<geometry::Shape>>> wingBodies;
   // Where the view shows the feature's component: the occurrence and its
@@ -157,6 +179,9 @@ struct WingStructurePaths {
   std::function<QJsonValue(const Selection& items, bool chain, Built& error, const QString& input)> store;
   // The picks; none when the panel cannot show them.
   std::function<std::optional<Selection>(const QJsonValue& path, bool* chain)> load;
+  // Why a picked sketch profile cannot be a section or an opening, in words;
+  // empty when it can. Unset: any can.
+  std::function<QString(const SelectionItem& profile)> refusesProfile{};
 };
 
 // What a row is called: its name, else what the model calls it.
@@ -173,13 +198,18 @@ QStringList sparSizes(const QString& type);
 // A cap or a web: it lies against the wing's surfaces, with no height, no
 // rotation and no path of its own.
 bool sparOnSurface(const QString& type);
+// A spar's or a joiner's section in a table, short: the fields below have its
+// full name.
+QString sparSectionText(const QString& type);
 
 class WingStructurePanel {
 public:
   WingStructurePanel();
 
   WingStructureShared& shared() const { return *m_shared; }
-  std::vector<std::shared_ptr<const EditedRows>> rows() const { return {m_ribs, m_overrides, m_spars}; }
+  // Rib groups, single ribs, spars, then the lists of parts() in their order.
+  std::vector<std::shared_ptr<const EditedRows>> rows() const;
+  const WingStructureParts& parts() const { return m_parts; }
 
   // All of them, below the wing's pick, in the panel's order.
   QVector<InputDef> inputs() const;
@@ -205,7 +235,8 @@ public:
   // (EditedRows::inView): one for a group and one for a spar, whatever the
   // number of ribs, and only on what the look shows. A spar's stands off its
   // outer end, those of spars that end close together each its own way or on a
-  // line of its own length.
+  // line of its own length. A part's is on it, the openings' in the first of
+  // them.
   std::vector<EditedRows::Place> places(const CommandState& state, const QString& list) const;
   // The highlighted ribs' outlines and spars' axes (kMarked) in the design,
   // of what the look shows.
@@ -214,9 +245,9 @@ public:
   // Takes the answer of `wing_structure_info` for the definition shown.
   // `failure`: why it has no preview; then, or with an `error` in the
   // answer, no finding, mark or line is left, but the ribs last known stay
-  // to be chosen from. An error about a spar (`spars`, as a finding's) names
-  // it as its row does, and a new one selects the row. What a line of Findings
-  // highlighted goes with its finding.
+  // to be chosen from. An error about a spar (`spars`, as a finding's) or a
+  // part (`parts`) names it as its row does, and a new one selects the row.
+  // What a line of Findings highlighted goes with its finding.
   void tellInfo(CommandState& state, const QJsonObject& answer, const QString& failure) const;
   // The commands that show or hide the bodies of the wing `uid`: those of
   // the `bodies` query's list that are not so already.
@@ -242,6 +273,7 @@ private:
   std::shared_ptr<const EditedRows> m_ribs;
   std::shared_ptr<const EditedRows> m_overrides;
   std::shared_ptr<const EditedRows> m_spars;
+  WingStructureParts m_parts;
 };
 
 } // namespace mitcad::cmd

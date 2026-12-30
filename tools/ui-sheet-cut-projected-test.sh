@@ -19,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-cut-projected.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-cut-projected.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-cut-projected.mitcad-ui
@@ -47,7 +47,10 @@ projected() {
   ui_expect_log 'TestDriver: done' "$name: a projected cut added, edited and opened again"
 }
 
-projected "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  projected "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   projected "Docked" --chrome=docked
 fi

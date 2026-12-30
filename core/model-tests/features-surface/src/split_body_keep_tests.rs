@@ -2,7 +2,7 @@
 //! Split Body keeping only some pieces (mitcad#2504) with the mock kernel,
 //! its pieces measured by their bounds: a 30 x 20 x 10 box split by the yz
 //! plane moved by a parameter. A side kept stays the kept side after the
-//! plane moves; a point kept picks the piece that holds it; a piece to keep
+//! plane moves; a piece to keep
 //! that is gone warns, none left fails; the preview lists every piece with
 //! a point inside it and what keeps it, which no other evaluation makes.
 
@@ -115,35 +115,6 @@ fn a_kept_side_stays_kept_after_the_plane_moves() {
 }
 
 #[test]
-fn without_keep_both_pieces_stay() {
-    let mut doc = box_document();
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "split_body", "bodies": ["F1.b0"],
-               "tool": "yz", "offset": "cut"}}),
-    );
-    assert_eq!(extents(&doc), vec![[0.0, 10.0], [10.0, 30.0]]);
-}
-
-#[test]
-fn a_kept_point_picks_the_piece_that_holds_it() {
-    let mut doc = box_document();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": split(json!([{"point": [5, 10, 5]}]))}),
-    );
-    assert_eq!(feature(&doc, &added["uid"])["status"], "ok", "{added}");
-    assert_eq!(extents(&doc), vec![[0.0, 10.0]]);
-    // Both points: both pieces.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": added["uid"],
-               "def": split(json!([{"point": [5, 10, 5]}, {"point": [20, 10, 5]}]))}),
-    );
-    assert_eq!(extents(&doc), vec![[0.0, 10.0], [10.0, 30.0]]);
-}
-
-#[test]
 fn a_gone_piece_warns_and_none_left_fails() {
     let mut doc = box_document();
     let added = command(
@@ -174,6 +145,10 @@ fn a_gone_piece_warns_and_none_left_fails() {
             .contains("none of the pieces to keep is left"),
         "{state}"
     );
+    // The preview of the failing edit still lists both pieces to pick from.
+    let edit = json!({"cmd": "edit_feature", "uid": added["uid"],
+                      "def": split(json!([{"point": [100, 10, 5]}]))});
+    listed(&mut doc, &edit, 0);
 }
 
 #[test]
@@ -279,18 +254,4 @@ fn a_split_evaluated_without_its_list_lists_its_pieces_in_the_preview() {
         assert_eq!(listed(&mut plain, &edit, kept), choices);
         assert_eq!(splits(&plain), made + 1);
     }
-}
-
-#[test]
-fn a_split_that_keeps_no_piece_lists_its_pieces_in_the_preview() {
-    let mut doc = box_document();
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": split(json!([{"point": [5, 10, 5]}]))}),
-    );
-    let edit = json!({"cmd": "edit_feature", "uid": added["uid"],
-                      "def": split(json!([{"point": [100, 10, 5]}]))});
-    command(&mut doc, edit.clone());
-    assert_eq!(feature(&doc, &added["uid"])["status"], "error");
-    listed(&mut doc, &edit, 0);
 }

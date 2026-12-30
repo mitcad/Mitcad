@@ -86,6 +86,9 @@ MainWindow::ArrivalGate MainWindow::arrivalGate() const {
 
 QString MainWindow::arrivalWaitsFor() const {
   if (m_mode == Mode::PickPlane) {
+    if (const QString curve = sketchCurveName(); !curve.isEmpty()) {
+      return curve; // of the 3D Curves menus (mitcad#7918)
+    }
     const CommandDef* create = m_registry->find(QStringLiteral("sketch.create"));
     return create != nullptr ? create->name : tr("Create Sketch");
   }

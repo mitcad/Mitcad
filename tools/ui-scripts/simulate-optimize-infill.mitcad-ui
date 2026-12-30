@@ -2,11 +2,9 @@
 # Optimize Infill in the Simulate workspace (mitcad#6068, app/COMMANDS.md
 # "The Simulate workspace: Optimize Infill"), the input script of
 # tools/ui-simulate-optimize-infill-test.sh,
-# tools/ui-windows-simulate-optimize-infill-test.ps1 and
-# tools/ui-macos-simulate-optimize-infill-test.sh, run in the Floating and
-# the Docked layout on tools/ui-scripts/simulate-optimize-infill.json (a
-# 40 x 20 x 20 block with its print settings and the print strength study
-# PrintStrength1, ready to solve):
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-optimize-infill.json (a 40 x 20 x 20 block with its
+# print settings and the print strength study PrintStrength1, ready to solve):
 #
 #   1. the Print Strength tab; Optimize Infill: off at first, its empty
 #      fields taking the study's 20 % infill, 2 wall loops and 0.45 mm

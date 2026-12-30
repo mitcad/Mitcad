@@ -3,7 +3,8 @@
 
 // The preferences MitCad reads only when it starts (mitcad#3008, GitHub
 // mitcad/Mitcad#998): General › Language, Display › Interface size, Text
-// size, Icon size, Font and Layout. A change is saved for the next start;
+// size, Icon size, Command panel icon size (mitcad#7665), Font and Layout.
+// A change is saved for the next start;
 // Preferences then asks once whether to restart now (Restart Now, Later),
 // and the Settings window, which has no OK, shows a Restart Now button
 // while such a change waits.
@@ -28,7 +29,7 @@ namespace mitcad {
 
 // In Preferences' order: the General page's Language, then the Display
 // page's rows.
-enum class StartupPreference { Language, InterfaceSize, TextSize, IconSize, Font, Layout };
+enum class StartupPreference { Language, InterfaceSize, TextSize, IconSize, PanelIconSize, Font, Layout };
 
 struct StartupPreferences {
   // The Language preference's code; empty: Automatic.
@@ -36,6 +37,7 @@ struct StartupPreferences {
   int interfaceSize = kDefaultInterfaceSize;
   int textSize = kDefaultUiSize;
   int iconSize = kDefaultUiSize;
+  int panelIconSize = kPanelIconSizeUnset;
   // Empty: the system's font.
   QString fontFamily;
   // The Layout preference, "docked" or "floating" (chromeStyleName; the
@@ -57,8 +59,8 @@ std::vector<StartupPreference> differingStartupPreferences(const StartupPreferen
 bool startupRestartWanted(const StartupPreferences& inEffect, const StartupPreferences& before,
                           const StartupPreferences& after);
 
-// "language", "interface size", "text size", "icon size", "font",
-// "layout": the log's words.
+// "language", "interface size", "text size", "icon size", "command panel
+// icon size", "font", "layout": the log's words.
 QString startupPreferenceId(StartupPreference preference);
 // "interface size, text size, layout"; "none" for none.
 QString startupPreferenceIds(const std::vector<StartupPreference>& preferences);
@@ -76,6 +78,7 @@ inline StartupPreferences savedStartupPreferences() {
   saved.interfaceSize = savedInterfaceSize();
   saved.textSize = savedTextSize();
   saved.iconSize = savedIconSize();
+  saved.panelIconSize = savedPanelIconSize();
   saved.fontFamily = savedFontFamily();
   if (layoutChoosable()) {
     saved.layout = chromeStyleName(layoutPreference().value_or(defaultChromeStyle()));

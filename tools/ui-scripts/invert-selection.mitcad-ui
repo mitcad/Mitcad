@@ -14,9 +14,7 @@
 #   4. In a command's input: Interference's Bodies input empty, Invert
 #      Selection takes both shown bodies (only bodies: what the input
 #      takes), and again none.
-# Run by tools/ui-invert-selection-test.sh (Linux),
-# tools/ui-windows-invert-selection-test.ps1 (Windows) and
-# tools/ui-macos-invert-selection-test.sh (macOS).
+# Run by tools/ui-invert-selection-test.sh (Linux).
 wait-idle 30
 command view.iso
 command view.fit
@@ -86,6 +84,18 @@ focus-widget modelView
 key Escape
 wait-idle
 expect-selection 0 0
+
+# 2b. Invert Visibility (mitcad#3857) shows the hidden body alone; its
+# second use restores what was shown.
+mark
+command view.invert_visibility
+wait-log '^Visibility inverted: '
+wait-log '^Bodies shown: F3\.b0$'
+mark
+command view.invert_visibility
+wait-log '^Visibility restored: '
+wait-log '^Bodies shown: F1\.b0, F2\.b0$'
+wait-idle
 
 # 3. Sketch curves in a sketch: by the key, then by the context menu.
 mark

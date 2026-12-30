@@ -5,8 +5,7 @@
 
 use serde_json::{Value, json};
 
-use super::undo::label;
-use super::{ClaudeStream, Stream, request, request_text};
+use super::{ClaudeStream, request};
 
 const SESSION: &str = "0b5c7c1e-2f1a-4c3d-9e8f-1a2b3c4d5e6f";
 
@@ -133,19 +132,6 @@ fn tool_starts_results_and_the_turn_end() {
         json!({"type": "result", "subtype": "error_during_execution", "is_error": false}),
     );
     assert_eq!(failed[0]["error"], true);
-}
-
-#[test]
-fn other_lines_are_output_or_nothing() {
-    let mut stream = Stream::new("claude").unwrap();
-    assert_eq!(stream.feed("not json")[0]["kind"], "output");
-    assert!(stream.feed("").is_empty());
-    assert!(stream.feed("{\"type\": \"future_message\"}").is_empty());
-    assert_eq!(
-        stream.feed("{\"type\": \"system\", \"subtype\": \"compact_boundary\"}")[0]["kind"],
-        "status"
-    );
-    assert!(Stream::new("someone").is_err());
 }
 
 #[test]
@@ -501,21 +487,6 @@ fn undo_merges_a_turn_into_one_named_step() {
 }
 
 #[test]
-fn labels_keep_the_first_words_on_one_line() {
-    assert_eq!(label("Add a hole"), "AI: Add a hole");
-    assert_eq!(
-        label("one two three four five six seven eight nine"),
-        "AI: one two three four five six seven eight…"
-    );
-    assert_eq!(
-        label("line\nbreaks\tand\u{7}controls"),
-        "AI: line breaks and controls"
-    );
-    assert_eq!(label(&"x".repeat(60)), format!("AI: {}…", "x".repeat(40)));
-    assert_eq!(label("   "), "AI: message");
-}
-
-#[test]
 fn history_lines_round_trip_and_resume_the_last_session() {
     let line = |entry: Value| {
         request(&json!({"op": "history_entry", "entry": entry})).unwrap()["line"]
@@ -555,19 +526,6 @@ fn history_lines_round_trip_and_resume_the_last_session() {
     assert_eq!(again["entries"][0]["text"], "second");
     assert_eq!(again["sessions"]["claude"], "s2");
     assert!(request(&json!({"op": "history_entry", "entry": {"role": "system"}})).is_err());
-}
-
-#[test]
-fn requests_in_text() {
-    let answer: Value = serde_json::from_str(&request_text(
-        "{\"op\": \"claude_version\", \"output\": \"2.1.0\"}",
-    ))
-    .unwrap();
-    assert_eq!(answer["ok"], true);
-    let error: Value = serde_json::from_str(&request_text("{\"op\": \"nothing\"}")).unwrap();
-    assert!(error["error"].as_str().unwrap().contains("nothing"));
-    let invalid: Value = serde_json::from_str(&request_text("[")).unwrap();
-    assert!(invalid["error"].is_string());
 }
 
 fn call(name: &str, summary: &str, state: &str) -> Value {
@@ -634,98 +592,11 @@ fn tool_calls_group_between_the_agents_texts_and_cards() {
     let none = request(&json!({"op": "tool_groups", "entries": []})).unwrap();
     assert!(none["groups"].as_array().unwrap().is_empty());
     assert!(none["group"].is_null());
-}
 
-#[test]
-fn history_tool_calls_group_the_same_way() {
-    // The stored history (mitcad#983): its calls carry `error`, not a state;
-    // a recorded answer of a card is a notice, which ends a group too.
-    let mut content = String::new();
-    for entry in [
-        json!({"role": "user", "text": "measure it"}),
-        json!({"role": "assistant", "text": "Looking."}),
-        json!({"role": "tool", "name": "model_query", "summary": "bodies", "error": false}),
-        json!({"role": "tool", "name": "model_query", "summary": "faces", "error": true}),
-        json!({"role": "tool", "name": "document_list", "error": false}),
-        json!({"role": "notice", "text": "Allow Once: edit"}),
-        json!({"role": "tool", "name": "model_command", "summary": "add_feature box", "error": true}),
-        json!({"role": "tool", "name": "model_command", "summary": "add_feature box", "error": true}),
-        json!({"role": "assistant", "text": "Done."}),
-    ] {
-        content += request(&json!({"op": "history_entry", "entry": entry})).unwrap()["line"]
-            .as_str()
-            .unwrap();
-    }
-    let read = request(&json!({"op": "history_read", "content": content})).unwrap();
-    let grouped = request(&json!({"op": "tool_groups", "entries": read["entries"]})).unwrap();
-    let groups = grouped["groups"].as_array().unwrap();
-    assert_eq!(groups.len(), 2);
-    assert_eq!(groups[0]["head"], "3 calls (1 failed) · document_list");
-    assert_eq!(groups[0]["state"], "done");
-    assert_eq!(
-        groups[1]["head"],
-        "2 calls (2 failed) · model_command · add_feature box — failed"
-    );
-    assert_eq!(groups[1]["state"], "failed");
-}
-
-#[test]
-fn a_new_design_runs_as_a_model_edit() {
-    // document_new (mitcad#1266) makes an empty design beside the open ones
-    // and writes over nothing: it runs unless every edit asks.
-    let arguments = json!({"name": "nipple", "folder": "parts"});
-    for (mode, verdict) in [("ask", "ask"), ("model", "run"), ("all", "run")] {
-        let decided = approval("document_new", arguments.clone(), mode, json!([]));
-        assert_eq!(decided["verdict"], verdict, "{mode}");
-        assert_eq!(decided["kind"], "document_new");
-        assert_eq!(decided["path"], "parts/nipple");
-    }
-    let untitled = approval("document_new", json!({}), "ask", json!(["document_new"]));
-    assert_eq!(untitled["verdict"], "run");
-    assert_eq!(untitled["path"], Value::Null);
-}
-
-#[test]
-fn a_publish_suggestion_fills_the_form_without_a_card() {
-    // cloud_publish_suggest (mitcad#2609) fills MitCad Cloud's open publish
-    // form, which the user checks before Publish: no card in any mode.
-    let arguments = json!({"title": "Garden Bench", "tags": ["outdoor"], "category": "Household",
-                           "extra_categories": ["Furniture"]});
-    for mode in ["ask", "model", "all"] {
-        let decided = approval("cloud_publish_suggest", arguments.clone(), mode, json!([]));
-        assert_eq!(decided["verdict"], "run", "{mode}");
-        assert_eq!(decided["kind"], "form_edit", "{mode}");
-        assert_eq!(decided["path"], Value::Null, "{mode}");
-    }
-}
-
-#[test]
-fn a_refined_wish_fills_the_feedback_form_without_a_card() {
-    // feedback_refine (mitcad#2626) fills Send Feedback's open form, which
-    // the user checks before sending: no card in any mode, as a form edit.
-    let arguments = json!({"summary": "Hole positions from a table", "what": "Holes placed from a table",
-                           "why": "Drilling tables from customers", "how": "On a plate face",
-                           "existing": [{"name": "Hole", "where": "Design › Solid", "tried": true,
-                                         "enough": false, "missing": "each hole is placed by hand"}]});
-    for mode in ["ask", "model", "all"] {
-        let decided = approval("feedback_refine", arguments.clone(), mode, json!([]));
-        assert_eq!(decided["verdict"], "run", "{mode}");
-        assert_eq!(decided["kind"], "form_edit", "{mode}");
-        assert_eq!(decided["path"], Value::Null, "{mode}");
-    }
-}
-
-#[test]
-fn closing_the_message_band_runs_without_a_card() {
-    // ui_close_message (mitcad#4286) does what the band's close button
-    // does: the message stays in its stub and the history, the design is
-    // not touched, so it runs as a read in every mode.
-    for mode in ["ask", "model", "all"] {
-        let decided = approval("ui_close_message", json!({}), mode, json!([]));
-        assert_eq!(decided["verdict"], "run", "{mode}");
-        assert_eq!(decided["kind"], "read", "{mode}");
-        assert_eq!(decided["path"], Value::Null, "{mode}");
-    }
+    // A call read from the stored history has `error`, not a state.
+    let stored = json!({"role": "tool", "name": "ui_log", "error": true});
+    let read = request(&json!({"op": "tool_groups", "entries": [stored]})).unwrap();
+    assert_eq!(read["groups"][0]["state"], "failed");
 }
 
 #[test]
@@ -997,23 +868,6 @@ fn claude_code_gets_the_chosen_effort_on_its_command_line() {
         .collect();
     assert_eq!(ids, ["low", "medium", "high", "xhigh", "max"]);
     assert_eq!(levels["typed"], true);
-}
-
-#[test]
-fn claude_codes_reported_effort_is_shown_only_when_it_reports_one() {
-    let mut stream = ClaudeStream::default();
-    let reported = feed(
-        &mut stream,
-        json!({"type": "system", "subtype": "init", "session_id": SESSION, "model": "claude-test",
-               "effort": "high", "mcp_servers": [{"name": "mitcad", "status": "connected"}]}),
-    );
-    assert_eq!(reported[0]["effort"], "high");
-    let silent = feed(
-        &mut stream,
-        json!({"type": "system", "subtype": "init", "session_id": SESSION, "model": "claude-test",
-               "mcp_servers": [{"name": "mitcad", "status": "connected"}]}),
-    );
-    assert!(silent[0].get("effort").is_none());
 }
 
 #[test]

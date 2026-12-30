@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/drawing-hide-bodies.mitcad-ui tools/ui-scripts/drawing-hide-bodies.json
 # Hide Body, Hide Component and Show Hidden in a drawing view's menu
 # (mitcad#6258) through the real UI, the shared input script
-# tools/ui-scripts/drawing-hide-bodies.mitcad-ui (also run by
-# tools/ui-windows-drawing-hide-bodies-test.ps1) on a design that
-# mitcad-cli makes (tools/ui-scripts/drawing-hide-bodies.json: a plate and
-# a pin in a base view with two projected views): the pin hidden in the
-# view clicked, in all the others and in all, shown again by its name and
-# by Show All, one undo step each; the plate's body hidden alone; both
-# bodies hidden by their edges picked with Ctrl+click (mitcad#6394).
+# tools/ui-scripts/drawing-hide-bodies.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/drawing-hide-bodies.json: a plate and a pin in a base
+# view with two projected views): the pin hidden in the view clicked, in all
+# the others and in all, shown again by its name and by Show All, one undo step
+# each; the plate's body hidden alone; both bodies hidden by their edges picked
+# with Ctrl+click (mitcad#6394).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drawing-hide-bodies-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drawing-hide-bodies.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drawing-hide-bodies.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/drawing-hide-bodies.mitcad-ui

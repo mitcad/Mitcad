@@ -3,10 +3,9 @@
 # (mitcad#6151, app/COMMANDS.md "The Simulate workspace: elastic supports,
 # point masses, liquids and areas"), the input script of
 # tools/ui-simulate-conditions-test.sh,
-# tools/ui-windows-simulate-conditions-test.ps1 and
-# tools/ui-macos-simulate-conditions-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-conditions.json (a 60 x 40 x 10
-# steel block with a circle sketched on its top):
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-conditions.json (a 60 x 40 x 10 steel block with a
+# circle sketched on its top):
 #
 #   1. a static study of the block;
 #   2. Elastic Support on a side face: 2000 N/mm in every direction;

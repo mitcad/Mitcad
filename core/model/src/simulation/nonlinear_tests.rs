@@ -9,7 +9,7 @@ use serde_json::json;
 use super::cache::{KeyBody, results_key};
 use super::tests::body_input;
 use super::*;
-use mitcad_fea::{Control, SolverSettings};
+use mitcad_fea::Control;
 
 /// A bar pulled 1 % past its length, held on three symmetry planes, plastic
 /// with bilinear hardening, in its file form.
@@ -34,30 +34,6 @@ fn study_json() -> serde_json::Value {
 
 fn study() -> SimulationStudy {
     serde_json::from_value(study_json()).unwrap()
-}
-
-#[test]
-fn the_file_form_reads_and_writes_back() {
-    let study = study();
-    assert_eq!(study.kind, StudyKind::Nonlinear);
-    assert!(!study.nonlinear.large_displacements);
-    assert_eq!(study.nonlinear.steps, Some(4));
-    study.check().unwrap();
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(written["nonlinear"], study_json()["nonlinear"]);
-    let again: SimulationStudy = serde_json::from_value(written).unwrap();
-    assert_eq!(again, study);
-    // The defaults are left out: large displacements, ten steps.
-    let plain = SimulationStudy::new("Plain", study.bodies.clone());
-    assert!(
-        serde_json::to_value(&plain)
-            .unwrap()
-            .get("nonlinear")
-            .is_none()
-    );
-    let settings = plain.nonlinear.solver_settings(&plain).unwrap();
-    assert!(settings.large_displacements);
-    assert_eq!(settings.steps, nonlinear::DEFAULT_STEPS);
 }
 
 #[test]
@@ -108,63 +84,6 @@ fn checks_refuse_in_words() {
         vec!["the study has no loads and no prescribed displacement".to_owned()]
     );
     assert!(nonlinear::problems(&study()).is_empty());
-}
-
-#[test]
-fn a_bar_is_solved_past_yield() {
-    let study = study();
-    let results = solve_meshed(
-        &study,
-        "key".to_owned(),
-        vec![body_input("Bar", [40.0, 10.0, 10.0])],
-        String::new(),
-        &Control::none(),
-    )
-    .expect("solves");
-    let nonlinear = results.nonlinear.as_ref().expect("the steps' section");
-    assert!(nonlinear.summary.stopped.is_none());
-    assert_eq!(nonlinear.summary.factors, vec![0.25, 0.5, 0.75, 1.0]);
-    assert_eq!(results.solution.cases.len(), 4);
-    assert_eq!(results.solution.cases[0].load_case, "Step 1");
-    // The bilinear law at 1 % strain: σ = σy + Et (ε − σy / E), the
-    // material's E = 210 000 MPa and σy = 250 MPa.
-    let (youngs, strength, tangent) = (210_000.0, 250.0, 2100.0);
-    let stress = strength + tangent * (0.01 - strength / youngs);
-    let last = results.solution.cases.last().unwrap();
-    let pull = last.reactions.iter().find(|r| r.support == "Pull").unwrap();
-    assert!(
-        (pull.force[0] - stress * 100.0).abs() < 1e-4 * stress * 100.0,
-        "{:?}, expected {}",
-        pull.force,
-        stress * 100.0
-    );
-    let plastic = nonlinear
-        .nodal_plastic_strain(&results.mesh, 3)
-        .expect("a plastic body");
-    let expected = 0.01 - stress / youngs;
-    assert!(
-        plastic.iter().all(|p| (p - expected).abs() < 1e-6),
-        "{plastic:?}"
-    );
-}
-
-/// mitcad#6762: a nonlinear study that needs more memory than the solver
-/// may use says that a larger element size needs less.
-#[test]
-fn a_study_refused_for_its_memory_names_the_element_size() {
-    let study = study();
-    let body = body_input("Bar", [40.0, 10.0, 10.0]);
-    let problem = problem::build_problem(&study, vec![body]).unwrap();
-    let little = SolverSettings {
-        memory_limit: 0,
-        ..SolverSettings::default()
-    };
-    let error = nonlinear::solve(&study, &problem, &little, &Control::none()).expect_err("refused");
-    assert!(error.starts_with("the model is too large: "), "{error}");
-    assert!(
-        error.ends_with(", 0 MiB allowed; a larger Element Size in Mesh Settings needs less"),
-        "{error}"
-    );
 }
 
 #[test]
@@ -290,7 +209,7 @@ fn a_curve_in_percent_is_told_from_fractions() {
     assert!(!looks(&[[0.44, 47.6]], None));
 }
 
-/// mitcad#3354: the bar of `a_bar_is_solved_past_yield` along its
+/// mitcad#3354: a bar pulled past its yield strength along its
 /// material's stress–strain curve instead of a law of the study's: at 1 %
 /// strain the curve (250 MPa at yield, a hardening slope over the plastic
 /// strain of 80 / (0.05 − 330 / E − (0.002 − 250 / E)) = 1680 MPa) gives

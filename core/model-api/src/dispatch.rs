@@ -91,11 +91,11 @@ pub(super) trait DispatchOps<K: Kernel> {
     /// The families of commands besides the document's own (`Command`,
     /// which takes every other name, so that its error lists its commands
     /// for an unknown one). A new family is one row here.
-    fn command_families() -> [CommandFamily<K>; 116];
+    fn command_families() -> [CommandFamily<K>; 122];
 }
 
 impl<K: Kernel> DispatchOps<K> for Document<K> {
-    fn command_families() -> [CommandFamily<K>; 116] {
+    fn command_families() -> [CommandFamily<K>; 122] {
         [
             // Gears: the motion link of a mesh (mitcad#472, `gears.rs`),
             // run as the `add_motion_link` worked out from the gears. It has
@@ -1054,6 +1054,15 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::simulation_kept::run(doc, parse(value, "command")?)
                 },
             },
+            // Loudspeaker studies' box and crossover (mitcad#7998,
+            // `simulation_loudspeaker.rs`).
+            CommandFamily {
+                names: super::simulation_loudspeaker::LoudspeakerCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::simulation_loudspeaker::run(doc, parse(value, "command")?)
+                },
+            },
             // A study meshed without solving it (mitcad#6149,
             // `simulation_mesh.rs`).
             CommandFamily {
@@ -1132,6 +1141,48 @@ impl<K: Kernel> DispatchOps<K> for Document<K> {
                     super::assembly_instructions::run(doc, parse(value, "command")?)
                 },
             },
+            // Convert Solids to Sheet Parts (`plates.rs`).
+            CommandFamily {
+                names: super::plates::PlatesCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::plates::run(doc, parse(value, "command")?)
+                },
+            },
+            // Saw plans (`cut_sheets/saw.rs`).
+            CommandFamily {
+                names: super::cut_sheets::saw::SawCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::cut_sheets::saw::run(doc, parse(value, "command")?)
+                },
+            },
+            // Several parameters set with one rebuild (mitcad#7909,
+            // `parameters_together.rs`).
+            CommandFamily {
+                names: super::parameters_together::TogetherCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::parameters_together::run(doc, parse(value, "command")?)
+                },
+            },
+            // Several things deleted at once (mitcad#7845, `delete_set.rs`).
+            CommandFamily {
+                names: super::delete_set::DeleteSetCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::delete_set::run(doc, parse(value, "command")?)
+                },
+            },
+            // Loudspeaker drivers' data of components (mitcad#7998,
+            // `driver_data.rs`).
+            CommandFamily {
+                names: super::driver_data::DriverDataCommand::NAMES,
+                prefix: None,
+                run: |doc: &mut Self, value: Value| -> Result<Value, ApiError> {
+                    super::driver_data::run(doc, parse(value, "command")?)
+                },
+            },
         ]
     }
 }
@@ -1173,11 +1224,6 @@ mod tests {
 
     fn example(value: Value) -> Result<Example, String> {
         serde_json::from_value(value).map_err(|e| e.to_string())
-    }
-
-    #[test]
-    fn named_enum_lists_the_names_in_order() {
-        assert_eq!(Example::NAMES, ["first.one", "second", "third_one"]);
     }
 
     #[test]

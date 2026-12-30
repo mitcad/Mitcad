@@ -57,6 +57,18 @@ RowDetails rowDetails(const JsonRunner& libraryRun, const RowDetailsRequest& req
 // Empty when it names none, or several.
 QString rowOfSearch(const QJsonObject& table, const QString& text);
 
+// The size a search starts Place Component with (mitcad#7929): rowOfSearch's
+// row, else of `found`, the rows library_search found by the size named
+// ("M5"): the only one, or the one most like the component's default row,
+// with `option` the only thing the search chose of it, the first option.
+// (A table chosen by its rows' names has no option to name.) Empty when the
+// search names no size.
+struct FoundRow {
+  QString row;
+  QString option;
+};
+FoundRow startRowOfSearch(const QJsonObject& table, const QString& text, const QStringList& found);
+
 // The one row of the component starred in the component picker that the
 // table has; empty for none or several.
 QString starredRow(const QJsonObject& table, const QList<PartStar>& stars, const QString& library,

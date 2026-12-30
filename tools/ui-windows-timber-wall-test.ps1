@@ -115,12 +115,12 @@ Ui-ExpectNew 'View hint Wall: Click where the wall ends, or press Enter: Length 
   'the end next, else Length square to the wall'
 Ui-Mark
 Ui-Step '3000 mm long'                   { Ui-TypeIn 'Panel Wall input frame_length' '3000' }
-Expect-Inspect 'Wall' @("frame wall Wall 2, wall 3000 ${Times} 2400 mm", "; Wall 2: from Wall 1's side, flush with end A (butt)",
+Expect-Inspect 'Wall' @("frame wall Wall 2, wall 3000 ${Times} 2400 mm", "; Wall 2: from Wall 1's side, flush with End A (butt)",
   '; corner butt', '; length typed') 'Wall 2 previewed flush with end A, the length typed'
 Ui-Mark
 Ui-Step 'Offset 600'                     { Ui-TypeIn 'Panel Wall input frame_offset' '600' }
 Ui-ExpectNew 'BUILD frame offset typed: from End A' 'the offset typed'
-Expect-Inspect 'Wall' @("; Wall 2: from Wall 1's side, 600 mm from end A (butt)") 'the preview 600 mm from end A'
+Expect-Inspect 'Wall' @("; Wall 2: from Wall 1's side, 600 mm from End A (butt)") 'the preview 600 mm from end A'
 Ui-Sync
 Ui-Mark
 Ui-Step 'the mouse over the wall'        { [UiInput]::Move($script:UiWindow, ($corner[0] + 40), $corner[1], 0x04) }
@@ -128,7 +128,7 @@ Ui-Step 'the mouse off the parts'        { Off-Parts (View-Area) }
 No-Inspect 'Wall' 'the preview stays where the offset put it while the mouse moves'
 Ui-Mark
 Ui-Step 'Offset 0'                       { Ui-TypeIn 'Panel Wall input frame_offset' '0' }
-Expect-Inspect 'Wall' @("; Wall 2: from Wall 1's side, flush with end A (butt)") 'Offset 0: flush with end A again'
+Expect-Inspect 'Wall' @("; Wall 2: from Wall 1's side, flush with End A (butt)") 'Offset 0: flush with end A again'
 $line = Ui-NewLines |
   Where-Object { $_.StartsWith('Inspect Wall: ') -and $_.Contains('; Wall 2: ') } | Select-Object -Last 1
 if ("$line" -notmatch ', (\d+) member\(s\) \(') { Ui-Fail "no member count in: $line" }
@@ -136,7 +136,7 @@ $previewed = [int]$Matches[1]
 Ui-Mark
 Ui-Step 'Place (Enter)'                  { Ui-Key 'Return' }
 Ui-ExpectNew 'Placed frame Wall 2 (wall, lead ' 'Wall 2 placed' 60
-Ui-ExpectNew "Frame junction: Wall 2: from Wall 1's side, flush with end A (butt)" 'Wall 2 placed flush with end A'
+Ui-ExpectNew "Frame junction: Wall 2: from Wall 1's side, flush with End A (butt)" 'Wall 2 placed flush with end A'
 $placed = [int](Ui-LastMatch '^Placed frame Wall 2 \(wall, lead [^)]*\): (\d+) member')
 if ($placed -ne $previewed) { Ui-Fail "Wall 2 placed $placed member(s), the preview showed $previewed" }
 if (@(New-Bodies).Count -lt $placed + 1) { Ui-Fail "no backing stud more in Wall 1 after Wall 2" }
@@ -150,7 +150,7 @@ Start-Picks
 $ends = @(Wall-Ends $wall1)
 if ($ends.Count -lt 1) { Ui-Fail "no end face of Wall 1 to click" }
 $end = $ends[0]
-Wall-From 'Wall 3' @($end[2], $end[3]) '2000' "from Wall 1's end B (butt corner)" 0
+Wall-From 'Wall 3' @($end[2], $end[3]) '2000' "from Wall 1's End B (butt corner)" 0
 Ui-Step 'Close (Escape)'                 { Ui-Key 'Escape' }
 
 # Lapped plates: an L corner near end B, a T mid-side (mitcad#493).
@@ -160,7 +160,7 @@ Start-Picks
 $sides = @(Wall-Sides $wall1)
 if ($sides.Count -lt 3) { Ui-Fail "only $($sides.Count) side face(s) of Wall 1 to click" }
 $right = $sides | Sort-Object { $_[2] } | Select-Object -Last 1
-Wall-From 'Wall 2' @($right[2], $right[3]) '3000' "an L corner at Wall 1's end B (lapped plates)" 1 'lapped'
+Wall-From 'Wall 2' @($right[2], $right[3]) '3000' "an L corner at Wall 1's End B (lapped plates)" 1 'lapped'
 Start-Picks
 $sides = @(Wall-Sides $wall1)
 if ($sides.Count -lt 3) { Ui-Fail "only $($sides.Count) side face(s) of Wall 1 to click" }

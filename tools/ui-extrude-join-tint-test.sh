@@ -5,12 +5,11 @@
 # check-all sources: tools/ui-scripts/extrude-join-tint.mitcad-ui tools/ui-scripts/extrude-join-tint.json
 # An Extrude Join's target body in the command's look (mitcad#2069, GitHub
 # mitcad/Mitcad#474) through the real UI, the shared input script
-# tools/ui-scripts/extrude-join-tint.mitcad-ui (also run by
-# app.ui-windows-extrude-join-tint and app.ui-macos-extrude-join-tint) on a
-# design that mitcad-cli makes (tools/ui-scripts/extrude-join-tint.json): a
-# block and a square on its top face. With Selection Through Bodies on, the
-# Join's target is tinted faintly, nearer its own color than the cut's red,
-# with no copy through the bodies, and the added material reads blue.
+# tools/ui-scripts/extrude-join-tint.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/extrude-join-tint.json): a block and a square on its
+# top face. With Selection Through Bodies on, the Join's target is tinted
+# faintly, nearer its own color than the cut's red, with no copy through the
+# bodies, and the added material reads blue.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-extrude-join-tint-test.sh
@@ -20,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-join-tint.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-join-tint.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/extrude-join-tint.mitcad-ui

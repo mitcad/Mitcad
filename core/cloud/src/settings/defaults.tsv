@@ -155,7 +155,7 @@ timeline/sketchSteps	in-place
 floating/timelineDragOut	true
 timeline/subcomponents	true
 start/compactList	false
-start/browseView	cards
+start/browseView	tree
 measure/show_other_unit	false
 measure/show_components	true
 curvatureComb/teeth	50
@@ -181,6 +181,7 @@ documents/quitOnLastClose	false
 documents/lockDesigns	true
 documents/idleMinutes	10
 documents/newDesignSave	ask
+documents/followInitialFolder	false
 documents/newDesignPreset	ask
 documents/groundFirstComponent	false
 documents/newDesignMaterial	mitcad/steel

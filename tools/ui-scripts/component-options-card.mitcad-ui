@@ -31,6 +31,10 @@
 #      dropped in at the origin: its row has the gear, Edit Options shows
 #      its form, Two cells there is kept with OK in one undo step (its
 #      Undo: edit-options-component.mitcad-ui).
+#   8. Its foot frame, hidden by the insert (Show Origins off), stays
+#      hidden in the view and in the Browser's menu over that change, which
+#      replaces the component, and over a second one (mitcad#7602); taken
+#      back and shown by Show Origins, it stays shown over the change.
 # Run by tools/ui-component-options-card-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
@@ -207,6 +211,8 @@ key Down
 wait-log "^Edit Options tried: Size = 'double'"
 wait-log '^Preview Edit Options: ok'
 wait-idle
+# No frame of a bin drawn in the preview (8.).
+expect-no-log '^Datum F[0-9]+ in O(?!1 at )[0-9/]+ at '
 mark
 click-logged '^Panel Edit Options OK at '
 wait-log "^Edit Options accepted: Size = 'double'"
@@ -214,3 +220,62 @@ wait-log "^Edit Options of .*: Size = 'double'"
 wait-idle
 expect-model-bodies 5 165916
 expect-undo-depth ${unchanged_placed} 1
+# 8. Nor after OK (the view logs where each datum it draws is; O1 is the
+#    baseplate, whose grid is shown).
+expect-no-log '^Datum F[0-9]+ in O(?!1 at )[0-9/]+ at '
+# A second size, from the row's menu.
+mark
+context-menu-logged '^Browser Root/${unchanged:re}:1 at ' 'Edit Options…'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Size at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Size
+key Up
+wait-log "^Edit Options tried: Size = 'single'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options of .*: Size = 'single'"
+wait-idle
+expect-model-bodies 5 128872
+expect-no-log '^Datum F[0-9]+ in O(?!1 at )[0-9/]+ at '
+# Both changes taken back: the bin as it was placed. Its menu offers Show
+# Origins, so they are hidden there too; chosen, the frame is drawn.
+command edit.undo
+wait-idle
+command edit.undo
+wait-idle
+expect-model-bodies 5 128872
+expect-undo-depth ${unchanged_placed} 0
+expect-no-log '^Datum F[0-9]+ in O(?!1 at )[0-9/]+ at '
+mark
+context-menu-logged '^Browser Root/${unchanged:re}:1 at ' 'In the View/Show Origins'
+wait-log '^Show Origins of '
+wait-log '^Datum F[0-9]+ in O(?!1 at )[0-9/]+ at ' 30
+wait-idle
+capture frame '^Datum (F[0-9]+) in O(?!1 at )[0-9/]+ at '
+# The change that replaces the bin again: the new one's frame is drawn, and
+# its menu offers Hide Origins.
+mark
+context-menu-logged '^Browser Root/${unchanged:re}:1 at ' 'Edit Options…'
+wait-log '^Command Edit Options started$'
+wait-log '^Edit Options form of '
+wait-log '^Parameter form Size at '
+wait-log '^Panel Edit Options OK at '
+wait-idle
+focus-widget parameterFormField_Size
+key Down
+wait-log "^Edit Options tried: Size = 'double'"
+wait-log '^Preview Edit Options: ok'
+wait-idle
+click-logged '^Panel Edit Options OK at '
+wait-log "^Edit Options of .*: Size = 'double'"
+wait-idle
+expect-model-bodies 5 165916
+wait-log '^Datum (?!${frame} )F[0-9]+ in O(?!1 at )[0-9/]+ at ' 30
+mark
+context-menu-logged '^Browser Root/${unchanged:re}:1 at ' 'In the View/Hide Origins'
+wait-log '^Hide Origins of '
+wait-idle

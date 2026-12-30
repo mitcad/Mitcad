@@ -48,7 +48,7 @@ fi
 MITCAD_TEST_EDGE_MM=$(awk -v ratio="$ratio" 'BEGIN { printf "%.6f", 0.2 / ratio }')
 export MITCAD_TEST_EDGE_MM
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-pick-short-edges.XXXXXX") || exit 1
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-pick-short-edges.XXXXXX") || exit 1
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The driver takes one step, or one event of a click or a typed text, a
 # tick; what a step waits for keeps its wait (wait-log, wait-idle, the

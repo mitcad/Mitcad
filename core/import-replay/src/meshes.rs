@@ -39,7 +39,7 @@
 //! [`StoredGeometry::take_meshes`]: crate::history::StoredGeometry::take_meshes
 
 use mitcad_dump::{ItemState, TimelineItem};
-use mitcad_model::{BaseInput, BodyUid, ComponentUid, FeatureUid, ImportBody};
+use mitcad_model::{BaseInput, BodyLooks, BodyUid, ComponentUid, FeatureUid, ImportBody};
 use serde_json::json;
 
 use crate::geom::mm;
@@ -514,15 +514,22 @@ impl<K: ImportKernel> Importer<'_, K> {
             let (records, _) = self.mesh_step_records(item);
             hide.extend(self.mesh_bodies_of(&records));
         }
+        // One command for them all (mitcad#6827).
+        let mut looks = BodyLooks::default();
         for uid in hide {
             if self.doc.body_shape(uid).is_none() || !self.doc.body_attributes(uid).visible {
                 continue;
             }
-            if let Err(e) = self.doc.set_body_visible(uid, false) {
+            if let Err(e) = looks.set_visible(self.doc, uid, false) {
                 self.report
                     .warnings
                     .push(format!("a converted mesh body could not be hidden: {e}"));
             }
+        }
+        if let Err(e) = self.doc.set_body_looks("Hide Converted Meshes", looks) {
+            self.report.warnings.push(format!(
+                "the converted mesh bodies could not be hidden: {e}"
+            ));
         }
     }
 }

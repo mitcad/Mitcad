@@ -6,13 +6,12 @@
 # check-all sources: tools/ui-scripts/measure-face-points.mitcad-ui tools/ui-scripts/measure-face-points.json
 # Measure's Points on Faces (mitcad#4114) through the real UI, in the
 # Floating and the Docked layout: the shared input script
-# tools/ui-scripts/measure-face-points.mitcad-ui (also run by
-# tools/ui-windows-measure-face-points-test.ps1) on the two joined spheres
-# mitcad-cli makes of tools/ui-scripts/measure-face-points.json. Two clicks
-# on the two curved faces read the Distance between the clicked points with
-# Δx, Δy and Δz, checked against the known coordinates; the third click
-# starts a new pair; the face under the pointer is not highlighted while
-# the filter is on, a mark follows the pointer instead.
+# tools/ui-scripts/measure-face-points.mitcad-ui on the two joined spheres
+# mitcad-cli makes of tools/ui-scripts/measure-face-points.json. Two clicks on
+# the two curved faces read the Distance between the clicked points with Δx, Δy
+# and Δz, checked against the known coordinates; the third click starts a new
+# pair; the face under the pointer is not highlighted while the filter is on, a
+# mark follows the pointer instead.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-measure-face-points-test.sh
@@ -22,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-measure-face-points.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-measure-face-points.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/measure-face-points.mitcad-ui
@@ -47,7 +46,10 @@ points() {
     "$name: two clicked points read their Distance, Δx, Δy and Δz; the third click starts a new pair"
 }
 
-points "Floating" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7777).
+if ui_layout_pass floating; then
+  points "Floating" --chrome=floating
+fi
 if ui_layout_part docked; then
   points "Docked" --chrome=docked
 fi

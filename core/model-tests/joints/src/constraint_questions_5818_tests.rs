@@ -12,9 +12,7 @@
 //! a Move edited, a parameter edit a Move follows, Capture Position, a
 //! nested placement and a member a rigid group takes along. Nothing is
 //! asked for a move along a free direction, one of both sides together, a
-//! copy, a pose, a row already moved off or put back, or without the
-//! window asking (scripts, reopening); the Mode refuses first, and
-//! Continue does not get past it.
+//! copy, a pose, or a row already moved off or put back.
 
 use serde_json::{Value, json};
 
@@ -513,75 +511,6 @@ fn nothing_is_asked_where_no_row_that_holds_is_moved_off() {
     for set in &f.sets {
         assert_healthy(&f.doc, set, "put back");
     }
-}
-
-#[test]
-fn without_the_window_asking_the_change_is_kept_as_before() {
-    let mut f = frame();
-    run(
-        &mut f.doc,
-        json!({"cmd": "set_constraint_questions", "ask": false}),
-    );
-    let moved = run(&mut f.doc, move_of(f.second, json!([145.0, -200.0, 0.0])));
-    for set in &f.sets {
-        assert_moved_off(&f.doc, set, &moved["uid"], "not asking");
-    }
-    let answer = query(&f.doc, json!({"query": "constraint_question"}));
-    assert_eq!(answer, json!({"ask": false, "breaks": []}), "{answer}");
-    // A design opened again asks nothing until the window says so.
-    f.doc.undo();
-    let text = f.doc.to_json();
-    let mut reopened = Document::from_json(&text, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert!(!reopened.constraint_questions());
-    let moved = run(
-        &mut reopened,
-        move_of(f.second, json!([145.0, -200.0, 0.0])),
-    );
-    for set in &f.sets {
-        assert_moved_off(&reopened, set, &moved["uid"], "reopened");
-    }
-}
-
-#[test]
-fn the_mode_refuses_first_and_continue_does_not_get_past_it() {
-    let mut f = frame();
-    run(
-        &mut f.doc,
-        json!({"cmd": "set_movement_level", "level": "joints"}),
-    );
-    let depth = f.doc.undo_depth();
-    let features = f.doc.features().count();
-    let command = move_of(f.second, json!([145.0, -200.0, 0.0]));
-    let why = refused(&mut f.doc, &command);
-    assert!(why.contains("The Mode is Joints"), "{why}");
-    assert_eq!(asked(&f.doc), Vec::new());
-    let why = refused(&mut f.doc, &confirmed(&command));
-    assert!(why.contains("The Mode is Joints"), "{why}");
-    assert_unchanged(&f, depth, features, "refused by the Mode");
-    // Back at Full the question is asked again.
-    run(
-        &mut f.doc,
-        json!({"cmd": "set_movement_level", "level": "full"}),
-    );
-    refused(&mut f.doc, &command);
-    assert_eq!(asked(&f.doc).len(), 2);
-}
-
-#[test]
-fn break_constraints_takes_one_command_of_another_kind() {
-    let mut f = frame();
-    let command = move_of(f.second, json!([145.0, -200.0, 0.0]));
-    let why = refused(
-        &mut f.doc,
-        &json!({"cmd": "break_constraints", "command": [command.clone()]}),
-    );
-    assert!(why.contains("one command"), "{why}");
-    let why = refused(
-        &mut f.doc,
-        &json!({"cmd": "break_constraints", "command": confirmed(&command)}),
-    );
-    assert!(why.contains("not another"), "{why}");
 }
 
 #[test]

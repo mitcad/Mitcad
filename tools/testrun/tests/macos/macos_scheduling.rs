@@ -115,14 +115,7 @@ mitcad_macos_headless_tests()
                 })
             })
             .count();
-        assert_eq!(
-            harnesses,
-            if setting == "ON" {
-                if headless == "ON" { 3 } else { 4 }
-            } else {
-                0
-            }
-        );
+        assert_eq!(harnesses, if setting == "ON" { 2 } else { 0 });
         let offscreen = tests
             .iter()
             .filter(|t| {
@@ -134,10 +127,10 @@ mitcad_macos_headless_tests()
                 })
             })
             .count();
-        // MacUiTests registers seventeen component workflows and fourteen
-        // offscreen Projects layouts. Selection lives in another module;
-        // timber remains a desktop workflow even when headless is enabled.
-        assert_eq!(offscreen, if headless == "ON" { 31 } else { 0 });
+        // MacUiTests registers seven component workflows. Selection lives in
+        // another module; timber remains a desktop workflow even when
+        // headless is enabled.
+        assert_eq!(offscreen, if headless == "ON" { 7 } else { 0 });
         let timber = tests
             .iter()
             .find(|t| t["name"] == "app.ui-macos-timber-seating")

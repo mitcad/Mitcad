@@ -255,6 +255,24 @@ pub struct ManifestComponent {
     /// with [`super::piping`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub piping: Option<serde_json::Value>,
+    /// Metric, inch or both (mitcad#7713), for the pickers' Units filter;
+    /// left out: read from its standards and keywords
+    /// ([`Manifest::unit_system_of`]).
+    #[serde(
+        default,
+        deserialize_with = "super::units::unit_system_field",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub unit_system: Option<super::units::UnitSystem>,
+    /// Which part of the world its standards are of (mitcad#7833), for the
+    /// pickers' Standards filter; left out: read from the standards it and
+    /// its rows name ([`ManifestComponent::regions`]).
+    #[serde(
+        default,
+        deserialize_with = "super::regions::standards_regions_field",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub standards_regions: Option<Vec<super::regions::Region>>,
 }
 
 /// A manifest's `non_printable` (mitcad#2214): `true` or `false`; any
@@ -461,6 +479,10 @@ pub struct Manifest {
         skip_serializing_if = "Option::is_none"
     )]
     pub not_sectioned: Option<bool>,
+    /// Ways of joining two profiles (mitcad#7472, [`super::connections`]),
+    /// kept as they are written.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub connections: Vec<serde_json::Value>,
 }
 
 /// A material or print profile a manifest lists (mitcad#640): its id and
@@ -834,6 +856,8 @@ impl Manifest {
             // Piping components (mitcad#7161).
             super::piping::check_component(c, &label, &mut out);
         }
+        // Ways of joining profiles (mitcad#7472).
+        super::connections::check(self, &mut out);
         self.supplier_problems(&mut out);
         // Materials and print profiles (mitcad#640): files in their
         // folders, each id once per list.
@@ -1008,19 +1032,4 @@ impl Manifest {
 
 fn is_non_standard_tag(standard: &str) -> bool {
     mitcad_model::library::is_non_standard(standard)
-}
-
-/// Words of a search: lowercase, split at spaces.
-pub fn search_words(text: &str) -> Vec<String> {
-    text.split_whitespace().map(str::to_lowercase).collect()
-}
-
-/// Whether every word is in one of the texts (case-insensitive).
-pub fn matches(words: &[String], texts: &[&str]) -> bool {
-    let haystack: String = texts
-        .iter()
-        .map(|t| t.to_lowercase())
-        .collect::<Vec<_>>()
-        .join("\n");
-    words.iter().all(|w| haystack.contains(w.as_str()))
 }

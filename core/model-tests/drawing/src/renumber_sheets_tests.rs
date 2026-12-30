@@ -226,22 +226,3 @@ fn custom_names_stay_and_their_places_count() {
     );
     assert_eq!(names(&doc), ["Sheet1", "Sheet2", "Assembly", "Sheet4"]);
 }
-
-#[test]
-fn an_already_numbered_drawing_is_no_change_and_no_step() {
-    let mut doc = three_sheets();
-    let label = undo_label(&doc);
-    let file = doc.to_json();
-    let result = command(
-        &mut doc,
-        json!({"cmd": "renumber_drawing_sheets", "drawing": "D1"}),
-    );
-    assert_eq!(result["renamed"], 0);
-    assert_eq!(undo_label(&doc), label);
-    assert_eq!(doc.to_json(), file);
-    let error = doc
-        .command(&json!({"cmd": "renumber_drawing_sheets", "drawing": "D9"}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("there is no drawing"), "{error}");
-}

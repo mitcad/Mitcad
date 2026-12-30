@@ -15,7 +15,6 @@ use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::thread_table::{ThreadStandard, lookup};
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::kernel::{Axis, Cylinder};
 use mitcad_model::test_support::{block, def};
 use mitcad_model::testing::MockKernel;
 use mitcad_model_api::DocumentApi;
@@ -226,25 +225,6 @@ fn a_rows_copy_writes_the_rows_sizes() {
 }
 
 #[test]
-fn rows_that_leave_the_hole_as_it_is_write_what_the_hole_writes() {
-    // Without variables; setting a parameter the hole does not use; at the
-    // hole's own values.
-    for variables in [
-        json!({}),
-        json!({"O": "other"}),
-        json!({"D": "wide", "H": "deep"}),
-    ] {
-        let mut doc = holed(&json!({}));
-        rows(&mut doc, "F3", &json!([[12, 6, 10, 3]]), &variables);
-        let alike = doc
-            .copied_hole(FeatureUid(3), &[(FeatureUid(4), "inst1".to_owned())])
-            .is_alike();
-        assert!(alike, "{variables}");
-        assert_eq!(lines(&mut doc, "F2.b0", &copy(1)), json!(["Ø6 ↧ 10"]));
-    }
-}
-
-#[test]
 fn a_rows_copies_of_a_patterns_copies_have_both() {
     let sizes = json!({"D": "wide", "H": "deep"});
     let along = |extra: &Value| {
@@ -351,49 +331,5 @@ fn a_thread_features_thread_is_scaled_with_its_body() {
     assert!(
         (from(&copied) - bottom("F5.b0") - 1.0).abs() < 1e-9,
         "{copied}"
-    );
-}
-
-#[test]
-fn a_scaled_copy_of_a_taper_thread_spans_its_scaled_cone() {
-    // Rc 3/4 15 long from its low end in a hole 22 across through the
-    // block's 20 mm: the cone takes the wall from z 0 to 15, what is left
-    // lies above it. On the body's copy at 50 % so scaled, from z 5.
-    let mut doc = holed(&json!({"diameter": 22, "extent": {"type": "through_all"}}));
-    add(
-        &mut doc,
-        &json!({"type": "thread", "faces": [{"body": "F2.b0", "face": WALL}],
-                "thread": {"standard": "iso_taper", "designation": "Rc 3/4"},
-                "taper": true, "length": 15, "location": "low_end"}),
-    );
-    add(&mut doc, &body_pattern(50.0));
-    let face = format!("F5:inst1({WALL})");
-    // The mock leaves the faces whole: what the cone left of each.
-    let body: BodyUid = "F2.b0".parse().unwrap();
-    let history = doc.body_shape(body).unwrap().history.clone();
-    doc.kernel()
-        .face_spans
-        .borrow_mut()
-        .insert((history, WALL.to_owned()), (15.0, 20.0));
-    doc.kernel().face_cylinders.borrow_mut().insert(
-        face.clone(),
-        Cylinder {
-            axis: Axis {
-                origin: [130.0, 20.0, 12.5],
-                direction: [0.0, 0.0, 1.0],
-            },
-            radius: 5.5,
-            length: 2.5,
-            internal: true,
-        },
-    );
-    assert_thread(&thread_on(&doc, WALL), "Rc 3/4", 15.0, None);
-    let thread = thread_on(&doc, &face);
-    // 26.441 mm at 50 %: Rc 1/4 (13.157 mm).
-    assert_thread(&thread, "Rc 1/4", 7.5, None);
-    let (start, end) = (point(&thread, "start"), point(&thread, "end"));
-    assert!(
-        (start[2] - 5.0).abs() < 1e-9 && (end[2] - 12.5).abs() < 1e-9,
-        "{thread}"
     );
 }

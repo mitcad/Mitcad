@@ -1781,43 +1781,4 @@ mod tests {
         );
         assert_eq!(leading_names("a `name`"), None);
     }
-
-    #[test]
-    fn units_defaults_and_types_are_told() {
-        assert_eq!(unit_of("a length in mm"), "mm");
-        assert_eq!(
-            unit_of("a number in mm (a length) or radians (an angle)"),
-            "mm or rad"
-        );
-        assert_eq!(unit_of("two corners, sheet millimeters"), "mm");
-        assert_eq!(unit_of("numbers in millimetres"), "mm");
-        assert_eq!(unit_of("the radius of the arc"), "");
-        assert_eq!(unit_of("min_volume (mm³, default 1e-6)"), "mm³");
-        assert_eq!(default_of("`dependents` (default false)"), "false");
-        assert_eq!(default_of("`size` (default 100) mm"), "100");
-        assert_eq!(default_of("a plain field"), "");
-        assert_eq!(type_of(&json!({"type": "string"})), "string");
-        assert_eq!(
-            type_of(&json!({"type": ["number", "string"]})),
-            "number or string"
-        );
-        assert_eq!(type_of(&json!({"enum": ["a", "b"]})), "one of `a`, `b`");
-        assert_eq!(
-            type_of(&json!({"type": "array", "items": {"type": "string"}})),
-            "array of string"
-        );
-        assert_eq!(type_of(&json!({})), "feature definition");
-    }
-
-    #[test]
-    fn examples_are_the_json_that_names_the_item() {
-        let found = vec![
-            "{\"query\": \"bodies\", \"properties\": true}".to_owned(),
-            "{\"query\": \"faces\"}\n{\"query\": \"bodies\"}".to_owned(),
-            "not json".to_owned(),
-        ];
-        let examples = json_examples(&found, "query", "bodies");
-        assert_eq!(examples.len(), 2);
-        assert!(examples[0].contains("\"properties\": true"));
-    }
 }

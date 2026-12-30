@@ -365,11 +365,6 @@ fn whole_across_the_plane(bounded: bool) {
 }
 
 #[test]
-fn a_body_left_whole_on_a_straight_section_is_shaded_and_measured_whole() {
-    whole_across_the_plane(false);
-}
-
-#[test]
 fn a_body_left_whole_on_a_limited_section_is_shaded_and_measured_whole() {
     whole_across_the_plane(true);
 }

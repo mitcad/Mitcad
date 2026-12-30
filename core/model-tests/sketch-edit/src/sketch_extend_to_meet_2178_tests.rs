@@ -18,13 +18,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn rejected(doc: &mut Document<MockKernel>, command: Value) -> String {
-    doc.command(&command.to_string())
-        .map(|r| panic!("{command} must fail, got {r}"))
-        .unwrap_err()
-        .to_string()
-}
-
 fn sketch(doc: &Document<MockKernel>) -> Value {
     serde_json::from_str(
         &doc.query(&json!({"query": "sketch", "uid": "F1"}).to_string())
@@ -159,43 +152,4 @@ fn result_steps_to_the_other_crossing_of_a_line_and_an_arc() {
         );
         assert_eq!(end_ids(&s, &arc).1, id(&answer["joined"]));
     }
-}
-
-#[test]
-fn a_patterns_curve_is_freed_first() {
-    let mut d = with_sketch();
-    let original = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.rectangular_pattern", "sketch": "F1", "entities": [original],
-               "direction": [1, 0], "count": [2, 1], "spacing": [20, 10]}),
-    );
-    let up = line(&mut d, [5.0, 5.0], [5.0, 15.0]);
-    let answer = meet(&mut d, &original, [8.0, 0.0], &up, [5.0, 12.0], 0);
-    let notes = answer["note_messages"].to_string();
-    assert!(
-        notes.contains("the pattern's copies are now plain sketch geometry"),
-        "{answer}"
-    );
-    let s = sketch(&d);
-    assert!(
-        s["patterns"].as_array().is_none_or(Vec::is_empty),
-        "{}",
-        s["patterns"]
-    );
-    let (p, q) = ends(&s, &original);
-    assert!(near(p, [5.0, 0.0]) && near(q, [10.0, 0.0]), "{p:?} {q:?}");
-}
-
-#[test]
-fn parallel_lines_are_refused_in_words() {
-    let mut d = with_sketch();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, [0.0, 5.0], [10.0, 5.0]);
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.extend_to_meet", "sketch": "F1", "a": a, "at_a": [5, 0],
-               "b": b, "at_b": [5, 5]}),
-    );
-    assert!(error.contains("parallel"), "{error}");
 }

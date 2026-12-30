@@ -1,15 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Preferences › Assembly's table Circuit boards' 3D model folders
 # (mitcad#3110, mitcad#3151), the shared input script of
-# tools/ui-board-model-folders-test.sh (Linux) and
-# tools/ui-macos-board-model-folders-test.sh (macOS), on fresh settings and
-# a synthetic board written for the test
+# tools/ui-board-model-folders-test.sh (Linux), on fresh settings and a
+# synthetic board written for the test
 # (tools/ui-scripts/board-model-folders/sensor.kicad_pcb, copied into
 # ${MITCAD_TEST_WORK}) whose one footprint, U1, takes its 3D model from
-# ${ACME_3DMODELS}/Sensor.3dshapes/sensor.step: a variable of the user's
-# own that is not in the environment, so only the table gives it a folder
-# (${MITCAD_TEST_WORK}/acme-models, where the runner put the synthetic
-# STEP file):
+# ${ACME_3DMODELS}/Sensor.3dshapes/sensor.step: a variable of the user's own
+# that is not in the environment, so only the table gives it a folder
+# (${MITCAD_TEST_WORK}/acme-models, where the runner put the synthetic STEP
+# file):
 #   1. Add… chooses that folder in Qt's folder dialog (the runner starts
 #      MitCad with --no-native-dialogs) and starts the row's Variable
 #      cell; ACME_3DMODELS typed there, Preferences closed (OK, or ctrl+w

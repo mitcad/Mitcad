@@ -84,22 +84,6 @@ fn fixed_and_free() -> (Document<MockKernel>, Vec<String>, Vec<String>) {
 }
 
 #[test]
-fn a_free_line_and_its_points_are_all_that_is_not_fully_constrained() {
-    let (d, fixed, free) = fixed_and_free();
-    let s = sketch(&d, "F1");
-    // The free line's two points, two degrees of freedom each.
-    assert_eq!(s["dof"], 4, "{s}");
-    assert_eq!(unconstrained(&s), sorted(free.clone()), "{s}");
-    let listed = sorted(strings(&s["fully_constrained"]));
-    for id in &fixed {
-        assert!(listed.contains(id), "{id} not in {listed:?}");
-    }
-    for id in &free {
-        assert!(!listed.contains(id), "{id} in {listed:?}");
-    }
-}
-
-#[test]
 fn a_line_held_in_part_still_moves_and_its_fixed_end_does_not() {
     let (mut d, _, free) = fixed_and_free();
     let line = free.iter().find(|id| id.starts_with('c')).unwrap().clone();

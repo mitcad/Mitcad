@@ -23,9 +23,7 @@
 # Windows' session 0 paints a widget only when it is grabbed: the Model
 # tab's place is known once screenshot-widget painted it.
 # Run in the Floating and the Docked layout by
-# tools/ui-symbols-drawing-test.sh (Linux),
-# tools/ui-windows-symbols-drawing-test.ps1 (Windows) and
-# tools/ui-macos-symbols-drawing-test.sh (macOS).
+# tools/ui-symbols-drawing-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

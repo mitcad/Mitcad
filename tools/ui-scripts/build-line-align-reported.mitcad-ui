@@ -1,0 +1,164 @@
+# SPDX-License-Identifier: MIT
+# Align picked in the view (mitcad#7752) on the reported design of cloud
+# report 2683 (a private test file): a frame's sketches, one 80 x 40 x 2
+# tube placed already along a line of Sketch3, and lines of 500 mm down
+# from the corners, in Sketch3 on X 2800 and in Sketch2 on X 0.
+#   1. Preferences › Sketch › Hide a sketch when a feature uses it: None.
+#   2. Profile, Along sketch lines, the reported line: the preview shows
+#      seven points on the tube's section, the middle one chosen; resting on
+#      one names it. A click on the point of Corner: left, under chooses it
+#      in Align and moves the preview, the line still picked; a choice in
+#      the list moves the chosen point, and a click takes it back.
+#   3. Place, a 100 x 50 x 4 tube, the size the tool starts with: its axis
+#      25 mm under the sketch's plane and 50 mm beside the line; Sketch3
+#      still shown.
+#   4. A line of Sketch2, seen square to its plane, where two points lie at
+#      one place: a press held still lists both, nearest first, and the
+#      release chooses none; the second row chooses the one behind, Corner:
+#      right, under. Placed so, and so again after Undo and Redo; both
+#      sketches still shown after Close.
+#   5. Sketch2's eye in the Browser, its folder unfolded, hides it.
+# Run by tools/ui-build-line-align-reported-test.sh.
+expect-ever 'View area' 60
+wait-idle 60
+window-resize 1400 940
+wait-idle
+
+# 1. None in Preferences › Sketch.
+mark
+command tools.preferences.sketch
+focus-dialog '^(Preferences|Settings)$'
+wait-idle
+focus-widget hideUsedSketches
+key Home
+expect-widget-property hideUsedSketches currentIndex 0
+focus-widget preferencesSearch
+key Return
+focus-main
+wait-log '^Preferences: hide a sketch when a feature uses it none$'
+wait-idle
+
+# 2. The reported line, its section's points.
+expect-feature-shown Sketch3 yes
+expect-feature-shown Sketch2 yes
+mark
+command build.profile
+wait-log '^BUILD profile starts with ' 60
+wait-idle
+mark
+qt-choice input_profile_how 'Along sketch lines: a profile on each line'
+wait-log '^Message band: hint Profile: select Lines[.]' 30
+wait-idle
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+view-look -1,-0.6,-0.8
+wait-idle
+mark
+view-frame-box 2700,-520,-120 2880,20,120
+wait-idle
+click-logged '^Sketch entity F19/c4 at '
+wait-log '^BUILD profile along sketch lines: .*c4.* picked$' 30
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 500[.]0 mm .*align center, ' 60
+wait-log '^Manipulator Profile lines_align[.]0 at ' 30
+wait-log '^Manipulator Profile lines_align[.]1 [(]off[)] at '
+wait-log '^Manipulator Profile lines_align[.]2 [(]off[)] at '
+wait-log '^Manipulator Profile lines_align[.]3 [(]off[)] at '
+wait-log '^Manipulator Profile lines_align[.]4 [(]off[)] at '
+wait-log '^Manipulator Profile lines_align[.]5 [(]off[)] at '
+wait-log '^Manipulator Profile lines_align[.]6 [(]off[)] at '
+wait-idle
+mark
+tooltip-logged '^Manipulator Profile lines_align[.]5 [(]off[)] at '
+wait-log '^Target tooltip Profile lines_align[.]5: Corner: left, under$'
+mark
+click-logged '^Manipulator Profile lines_align[.]5 [(]off[)] at '
+wait-log '^BUILD profile align picked in the view: left_below$' 30
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 500[.]0 mm .*align left_below, ' 60
+wait-log '^Manipulator Profile lines_align[.]5 at ' 30
+wait-idle
+expect-widget-property input_lines_align currentText 'Corner: left, under'
+expect-no-log '^BUILD profile along sketch lines: .* picked$'
+mark
+qt-choice input_lines_align 'Corner: right, on top'
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], .*align right_above, ' 60
+wait-log '^Manipulator Profile lines_align[.]4 at ' 30
+wait-idle
+mark
+click-logged '^Manipulator Profile lines_align[.]5 [(]off[)] at '
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], .*align left_below, ' 60
+wait-idle
+
+# 3. Placed as previewed.
+capture-undo-depth start
+mark
+key Return
+wait-log '^Placed .* as RHS 100x50x4 L=500 .*; 1 profile[(]s[)] along sketch lines' 60
+wait-idle 30
+expect-undo-depth ${start} 1
+capture-model-number x '{"query":"components"}' occurrences.1.children.0.world.0.3
+expect-near ${x} 2775
+capture-model-number z '{"query":"components"}' occurrences.1.children.0.world.2.3
+expect-near ${z} -50
+expect-feature-shown Sketch3 yes
+
+# 4. Two points at one place, on a line of Sketch2.
+mark
+click-logged '^Panel Profile input lines_pick at '
+wait-idle
+view-look 1,-0.6,-0.8
+wait-idle
+mark
+view-frame-box -80,-520,-120 80,20,120
+wait-idle
+click-logged '^Sketch entity F17/c2 at '
+wait-log '^BUILD profile along sketch lines: .*c2.* picked$' 30
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], lengths 500[.]0 mm .*align left_below, ' 60
+wait-log '^Manipulator Profile lines_align[.]5 at ' 30
+wait-idle
+mark
+view-look 1,0,0
+wait-idle
+view-frame-box -80,-520,-120 80,20,120
+wait-log '^Manipulator Profile lines_align[.]6 [(]off[)] at ' 30
+wait-idle
+mark
+hold-logged '^Manipulator Profile lines_align[.]6 [(]off[)] at '
+wait-log '^Pick list at [0-9]+,[0-9]+: 2 items: Profile lines_align[.]4 \[Corner: right, on top\]; Profile lines_align[.]6 \[Corner: right, under\]$'
+wait-idle
+expect-no-log '^BUILD profile align picked in the view: '
+click-logged '^Pick list row 2 Profile lines_align[.]6 '
+wait-log '^BUILD profile align picked in the view: right_below$' 30
+wait-log '^Inspect Profile: along sketch lines: 1 profile[(]s[)], .*align right_below, ' 60
+wait-idle
+mark
+key Return
+wait-log '^Placed .* as RHS 100x50x4 L=500 .*; 1 profile[(]s[)] along sketch lines' 60
+wait-idle 30
+expect-undo-depth ${start} 2
+key Escape
+wait-idle
+capture-model-number x '{"query":"components"}' occurrences.2.children.0.world.0.3
+expect-near ${x} -25
+command edit.undo
+wait-idle 30
+expect-undo-depth ${start} 1
+command edit.redo
+wait-idle 30
+expect-undo-depth ${start} 2
+capture-model-number x '{"query":"components"}' occurrences.2.children.0.world.0.3
+expect-near ${x} -25
+capture-model-number z '{"query":"components"}' occurrences.2.children.0.world.2.3
+expect-near ${z} 50
+expect-feature-shown Sketch3 yes
+expect-feature-shown Sketch2 yes
+
+# 5. Hidden by hand.
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser eye Root/Sketches/Sketch2 at ' 20
+wait-idle
+click-logged '^Browser eye Root/Sketches/Sketch2 at '
+wait-idle 30
+expect-feature-shown Sketch2 no
+expect-feature-shown Sketch3 yes
+expect-never 'TestDriver: FAIL'

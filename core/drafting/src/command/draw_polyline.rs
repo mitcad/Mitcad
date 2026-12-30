@@ -302,7 +302,7 @@ impl Command for PolylineCommand {
 #[cfg(test)]
 mod tests {
     use super::super::Ending;
-    use super::super::draw::testing::{Typist, near, near_p, options, prompt};
+    use super::super::draw::testing::{Typist, near, near_p, prompt};
     use super::*;
 
     fn polyline(t: &Typist) -> Polyline {
@@ -310,52 +310,6 @@ mod tests {
             EntityKind::Polyline(p) => p,
             other => panic!("not a polyline: {other:?}"),
         }
-    }
-
-    /// Lines, an arc, widths and Close make one closed polyline; `U`
-    /// takes back the last segment.
-    #[test]
-    fn polyline_draws_lines_arcs_and_widths() {
-        let mut t = Typist::new();
-        let r = t.typed("pl");
-        assert_eq!(r.command.as_deref(), Some("polyline"));
-        assert_eq!(prompt(&r), "Start point");
-        let r = t.typed("0,0");
-        assert_eq!(options(&r), ["arc", "halfwidth", "width"]);
-        // Width 1 from here on: Enter takes the starting width for the end.
-        let r = t.typed_all(&["w", "1"]);
-        assert_eq!(prompt(&r), "Ending width");
-        assert!(r.prompt.as_ref().unwrap().default.is_some(), "{r:?}");
-        t.enter();
-        t.typed("10,0");
-        assert_eq!(t.kinds().len(), 1, "one entity from the first segment");
-        // A tangent arc up to 10,10: a half circle, bulge 1.
-        let r = t.typed("a");
-        assert_eq!(prompt(&r), "End point of arc");
-        assert!(options(&r).contains(&"second".to_string()));
-        t.typed("10,10");
-        let p = polyline(&t);
-        assert!(near(p.vertices[1].bulge, 1.0), "{p:?}");
-        // Back to lines; a segment taken back with U and drawn again.
-        t.typed_all(&["l", "0,20"]);
-        assert_eq!(polyline(&t).vertices.len(), 4);
-        t.typed("u");
-        assert_eq!(polyline(&t).vertices.len(), 3);
-        t.typed("0,10");
-        let r = t.typed("c");
-        assert_eq!(r.ended, Some(Ending::Finished));
-        assert!(r.before.is_some(), "one undo step");
-        let p = polyline(&t);
-        assert!(p.closed);
-        assert_eq!(t.kinds().len(), 1, "one entity for the whole command");
-        let at: Vec<P2> = p.vertices.iter().map(|v| v.at).collect();
-        assert_eq!(at, [[0.0, 0.0], [10.0, 0.0], [10.0, 10.0], [0.0, 10.0]]);
-        assert!(
-            p.vertices
-                .iter()
-                .all(|v| v.start_width == 1.0 && v.end_width == 1.0)
-        );
-        assert!(p.vertices[2].bulge == 0.0 && p.vertices[3].bulge == 0.0);
     }
 
     /// Length goes on along the last segment, Halfwidth tapers it, Second

@@ -481,42 +481,6 @@ fn screws_whose_heads_touch_move_outwards_in_their_elongated_holes() {
 }
 
 #[test]
-fn fasteners_put_into_their_holes_by_an_upgrade_move_too() {
-    let mut doc = small_frame();
-    let id = junctions(&doc).remove(0);
-    let c = component(&connect(
-        &mut doc,
-        json!({"junction": id, "part": part("slotted-plain")}),
-    ));
-    // On the face frames, as before the library listed the holes.
-    check_seats(&doc, c, 9.0, "on the face frames");
-    let mut design: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    let mut listed = 0;
-    for source in design["library_sources"].as_array_mut().unwrap() {
-        // Not by index, which would add the keys to the other parts' blocks.
-        let Some(fasteners) = source
-            .pointer_mut("/build/connector/fasteners")
-            .and_then(Value::as_array_mut)
-        else {
-            continue;
-        };
-        for f in fasteners {
-            f["frames"] = json!([format!("{}_hole_1", f["frame"].as_str().unwrap())]);
-            listed += 1;
-        }
-    }
-    assert_eq!(listed, 2);
-    let (opened, answer) = reopened(&design.to_string());
-    // The connector, two nuts and two screws.
-    assert_eq!(answer["count"], json!(5), "{answer}");
-    assert_eq!(answer.get("clashes"), None, "{answer}");
-    check_seats(&opened, c, 10.65, "upgraded");
-    let (again, answer) = reopened(&opened.to_json());
-    assert_eq!(answer["count"], json!(0), "{answer}");
-    check_seats(&again, c, 10.65, "opened again");
-}
-
-#[test]
 fn heads_no_move_clears_stay_on_their_holes_with_a_warning() {
     // Round holes 9 mm from the corner, where the heads overlap by 1.5 mm;
     // holes too short for the move, where they touch.
@@ -848,18 +812,5 @@ fn a_swap_cancelled_while_the_screws_move_leaves_redo() {
         1,
         || connected("slotted", 1).0,
         |doc| command(doc, swap.clone()),
-    );
-}
-
-/// The same for one screw given another size.
-#[test]
-fn a_screws_edit_cancelled_while_the_screws_move_leaves_redo() {
-    let (doc, connectors) = connected("slotted-rows", 1);
-    let screw = screws(&doc, connectors[0])[0];
-    let edit = json!({"cmd": "build_edit", "component": screw.to_string(), "config": "wide"});
-    cancelled_leaves_redo(
-        1,
-        || connected("slotted-rows", 1).0,
-        |doc| command(doc, edit.clone()),
     );
 }

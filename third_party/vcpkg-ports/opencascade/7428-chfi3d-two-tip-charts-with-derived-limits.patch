@@ -1,0 +1,420 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+The walk over both tips of a ball or another closed surface of revolution
+(patches 6310 and 6344): limits that are derived (mitcad#7428).
+
+The two charts took limits that nothing said the reason of. Each is one of those
+below now, or gone. The walk and its far point are the same, and so are its results
+but for bodies at the limit of the growth below, and of a brimmed body with its seam
+on the side cut away, wrong at some radii with and without this, which radii those are
+(section 7428 of the tests' notes).
+
+The limits. eps is the doubles' 2.2e-16; the far point is the one a chart sees its
+ball from.
+- The chart ends 9 degrees from the far point (ChFi3d_BallChart::Extent, as
+  before). Measured with the far point moved to the contact and a chart that goes
+  on to it: roundings over both tips are right within 1e-7 of their volume with it
+  3 degrees away, and at 2 degrees a ball has none (another surface at 1). 9 is
+  three times that.
+- A far point is taken where the guide stays 26 degrees from it (THE_CLEAR; it was
+  25.8). The contact lies off the guide, on a ball rounded with a tenth of its
+  radius by up to 20.6 degrees (measured beside bores): with the 3 above that is
+  23.6, and 2.4 are to spare. Where a larger radius brings the contact nearer than
+  3 there is no rounding, and no wrong one. An edge between a ball and a plane
+  stays 90 degrees and more from one of the two points square to the plane, and its
+  contact, when it runs over a pole of a ball that keeps both, no nearer to that
+  one than the edge is to the other. So no plane comes near the 26, and one comes
+  near the 3 only where it cuts off less than 0.0014 of the radius. An edge comes
+  under 26 only when it winds all over the ball; it is walked round one tip then,
+  as before.
+- A sum of the guide's directions no longer than Precision::Angular for each of
+  them is rounding and has no direction (it was 1e-3); of far points as good as
+  each other within Precision::Angular the first is taken (it was 1e-3). Any of
+  them is right: this only keeps rounding from choosing.
+- The far point may be a pole (it was refused within 0.1 of the axis). X is made
+  square to it by a product, which loses nothing close to it, and from the pole
+  itself any X will do. At the second tip of another surface the far point's w is
+  infinite: the tips change places then. No body reaches that one: the edge is a
+  circle round the axis then, and its contact passes no tip.
+- A ball is a spherical surface, without a tolerance (it was one within 1e-7 or
+  1e-9 of its radius at 31 points). Any other surface that is a ball has the same
+  coordinates in ChFi3d_TwoTipChart, which reads the surface itself.
+- c1 / c2, by which a point is told between two tips, grows by g of itself over the
+  distance c from the tip. The first derivatives by it, and the surface's normal
+  with them, lose eps / (g * g) of themselves: measured 0.5 to 1.3 times that, on
+  ellipses from 0.3 to 300 across and down to 0.006 as high. They are to be right
+  within Precision::PConfusion, as parameters are, with twice the loss allowed for:
+  g > 6.7e-4. It is asked at 64 steps along each side and where g is the least
+  between two of them. (It was 1e-3 over the side, at the steps: on a flat ellipse
+  the same.)
+- The two sides meet where c1 + c2 is the greatest. Both distances grow alike there
+  away from their tips, so each side lies in its own tip's chart wherever c1 / c2
+  grows: nothing is kept off the charts' ends, and what they have in common needs
+  no least length. (They met where c1 = c2, kept 0.1 of the common part inside it,
+  which had to be 1e-3 of the profile.)
+- Nearer a tip the functions are Taylor polynomials from where the tip's own chart
+  has them so (patch 6826 derives it), not from 0.01 of the side's ratio.
+- The tips' distance has no limit of its own (it was 1000 times
+  Precision::Confusion): on a body too flat for it g is too small.
+- Bisections end where doubles do (4 eps). A distance from the axis below eps of
+  the whole, at the other tip, is rounding.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7428.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
+index 18acf7cb..5e275a4e 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.cxx
+@@ -10,12 +10,15 @@
+ 
+ #include <Adaptor3d_Curve.hxx>
+ #include <BRep_Tool.hxx>
++#include <Geom_RectangularTrimmedSurface.hxx>
++#include <Geom_SphericalSurface.hxx>
+ #include <Geom_Surface.hxx>
+ #include <Precision.hxx>
+ #include <TopExp_Explorer.hxx>
+ #include <TopLoc_Location.hxx>
+ #include <TopoDS.hxx>
+ #include <TopoDS_Edge.hxx>
++#include <gp_Ax2.hxx>
+ #include <gp_Trsf.hxx>
+ 
+ #include <algorithm>
+@@ -24,6 +27,13 @@
+ 
+ IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_BallChart, ChFi3d_TipChart)
+ 
++namespace
++{
++//! A point is taken for the far one where the guide stays farther from it than this angle. (Derived in the
++//! header of patch 7428.)
++constexpr double THE_CLEAR = 26. * M_PI / 180.;
++} // namespace
++
+ //=================================================================================================
+ 
+ occ::handle<ChFi3d_BallChart> ChFi3d_BallChart::Make(const occ::handle<Geom_Surface>& theS,
+@@ -31,44 +41,41 @@ occ::handle<ChFi3d_BallChart> ChFi3d_BallChart::Make(const occ::handle<Geom_Surf
+                                                      const double                     theVTip2,
+                                                      const gp_Vec&                    theFar)
+ {
++  // (Another surface that is a ball, turned from a half circle or a spline, has the same coordinates in
++  // ChFi3d_TwoTipChart, which reads the surface itself.)
++  occ::handle<Geom_Surface> aS = theS;
++  while (occ::handle<Geom_RectangularTrimmedSurface> aT = occ::down_cast<Geom_RectangularTrimmedSurface>(aS))
++  {
++    aS = aT->BasisSurface();
++  }
++  if (occ::down_cast<Geom_SphericalSurface>(aS).IsNull())
++  {
++    return occ::handle<ChFi3d_BallChart>();
++  }
+   occ::handle<ChFi3d_BallChart> aB = new ChFi3d_BallChart();
+   aB->myAtTip[0]                   = ChFi3d_TipChart::Make(theS, theVTip1, theVTip2);
+   aB->myAtTip[1]                   = ChFi3d_TipChart::Make(theS, theVTip2, theVTip1);
+-  if (aB->myAtTip[0].IsNull() || aB->myAtTip[1].IsNull() || theFar.Magnitude() < 1.e-9)
++  if (aB->myAtTip[0].IsNull() || aB->myAtTip[1].IsNull())
+   {
+     return occ::handle<ChFi3d_BallChart>();
+   }
+-  // Both turn round one axis, so its profile tells whether it is a ball.
+   const gp_Pnt aCentre = aB->myAtTip[0]->Tip().Translated(
+     gp_Vec(aB->myAtTip[0]->Tip(), aB->myAtTip[1]->Tip()) * 0.5);
+   aB->myRadius         = aCentre.Distance(aB->myAtTip[0]->Tip());
+-  const double aNoise  = std::max(Precision::Confusion(), 1.e-9 * aB->myRadius);
+-  constexpr int NB     = 32;
+-  for (int k = 1; k < NB; k++)
+-  {
+-    const gp_Pnt aP = theS->EvalD0(0., theVTip1 + (theVTip2 - theVTip1) * k / NB);
+-    if (std::abs(aP.Distance(aCentre) - aB->myRadius) > aNoise)
+-    {
+-      return occ::handle<ChFi3d_BallChart>();
+-    }
+-  }
+   // (X, Y and the normal of D1U ^ D1V right-handed.)
+   aB->Assign(*aB->myAtTip[0]);
+-  aB->myZ                         = theFar.Normalized();
++  aB->myZ                         = theFar;
+   aB->myTip                       = aCentre.Translated(aB->myZ * -aB->myRadius);
+   const Geom_Surface::ResD1 aSide = theS->EvalD1(0., 0.5 * (theVTip1 + theVTip2));
+   const double              isOut = aSide.D1U.Crossed(aSide.D1V).Dot(gp_Vec(aCentre, aSide.Point));
+   const gp_Vec anAxis             = gp_Vec(aB->myAtTip[0]->Tip(), aB->myAtTip[1]->Tip()).Normalized();
+-  gp_Vec       aX                 = anAxis - aB->myZ * anAxis.Dot(aB->myZ);
+-  if (aX.Magnitude() < 0.1)
+-  {
+-    return occ::handle<ChFi3d_BallChart>(); // (the far point is a pole: that is the other's own chart)
+-  }
+-  aB->myX    = aX.Normalized();
++  // (Square to Z by a product, so to rounding also close to a pole; from the pole itself any X will do.)
++  const gp_Vec aSquare            = aB->myZ.Crossed(anAxis);
++  aB->myX = aSquare.Magnitude() > Precision::Angular() ? aSquare.Crossed(aB->myZ).Normalized()
++                                                       : gp_Vec(gp_Ax2(aCentre, gp_Dir(aB->myZ)).XDirection());
+   aB->myY    = aB->myZ.Crossed(aB->myX) * (isOut > 0. ? -1. : 1.);
+   aB->mySense = 1.;
+-  // (The domain ends 9 degrees from the far point.)
+-  aB->myCMax = 2. * aB->myRadius / std::tan(M_PI / 40.);
++  aB->myCMax  = 2. * aB->myRadius * Extent();
+   return aB;
+ }
+ 
+@@ -151,7 +158,8 @@ Geom2d_Curve::ResD2 ChFi3d_BallChart::ToTip(const int theK, const Geom2d_Curve::
+       + aS.D1V * theAt.D2.Y()};
+   // The point's distance c from the tip against its distance from the axis: c / r = f(c * c), smooth.
+   const double w  = 1. / (4. * myRadius * myRadius);
+-  const double h0 = std::max(1. - w * aP[0].SquareMagnitude(), 1.e-12);
++  // (At the other pole it has none; what is left of h there is rounding.)
++  const double h0 = std::max(1. - w * aP[0].SquareMagnitude(), RealEpsilon());
+   const double h1 = -2. * w * aP[0].Dot(aP[1]);
+   const double h2 = -2. * w * (aP[1].SquareMagnitude() + aP[0].Dot(aP[2]));
+   const double f0 = 1. / std::sqrt(h0);
+@@ -221,12 +229,13 @@ bool ChFi3d_FarFrom(const NCollection_Array1<gp_Vec>& theDirs, gp_Vec& theFar)
+     aMean += theDirs[i];
+     anArea += theDirs[i == theDirs.Lower() ? theDirs.Upper() : i - 1].Crossed(theDirs[i]);
+   }
+-  double aBest = 0.1; // (nearer to one than about 26 degrees it is no far point)
++  const double aLeast = 1. - std::cos(THE_CLEAR);
++  double       aBest  = aLeast;
+   for (const gp_Vec& aD : {aMean.Reversed(), anArea, anArea.Reversed()})
+   {
+-    if (aD.Magnitude() < 1.e-3 * theDirs.Length())
++    if (aD.Magnitude() <= Precision::Angular() * theDirs.Length())
+     {
+-      continue;
++      continue; // (nothing but rounding is left: it has no direction)
+     }
+     const gp_Vec aN    = aD.Normalized();
+     double       aNear = 2.;
+@@ -234,13 +243,13 @@ bool ChFi3d_FarFrom(const NCollection_Array1<gp_Vec>& theDirs, gp_Vec& theFar)
+     {
+       aNear = std::min(aNear, 1. - aN.Dot(aG));
+     }
+-    if (aNear > aBest + 1.e-3)
++    if (aNear > aBest + Precision::Angular()) // (the first of those that are equal but for rounding)
+     {
+       aBest  = aNear;
+       theFar = aN;
+     }
+   }
+-  return aBest > 0.1;
++  return aBest > aLeast;
+ }
+ 
+ //=================================================================================================
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
+index 2ca52fd6..807a285f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_BallChart.hxx
+@@ -15,23 +15,28 @@
+ #include <gp_Pnt.hxx>
+ #include <gp_Vec.hxx>
+ 
++#include <cmath>
++
+ class Adaptor3d_Curve;
+ 
+ //! A whole ball in coordinates that are regular at both its poles (mitcad#6310). The chart round one tip
+ //! (ChFi3d_TipChart) reaches nearly to the other, where its own coordinates end: a contact that runs over
+ //! both had none to be walked in. Here the ball is seen from one of its points, the far one, on the plane
+ //! that touches it opposite: the same surface, with the same normal's side, smooth everywhere but at the
+-//! far point, which is taken where the contact does not come.
++//! far point, which is taken where the contact does not come. (Its limits: patch 7428's header.)
+ class ChFi3d_BallChart : public ChFi3d_TipChart
+ {
+ public:
+-  //! The chart of theS, a ball with its poles on the sides V = theVTip1 and V = theVTip2, theFar the
+-  //! direction of the far point from its centre; null where theS is no ball turned round its poles.
++  //! The chart of theS, a ball with its poles on the sides V = theVTip1 and V = theVTip2, theFar the unit
++  //! direction of the far point from its centre; null where theS is no spherical surface.
+   static occ::handle<ChFi3d_BallChart> Make(const occ::handle<Geom_Surface>& theS,
+                                             const double                     theVTip1,
+                                             const double                     theVTip2,
+                                             const gp_Vec&                    theFar);
+ 
++  //! How far from its middle the chart goes, in the ball's diameters: to 9 degrees from the far point.
++  static double Extent() { return 1. / std::tan(M_PI / 40.); }
++
+   using ChFi3d_TipChart::ToChart;
+   gp_Pnt2d ToChart(const double theU, const double theV) const override;
+   Geom2d_Curve::ResD3 ToChart(const Geom2d_Curve::ResD3& theAt) const override;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+index e81a930e..305e4a30 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.cxx
+@@ -25,10 +25,6 @@ IMPLEMENT_STANDARD_RTTIEXT(ChFi3d_TwoTipChart, ChFi3d_TipChart)
+ 
+ namespace
+ {
+-//! Nearer a tip than this part of its side's ratio the radial functions are Taylor polynomials, as in
+-//! ChFi3d_TipChart.
+-constexpr double THE_NEAR = 1.e-2;
+-
+ //! A function's value and its first three derivatives.
+ struct Jet
+ {
+@@ -113,14 +109,14 @@ double ChFi3d_TwoTipChart::vAt(const int theK, const double theF) const
+     double f[4];
+     ratio(theK, v, f);
+     (f[0] < theF ? lo : hi) = v;
+-    double aNext            = std::abs(f[1]) > 1.e-300 ? v - (f[0] - theF) / f[1] : 0.5 * (lo + hi);
++    double aNext            = f[1] != 0. ? v - (f[0] - theF) / f[1] : 0.5 * (lo + hi);
+     if ((aNext - lo) * (aNext - hi) > 0.)
+     {
+       aNext = 0.5 * (lo + hi);
+     }
+     const double aStep = std::abs(aNext - v);
+     v                  = aNext;
+-    if (aStep <= 1.e-15 * std::max(1., std::abs(v)))
++    if (aStep <= 4. * RealEpsilon() * std::max(1., std::abs(v))) // (as near as doubles tell)
+     {
+       break;
+     }
+@@ -182,31 +178,38 @@ occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChart::Make(const occ::handle<Geom_
+   const ChFi3d_TipChart& aT2 = *aC->mySide[1].Tip;
+   const gp_Vec           anAxis(aT1.Tip(), aT2.Tip());
+   aC->myScale = anAxis.Magnitude();
+-  if (aC->myScale < 1.e3 * Precision::Confusion())
+-  {
+-    return aNone;
+-  }
+   aC->mySide[0].Other = anAxis.Dot(aT1.myZ);
+   aC->mySide[1].Other = -anAxis.Dot(aT2.myZ);
+ 
+-  // The middle: as far from the one tip as from the other, where the distance from either still grows.
++  // The middle: where the sum of the distances from the two tips is the greatest. Both grow alike there away
++  // from their tips, and so each side lies in its tip's own chart.
+   const double aWay = theVTip2 - theVTip1;
+   const double aEnd1 = (aT1.myV.Last() - theVTip1) / aWay, aEnd2 = (aT2.myV.Last() - theVTip1) / aWay;
+-  if (aEnd1 - aEnd2 < 1.e-3)
++  if (aEnd1 <= aEnd2)
+   {
+     return aNone;
+   }
+-  double lo = 0., hi = 1.;
+-  for (int k = 0; k < 50; k++)
++  double lo = aEnd2, hi = aEnd1;
++  for (int k = 0; k < 60 && hi - lo > 4. * RealEpsilon(); k++)
+   {
+     const double m = 0.5 * (lo + hi);
+-    const gp_Pnt aP = theS->EvalD0(0., theVTip1 + aWay * m);
+-    (aP.Distance(aT1.Tip()) < aP.Distance(aT2.Tip()) ? lo : hi) = m;
++    double       c1[4], c2[4];
++    aT1.Reach(theVTip1 + aWay * m, c1[0], c1[1], c1[2], c1[3]);
++    aT2.Reach(theVTip1 + aWay * m, c2[0], c2[1], c2[2], c2[3]);
++    ((c1[1] + c2[1]) * aWay > 0. ? lo : hi) = m;
+   }
+-  const double anIn = 0.1 * (aEnd1 - aEnd2);
+-  aC->myVMid = theVTip1 + aWay * std::min(std::max(0.5 * (lo + hi), aEnd2 + anIn), aEnd1 - anIn);
+-
+-  // The ratio along each side.
++  aC->myVMid = theVTip1 + aWay * 0.5 * (lo + hi);
++
++  // The ratio along each side. Over the distance c from the tip it grows by g of itself: the first derivatives
++  // by it, and so the surface's normal, lose eps / (g * g) of themselves, measured up to 1.3 times that. They
++  // are to be right as parameters are.
++  const auto isTold = [&aC](const int theK, const double theV, const double theSense, double theF[4]) {
++    double r[4], z[4];
++    aC->ratio(theK, theV, theF);
++    aC->mySide[theK].Tip->profile(theV, r, z);
++    const double g = theSense * std::hypot(r[0], z[0]) * theF[1] / (theF[0] * std::hypot(r[1], z[1]));
++    return g > 0. && g * g * Precision::PConfusion() > 2. * RealEpsilon();
++  };
+   constexpr int NB = 64;
+   for (int s = 0; s < 2; s++)
+   {
+@@ -216,21 +219,41 @@ occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChart::Make(const occ::handle<Geom_
+     aSide.Ratio.Resize(0, NB, false);
+     aSide.V[0]     = aFrom;
+     aSide.Ratio[0] = 0.;
++    const double aSense = aC->myVMid > aFrom ? 1. : -1.;
++    double       aLast  = 0.; // (the ratio's second derivative at the step before)
+     for (int k = 1; k <= NB; k++)
+     {
+       const double v = aFrom + (aC->myVMid - aFrom) * k / NB;
+       double       f[4];
+-      aC->ratio(s, v, f);
+-      if (f[0] <= aSide.Ratio[k - 1] || f[1] * (aC->myVMid - aFrom) <= 1.e-3 * f[0])
++      if (!isTold(s, v, aSense, f) || f[0] <= aSide.Ratio[k - 1])
+       {
+         return aNone;
+       }
++      if (aLast < 0. && f[2] > 0.)
++      {
++        // (It grows the least between the two.)
++        double a = aSide.V[k - 1], b = v, g[4];
++        for (int j = 0; j < 60 && std::abs(b - a) > 4. * RealEpsilon() * std::max(1., std::abs(b)); j++)
++        {
++          const double m = 0.5 * (a + b);
++          aC->ratio(s, m, g);
++          (g[2] < 0. ? a : b) = m;
++        }
++        if (!isTold(s, 0.5 * (a + b), aSense, g))
++        {
++          return aNone;
++        }
++      }
++      aLast = f[2];
+       aSide.V[k]     = v;
+       aSide.Ratio[k] = f[0];
+     }
+-    const double aNear = THE_NEAR * aSide.Ratio.Last();
+-    aC->radialsAt(s, aC->vAt(s, aNear), aSide.NearA, aSide.NearB);
+-    aSide.QNear = aNear * aNear;
++    // (Nearer a tip the functions are Taylor polynomials, from where the tip's own chart has them so.)
++    const double aVNear = aSide.Tip->VAt(std::sqrt(aSide.Tip->myQNear));
++    double       aNear[4];
++    aC->ratio(s, aVNear, aNear);
++    aC->radialsAt(s, aVNear, aSide.NearA, aSide.NearB);
++    aSide.QNear = aNear[0] * aNear[0];
+   }
+   aC->myRMid = aC->mySide[0].Ratio.Last();
+ 
+@@ -245,14 +268,17 @@ occ::handle<ChFi3d_TwoTipChart> ChFi3d_TwoTipChart::Make(const occ::handle<Geom_
+     aDirs[i] = gp_Vec(2. * c1 * c2 * std::cos(t), 2. * c1 * c2 * std::sin(t), c2 * c2 - c1 * c1) / (c1 * c1 + c2 * c2);
+   }
+   gp_Vec aFar;
+-  if (!ChFi3d_FarFrom(aDirs, aFar) || std::hypot(aFar.X(), aFar.Y()) < 0.1)
++  if (!ChFi3d_FarFrom(aDirs, aFar))
++  {
++    return aNone;
++  }
++  if (aFar.Z() < 0. && std::hypot(aFar.X(), aFar.Y()) <= Precision::Angular())
+   {
+-    return aNone; // (where the far point is a tip, the other's own chart will do)
++    return Make(theS, theVTip2, theVTip1, thePoints); // (it is the second tip, whose w is infinite)
+   }
+   aC->Assign(aT1);
+   aC->myFar = Complex(aFar.X(), aFar.Y()) / (1. + aFar.Z());
+-  // (The domain ends 9 degrees from the far point, as the ball's.)
+-  aC->myCMax = aC->myScale / std::tan(M_PI / 40.);
++  aC->myCMax = aC->myScale * ChFi3d_BallChart::Extent(); // (as the ball's)
+   return aC;
+ }
+ 
+@@ -371,7 +397,7 @@ Geom2d_Curve::ResD2 ChFi3d_TwoTipChart::ToTip(const int theK, const Geom2d_Curve
+   }
+   else
+   {
+-    Jet r{{1.e-12 * q0, 0., 0., 0.}};
++    Jet r{{RealEpsilon() * q0, 0., 0., 0.}}; // (on the axis, at the other tip, it has none)
+     for (const gp_Vec& aDir : {aTip.XDirection(), aTip.YDirection()})
+     {
+       const Jet a{{aP[0].Dot(aDir), aP[1].Dot(aDir), aP[2].Dot(aDir), 0.}};
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx
+index dcd800b3..ffb862a0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_TwoTipChart.hxx
+@@ -24,7 +24,8 @@ class Adaptor3d_Curve;
+ //! and c2 from the other, is given the complex number w = c1 / c2 exp(+-iu): near the first tip w, near the
+ //! other 1 / w is smooth on the surface, as the point of a ball seen from its poles is. So w stands for a
+ //! point of a ball, and that ball is seen from one of its points, the far one, on the plane that touches it
+-//! opposite. On a surface that is a ball these are ChFi3d_BallChart's own coordinates.
++//! opposite. On a surface that is a ball these are ChFi3d_BallChart's own coordinates. (Its limits: patch
++//! 7428's header.)
+ class ChFi3d_TwoTipChart : public ChFi3d_TipChart
+ {
+ public:

@@ -311,7 +311,45 @@ void SettingsForm::setValues(const QJsonObject& values, const LibraryChanges& li
     row.field->setValue(values.value(row.key.key));
   }
   markChanges();
+  markFullInfill();
   applyFilter();
+}
+
+const SettingsForm::Row* SettingsForm::fullInfillRow() const {
+  for (const Row& row : m_rows) {
+    if (row.key.fullInfillLimits(m_dialect)) {
+      return &row;
+    }
+  }
+  return nullptr;
+}
+
+QJsonValue SettingsForm::inEffect(const QString& key) const {
+  const QJsonValue own = m_values.value(key);
+  return own.isNull() || own.isUndefined() ? m_placeholders.value(key) : own;
+}
+
+void SettingsForm::markFullInfill() {
+  const Row* row = fullInfillRow();
+  if (row == nullptr) {
+    return;
+  }
+  const bool full = isFullInfill(inEffect(row->key.fullInfill.density));
+  row->field->setGrayed(full ? fullInfillGrayed(row->key) : QStringList(), fullInfillReason());
+  row->field->setWarning(full ? fullInfillWarning(row->key, inEffect(row->key.key)) : QString());
+}
+
+QJsonObject SettingsForm::valuesWith(const QString& key, const QJsonValue& value, QString* note) const {
+  QJsonObject values{{key, value}};
+  if (const Row* row = fullInfillRow()) {
+    const QJsonValue before = inEffect(row->key.key);
+    const QJsonValue standIn = fullInfillStandIn(row->key, key, value, before, m_dialect);
+    if (!standIn.isUndefined()) {
+      values.insert(row->key.key, standIn);
+      *note = fullInfillNote(row->key, before);
+    }
+  }
+  return values;
 }
 
 bool SettingsForm::changedOnly() const { return m_library.compared && m_changedOnly->isChecked(); }
@@ -546,6 +584,8 @@ void SettingsForm::setPlaceholderValues(const QJsonObject& values, const QHash<Q
   for (Row& row : m_rows) {
     row.field->setPlaceholderValue(values.value(row.key.key), words.value(row.key.key));
   }
+  m_placeholders = values;
+  markFullInfill();
 }
 
 void SettingsForm::setOwnValues(const QHash<QString, QVector<QPair<QString, QJsonValue>>>& owners) {

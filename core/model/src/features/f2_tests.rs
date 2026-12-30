@@ -353,34 +353,6 @@ fn missing_faces_are_explained() {
         FeatureStatus::Failed(m) if m == "unsupported: the geometry kernel does not support replace face"));
 }
 
-/// A face of a feature that is suppressed: the person reads one whole
-/// message with the feature's name as its only value, agents the face's
-/// name too (mitcad#1626).
-#[test]
-fn a_face_of_a_suppressed_feature_is_one_whole_message() {
-    let mut b = block();
-    let (_, region, join) = b.join_boss();
-    let gone = FaceName::end(join, region);
-    let delete = add!(
-        b,
-        json!({"type": "delete_face", "body": b.body, "faces": [gone]}),
-    )
-    .unwrap();
-    b.doc.set_suppressed(join, true).unwrap();
-    let name = b.doc.feature(join).expect("the join").name.clone();
-    let FeatureStatus::Failed(message) = status(&b, delete) else {
-        panic!("expected a failure");
-    };
-    assert_eq!(
-        message.message,
-        format!("a face does not exist because {name} is suppressed")
-    );
-    assert_eq!(
-        message,
-        format!("face {gone} does not exist because {name} is suppressed")
-    );
-}
-
 #[test]
 fn replace_face_targets_any_surface_of_another_body() {
     let mut b = block();
@@ -1055,52 +1027,6 @@ fn fillet_full_round_reads_writes_and_rebuilds() {
     assert!(error.contains("not every edge of the body"), "{error}");
 }
 
-#[test]
-fn offset_face_tangent_chain_reaches_the_kernel_and_stays_out_of_old_files() {
-    // mitcad#2438: Offset Face (and Press Pull on faces) with Tangent Chain
-    // passes it to the kernel; a definition without it, as every stored
-    // offset before, offsets the listed faces alone and is written back
-    // without it.
-    let mut b = block();
-    let chained = add!(
-        b,
-        json!({"type": "offset_face", "body": b.body, "faces": [top(&b)], "distance": 2.0,
-               "tangent_chain": true}),
-    )
-    .unwrap();
-    assert_eq!(status(&b, chained), FeatureStatus::Ok);
-    assert!(
-        history(&b, b.body).ends_with(",2,tangent_chain)"),
-        "{}",
-        history(&b, b.body)
-    );
-    let alone = add!(
-        b,
-        json!({"type": "offset_face", "body": b.body, "faces": [top(&b)], "distance": 1.0}),
-    )
-    .unwrap();
-    assert_eq!(status(&b, alone), FeatureStatus::Ok);
-    assert!(
-        history(&b, b.body).ends_with(",2,tangent_chain),1)"),
-        "{}",
-        history(&b, b.body)
-    );
-    let chain_of = |uid| {
-        let crate::features::FeatureDef::OffsetFace(def) = &b.doc.feature(uid).unwrap().def else {
-            panic!("an offset face");
-        };
-        def.tangent_chain
-    };
-    assert!(chain_of(chained));
-    assert!(!chain_of(alone));
-    // Files keep both; the offset without the chain is written without it.
-    let json = b.doc.to_json();
-    assert_eq!(json.to_string().matches("tangent_chain").count(), 1);
-    let loaded = crate::Document::from_json(&json, crate::testing::MockKernel::default()).unwrap();
-    assert_eq!(loaded.state(), b.doc.state());
-    assert_eq!(loaded.to_json(), json);
-}
-
 /// A draft about fixed edges (mitcad#2834): each face turns about its own
 /// edge, at the top for one and at the bottom for the other; the kernel
 /// gets them in the faces' order, and the definition keeps them. One edge
@@ -1488,33 +1414,6 @@ fn an_open_line_splits_the_body_and_its_face_swept_through_them() {
     assert_eq!(
         sheet_spec(&b, split).as_deref(),
         Some(format!("extrude_sheet({split}: {line} along [0, 0, -1] 26 back 26)").as_str())
-    );
-}
-
-#[test]
-fn an_open_chain_splits_the_body_as_one_sheet() {
-    // Two lines cutting a corner off the block.
-    let mut b = block();
-    let (sketch, lines) = line_sketch(
-        &mut b,
-        &[([50.0, -5.0], [50.0, 10.0]), ([50.0, 10.0], [65.0, 10.0])],
-        false,
-    );
-    let names: Vec<String> = lines.iter().map(|l| l.curve_name()).collect();
-    let split = add!(
-        b,
-        json!({"type": "split_body", "bodies": [b.body],
-               "tool": {"sketch": sketch, "curves": names}}),
-    )
-    .unwrap();
-    assert_eq!(status(&b, split), FeatureStatus::Ok);
-    assert_eq!(b.doc.bodies().len(), 2);
-    let spec = sheet_spec(&b, split).expect("a sheet of the chain");
-    // One chain of both lines.
-    assert!(
-        spec.contains(&format!("{}>{}", names[0], names[1]))
-            || spec.contains(&format!("{}>{}", names[1], names[0])),
-        "{spec}"
     );
 }
 

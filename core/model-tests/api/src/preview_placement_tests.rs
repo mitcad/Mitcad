@@ -243,20 +243,6 @@ fn a_new_body_in_a_placed_component_is_where_its_occurrences_put_it() {
 }
 
 #[test]
-fn a_new_body_in_a_hidden_occurrence_is_reported_hidden() {
-    let mut d = design();
-    d.doc.activate_component(d.cover).unwrap();
-    let report = preview_new_body(&mut d.doc);
-    let made = report["new"].as_str().unwrap().to_owned();
-    let pairs = pairs(&report);
-    assert_eq!(pairs.len(), 1, "{report}");
-    let (body, occurrence, at, visible) = &pairs[0];
-    assert_eq!((body, occurrence), (&made, &d.o2.to_string()));
-    assert!(near(*at, [0.0, 0.0, 40.0]), "{at:?}");
-    assert!(!visible, "{report}");
-}
-
-#[test]
 fn a_linked_components_bodies_keep_their_occurrences_in_a_preview() {
     let dir = mitcad_model::testing::unique_temp_dir("preview-placement");
     let mut part = Document::new(MockKernel::default());

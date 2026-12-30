@@ -32,7 +32,7 @@ const QRegularExpression& itemDocument() {
 
 const QRegularExpression& itemDone() {
   static const QRegularExpression pattern(
-      QStringLiteral(R"(^import: \[[0-9.]+\] (.+): (parametric|partial|fallback|skipped) in [0-9.]+ s$)"));
+      QStringLiteral(R"(^import: \[[0-9.]+\] (.+): (parametric|partial|failed|fallback|skipped) in [0-9.]+ s$)"));
   return pattern;
 }
 

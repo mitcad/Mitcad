@@ -14,6 +14,7 @@
 #include <QRectF>
 #include <QString>
 #include <QStringList>
+#include <QTimer>
 #include <QWidget>
 
 #include "Command.hpp"
@@ -22,6 +23,7 @@
 namespace mitcad {
 
 class OcctViewer;
+class PickList;
 
 // The handles of a running command drawn over the 3D view (U4): an arrow
 // that drags a distance along its direction, a ring that turns an angle
@@ -272,6 +274,19 @@ private:
   bool viewerEvent(QEvent* event);
   Drawn draw(const Handle& handle) const;
   int handleAt(const QPointF& position) const;
+  // How far into the view a handle's origin lies (greater: further away).
+  double depthOf(const Handle& handle) const;
+  // The pick targets (Manipulator::target) within a click's reach of the
+  // position, nearest to the viewer first.
+  std::vector<int> targetsAt(const QPointF& position) const;
+  // A pick target's dot's radius: smaller while the targets' dots would
+  // cover one another.
+  double targetRadius() const;
+  // A press held still where several pick targets are (mitcad#7752): their
+  // names in the shared pick list; the row under the pointer lights its
+  // dot, a row clicked is a click on its dot.
+  void openTargetList();
+  void closeTargetList(const QString& why);
   // The handle whose value box is at the position; -1 when none.
   int boxAt(const QPointF& position) const;
   struct DragValue {
@@ -373,7 +388,7 @@ private:
   double m_turned = 0.0;    // and how far it turned since the drag began
   std::optional<double> m_visualValue;
   unsigned m_dragMoves = 0;
-  unsigned m_semanticChanges = 0;
+  unsigned m_semanticChanges = 0; // the values the drag changed to, one sent again not counted
   unsigned m_visualUpdates = 0;
   unsigned m_dragPaints = 0;
   QString m_logged;
@@ -393,6 +408,14 @@ private:
   // Held with the preview while Ctrl is held (setHandlesHeld, mitcad#4873):
   // only the picks' markers drawn and logged.
   bool m_held = false;
+  // The pick targets' list (openTargetList): the press that may open it,
+  // the list, its rows' targets, the one under the pointer (-1: none) and
+  // whether the press that opened it is still held.
+  QTimer m_targetHold;
+  QPointer<PickList> m_targetList;
+  std::vector<std::pair<QString, int>> m_targetRows; // input key, element
+  int m_targetRow = -1;
+  bool m_targetPress = false;
 };
 
 } // namespace mitcad

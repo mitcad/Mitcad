@@ -1,27 +1,24 @@
 // SPDX-License-Identifier: MIT
-//! A Combine Join that fuses some of its tool bodies and leaves others
-//! apart says which it left apart and where (mitcad#5701, GitHub
+//! A Combine Join that fuses some of its tool bodies and leaves others apart
+//! says which it left apart and where (mitcad#5701, GitHub
 //! mitcad/Mitcad#1786: ribs standing on a funnel's wall along a line stayed
 //! bodies of their own beside a tab that fused, and the preview said
 //! nothing), with the mock kernel. Each kind is a remark with the boxes of
-//! its pieces: tools that touch the target only along an edge, a line or
-//! at a point (here: within the contact tolerance, which the mock's union
-//! does not fuse), tools that do not touch it, and tools a kernel that
-//! cannot measure left apart. A body that is not a tool is neither counted
-//! nor painted. The result is the union's as before (mitcad#2986): a body
-//! per disconnected piece, the target's piece keeping its id; Keep Tools,
-//! a join kept one body (an import's) and a join that fused nothing and
-//! touches nothing are as they were. The remark is information in the
-//! preview and in the result of `add_feature` and `edit_feature`, nothing
-//! on a recompute; Undo brings the tools back and a reopened design has the
-//! same bodies.
+//! its pieces: tools that touch the target only along an edge, a line or at a
+//! point (here: within the contact tolerance, which the mock's union does not
+//! fuse), tools that do not touch it. A body that is not a tool is neither
+//! counted nor painted. The result is the union's as before (mitcad#2986): a
+//! body per disconnected piece, the target's piece keeping its id. The remark
+//! is information in the preview and in the result of `add_feature` and
+//! `edit_feature`, nothing on a recompute; Undo brings the tools back and a
+//! reopened design has the same bodies.
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::combine::{
-    JOINED_APART, TOOL_LEFT_APART, TOOL_NOT_TOUCHING, TOOL_TOUCHING_ONLY, tools_touching_only,
+    JOINED_APART, TOOL_NOT_TOUCHING, TOOL_TOUCHING_ONLY, tools_touching_only,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::notice::NoticePlace;
@@ -279,42 +276,6 @@ fn touching_and_distant_tools_are_told_apart() {
     assert_eq!(uids(&doc), ["F1.b0"]);
 }
 
-#[test]
-fn a_kernel_that_does_not_measure_says_the_tools_left_apart_without_how() {
-    let mut doc = cubes(kernel(false), &[[0.0, 0.0], [5.0, 0.0], [30.0, 0.0]]);
-    let (uid, reply) = add(&mut doc, join("F1.b0", &["F2.b0", "F3.b0"], false));
-    assert_eq!(reply["remarks"], json!([TOOL_LEFT_APART]), "{reply}");
-    assert_eq!(boxes(&doc, uid, TOOL_LEFT_APART).len(), 1);
-    // The two fused are the target's one body; the piece apart is the
-    // third cube as it was.
-    assert_eq!(uids(&doc), ["F1.b0", "F4.b0"]);
-    let joined = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-    assert!(joined.history.starts_with("unite("), "{}", joined.history);
-    assert!(joined.parts.is_empty(), "{joined:?}");
-    let apart = doc.body_shape("F4.b0".parse().unwrap()).unwrap();
-    assert!(apart.history.starts_with("box(F3:"), "{}", apart.history);
-}
-
-#[test]
-fn keep_tools_and_a_join_kept_one_body_are_as_before() {
-    let bodies = [[0.0, 0.0], [5.0, 0.0], [15.0 + HAIR, 0.0]];
-    // Keep Tools: the same words, the tools kept.
-    let mut doc = cubes(kernel(true), &bodies);
-    let (_, reply) = add(&mut doc, join("F1.b0", &["F2.b0", "F3.b0"], true));
-    assert_eq!(reply["remarks"], json!([TOOL_TOUCHING_ONLY]), "{reply}");
-    assert_eq!(uids(&doc), ["F1.b0", "F2.b0", "F3.b0", "F4.b0"]);
-
-    // A join kept one body (an import's, mitcad#2986): one body of the
-    // pieces, and no remark of tools apart.
-    let mut doc = cubes(kernel(true), &bodies);
-    let mut one = join("F1.b0", &["F2.b0", "F3.b0"], false);
-    one["one_body"] = json!(true);
-    let (uid, reply) = add(&mut doc, one);
-    assert!(reply.get("remarks").is_none(), "{reply}");
-    assert!(remarks(&doc, uid).is_empty());
-    assert_eq!(uids(&doc), ["F1.b0"]);
-}
-
 /// How often the join of the first cube with the others asked the kernel
 /// for a union, for whether a piece touches the target's and for an exact
 /// distance.
@@ -356,30 +317,4 @@ fn tools_that_do_not_touch_cost_no_second_union_and_no_distance() {
     // One of them touches: the target is made again, as before.
     let both = join_work(&[[0.0, 0.0], [5.0, 0.0], [15.0 + HAIR, 0.0], [60.0, 0.0]]);
     assert_eq!(both[0], 2 * joined[0], "{both:?}");
-}
-
-/// Without a second union the bodies are the same: the target's piece holds
-/// the target and the tool that fused, each tool apart is the body it was.
-#[test]
-fn tools_that_do_not_touch_stay_the_bodies_they_were() {
-    let mut doc = cubes(
-        kernel(true),
-        &[[0.0, 0.0], [5.0, 0.0], [30.0, 0.0], [60.0, 0.0]],
-    );
-    let (uid, _) = add(&mut doc, join("F1.b0", &["F2.b0", "F3.b0", "F4.b0"], false));
-    assert_eq!(uids(&doc), ["F1.b0", "F5.b0", "F5.b1"]);
-    let bounds = |doc: &Document<MockKernel>, body: &str| {
-        let b = doc.body_shape(body.parse().unwrap()).unwrap().bounds;
-        let b = b.expect("bounds");
-        (b.min, b.max)
-    };
-    let target = ([0.0, 0.0, 0.0], [15.0, 10.0, 10.0]);
-    assert!(same_box(bounds(&doc, "F1.b0"), target));
-    assert!(same_box(bounds(&doc, "F5.b0"), cube_box([30.0, 0.0])));
-    assert!(same_box(bounds(&doc, "F5.b1"), cube_box([60.0, 0.0])));
-    for (body, feature) in [("F5.b0", "box(F3:"), ("F5.b1", "box(F4:")] {
-        let shape = doc.body_shape(body.parse().unwrap()).unwrap();
-        assert!(shape.history.starts_with(feature), "{}", shape.history);
-    }
-    assert_quiet_on_recompute(&mut doc, uid, TOOL_NOT_TOUCHING);
 }

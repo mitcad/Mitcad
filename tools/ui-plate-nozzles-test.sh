@@ -6,13 +6,11 @@
 # check-all sources: core/model/src/document/print_import.rs core/model/src/print_files core/model-leaves/src/print_files core/model-api/src/print_plates.rs
 # check-all sources: tools/ui-scripts/plate-nozzles tools/ui-scripts/plate-nozzles.mitcad-ui tools/cli
 # Nozzle assignments per plate (mitcad#6676), the shared input script
-# tools/ui-scripts/plate-nozzles.mitcad-ui (also run by
-# tools/ui-windows-plate-nozzles-test.ps1 and
-# tools/ui-macos-plate-nozzles-test.sh): Import from Slicer of a project whose
-# plates assign nozzles differently asks for the plate; the assignments are
-# changed, undone and cleared in Plate Settings, for a design without plates
-# and for its second plate; Send to Slicer writes both plates with their own
-# (tools/ui-scripts/plate-nozzles-verify.py). Light in the Floating layout,
+# tools/ui-scripts/plate-nozzles.mitcad-ui: Import from Slicer of a project
+# whose plates assign nozzles differently asks for the plate; the assignments
+# are changed, undone and cleared in Plate Settings, for a design without
+# plates and for its second plate; Send to Slicer writes both plates with their
+# own (tools/ui-scripts/plate-nozzles-verify.py). Light in the Floating layout,
 # dark in the Docked one, with pictures of the dialogs.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -23,7 +21,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-plate-nozzles.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-plate-nozzles.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/plate-nozzles.mitcad-ui

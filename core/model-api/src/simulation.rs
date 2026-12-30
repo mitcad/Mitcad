@@ -43,7 +43,7 @@ use mitcad_model::{Document, PreparedSimulation, SimulationSolveJob};
 use mitcad_model::simulation::nonlinear::StudyNonlinear;
 // Show Mesh and the report (mitcad#3352).
 use super::simulation_printed::PrintedBodies;
-use super::simulation_report::{ReportSetup, ReportUnits, report_html};
+use super::simulation_report::{ReportSetup, ReportUnits, keep_units, report_html};
 // Topology studies (mitcad#3281).
 use mitcad_model::simulation::infill::StudyInfill;
 use mitcad_model::simulation::printed::StudyPrint;
@@ -62,6 +62,9 @@ use mitcad_model::simulation::cooling::StudyCooling;
 // Pump studies (mitcad#6075).
 use super::simulation_pump::{self as pump_study, PumpSolve};
 use mitcad_model::simulation::pump::StudyPump;
+// Loudspeaker studies (mitcad#7998).
+use super::simulation_loudspeaker::{self as loudspeaker_study, LoudspeakerSolve};
+use mitcad_model::simulation::loudspeaker::StudyLoudspeaker;
 // Aerodynamics studies (mitcad#6073).
 use super::simulation_aerodynamics::{self as aerodynamics, AerodynamicsSolve};
 use mitcad_model::simulation::aerodynamics::StudyAerodynamics;
@@ -118,7 +121,8 @@ pub(super) struct PlacedBody {
 
 /// A study's parts in a command, each in its file form; bodies by uid or
 /// name, each with the occurrence it is in when given.
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Deserialize)]
+#[serde(default, deny_unknown_fields)]
 struct StudyParts {
     bodies: Option<Vec<StudyBodyInput>>,
     materials: Option<Vec<MaterialInput>>,
@@ -151,6 +155,7 @@ struct StudyParts {
     vibration: Option<StudyVibration>,
     drop: Option<StudyDrop>,
     cooling: Option<Value>,
+    loudspeaker: Option<Value>,
 }
 
 impl StudyParts {
@@ -168,6 +173,8 @@ impl StudyParts {
             BodySetting::KeptBody => self.topology.is_some(),
             BodySetting::Bolt => self.bolts.is_some(),
             BodySetting::AircraftPart => self.aerodynamics.is_some(),
+            BodySetting::Heat | BodySetting::Emissivity => self.cooling.is_some(),
+            BodySetting::Damping => self.loudspeaker.is_some(),
         }
     }
 }
@@ -312,6 +319,11 @@ named_enum! {
             /// their file form, bodies also by name.
             #[serde(default)]
             cooling: Option<Value>,
+            /// A loudspeaker study's ports, damping material, crossover and
+            /// what it solves (mitcad#7998), in their file form, bodies and
+            /// drivers also by name.
+            #[serde(default)]
+            loudspeaker: Option<Value>,
         },
         "edit_simulation_study" => EditSimulationStudy {
             name: String,
@@ -432,6 +444,10 @@ named_enum! {
             /// the study's.
             #[serde(default)]
             cooling: Option<Value>,
+            /// A loudspeaker study's values (mitcad#7998), in their file form;
+            /// the whole object replaces the study's.
+            #[serde(default)]
+            loudspeaker: Option<Value>,
         },
         "delete_simulation_study" => DeleteSimulationStudy {
             name: String,
@@ -468,6 +484,11 @@ named_enum! {
             /// preference; true when left out).
             #[serde(default)]
             gpu: Option<bool>,
+            /// Seconds after which a loudspeaker study's radiation ends at
+            /// its next solved frequency (mitcad#7998); the next solve goes
+            /// on from there.
+            #[serde(default)]
+            stop_after: Option<f64>,
         },
         "clear_simulation_cache" => ClearSimulationCache {
             cache: String,
@@ -949,6 +970,10 @@ pub(super) struct MeshBodyQuery {
     /// on it, answered as `reference_results` for the tool to store.
     #[serde(default)]
     reference_mesh: Option<String>,
+    /// The most elements the `reference_mesh` may be split into for its
+    /// results (mitcad#7358); none: 250 000.
+    #[serde(default)]
+    split_elements: Option<usize>,
     /// The stored results of the agreed study on the reference mesh
     /// (mitcad#5180): the same study solved on this mesh and held to them,
     /// answered as `reference_results` with its `failures`.
@@ -1048,7 +1073,11 @@ pub(super) fn mesh_body_json<K: Kernel>(
         let size = settings
             .max_size
             .ok_or_else(|| ApiError("the reference mesh needs the mesh's max_size".to_owned()))?;
-        let results = reference_results::reference_results(&stored, size).map_err(ApiError)?;
+        let most = query
+            .split_elements
+            .unwrap_or(reference_results::SPLIT_ELEMENTS);
+        let results =
+            reference_results::reference_results(&stored, size, most).map_err(ApiError)?;
         return Ok(json!({"body": name, "reference_results": results}));
     }
     let (mut checks, mesh) =
@@ -1245,7 +1274,50 @@ fn apply_parts<K: Kernel>(
     if let Some(cooling) = parts.cooling {
         study.cooling = simulation_cooling::parsed(doc, cooling)?;
     }
+    if let Some(loudspeaker) = parts.loudspeaker {
+        study.loudspeaker = loudspeaker_study::parsed(doc, study, loudspeaker)?;
+    }
     Ok(off)
+}
+
+/// The `add_simulation_study` command that makes `study` again in a script of
+/// the design (mitcad#7197), or in words why none does. The command is read
+/// back as a script gives it and its study compared with the design's, so
+/// that no script has a study that would come out otherwise or be refused.
+pub(super) fn script_step<K: Kernel>(
+    doc: &Document<K>,
+    study: &SimulationStudy,
+) -> Result<Value, String> {
+    if !study.kept_results.is_empty() || !study.parameters.is_empty() {
+        return Err("it compares results or parameters, which no command gives".to_owned());
+    }
+    // The design's own materials are not in the script.
+    let own = |id: &str| doc.state().materials.iter().any(|m| m.id == id);
+    if study.materials.iter().any(|m| own(&m.material)) {
+        return Err("it uses a material of the design, which the script does not make".to_owned());
+    }
+    let mut step = serde_json::to_value(study).map_err(|e| e.to_string())?;
+    let read_back = |step: &Value| -> Result<SimulationStudy, ApiError> {
+        let mut parts = super::read_json(&step.to_string())?;
+        if let Some(fields) = parts.as_object_mut() {
+            fields.remove("name");
+            fields.remove("kind");
+        }
+        let parts: StudyParts =
+            serde_json::from_value(parts).map_err(|e| ApiError(e.to_string()))?;
+        let mut again = SimulationStudy::new(study.name.clone(), Vec::new());
+        again.kind = study.kind;
+        apply_parts(doc, &mut again, parts)?;
+        Ok(doc.simulation_study_as_added(again)?)
+    };
+    match read_back(&step) {
+        Ok(again) if again == *study => {
+            step["cmd"] = json!("add_simulation_study");
+            Ok(step)
+        }
+        Ok(_) => Err("a new study would come out otherwise".to_owned()),
+        Err(why) => Err(why.to_string()),
+    }
 }
 
 pub(super) fn run_simulation_command<K: Kernel>(
@@ -1287,6 +1359,7 @@ pub(super) fn run_simulation_command<K: Kernel>(
             vibration,
             drop,
             cooling,
+            loudspeaker,
         } => {
             let parts = StudyParts {
                 bodies,
@@ -1320,6 +1393,7 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 vibration,
                 drop,
                 cooling,
+                loudspeaker,
             };
             let mut study = SimulationStudy::new(name.unwrap_or_default(), Vec::new());
             study.kind = kind.unwrap_or_default();
@@ -1361,6 +1435,7 @@ pub(super) fn run_simulation_command<K: Kernel>(
             vibration,
             drop,
             cooling,
+            loudspeaker,
         } => {
             let parts = StudyParts {
                 bodies,
@@ -1394,6 +1469,7 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 vibration,
                 drop,
                 cooling,
+                loudspeaker,
             };
             let mut study = doc.simulation_study(&name)?.clone();
             if let Some(new_name) = new_name {
@@ -1445,6 +1521,10 @@ pub(super) fn run_simulation_command<K: Kernel>(
                 if kind != StudyKind::Fatigue {
                     study.fatigue = StudyFatigue::default();
                 }
+                // The crossover to a loudspeaker study (mitcad#7998).
+                if kind != StudyKind::Loudspeaker {
+                    study.loudspeaker = StudyLoudspeaker::default();
+                }
                 // The shaking to a vibration study (mitcad#6433).
                 if kind != StudyKind::Vibration {
                     study.vibration = StudyVibration::default();
@@ -1485,10 +1565,12 @@ pub(super) fn run_simulation_command<K: Kernel>(
             time,
             report,
             gpu,
+            stop_after,
         } => {
             transient::check_time(doc, &name, time)?;
             prepare_solve(doc, name, cache, vtk, load_case, report, gpu)?
                 .at_time(time)
+                .stopping_after(stop_after)?
                 .run()?
         }
         SimulationCommand::ClearSimulationCache { cache } => {
@@ -1558,6 +1640,10 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
         doc.simulation_studies()
             .iter()
             .map(|study| {
+                // One this program cannot open (mitcad#7998): its name and why.
+                if super::unfinished::closed_study(study) {
+                    return super::unfinished::closed_row(study);
+                }
                 let mut value = serde_json::to_value(study).expect("a study always serializes");
                 // A body placed more than once with its placement
                 // (mitcad#3896).
@@ -1643,6 +1729,11 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
                         row["own"] = json!(own.id);
                         row["own_name"] = json!(own.name);
                         row["own_set"] = json!(source != mitcad_model::MaterialSource::Default);
+                        // What the material damps by itself (mitcad#7998), a
+                        // help where the damping is given.
+                        if matches!(study.kind, StudyKind::Vibration | StudyKind::Loudspeaker) {
+                            row["loss_factor"] = json!(used.properties.loss_factor);
+                        }
                         row
                     })
                     .collect();
@@ -1690,6 +1781,14 @@ pub(super) fn studies_json<K: Kernel>(doc: &Document<K>) -> Value {
                     value["cooling"] = json!(study.cooling);
                     if let Some(row) = simulation_cooling::studies_row(doc, &study.name) {
                         value["cooling_results"] = row;
+                    }
+                }
+                // A loudspeaker study's values with their defaults, and what
+                // its box is (mitcad#7998).
+                if study.kind == StudyKind::Loudspeaker {
+                    value["loudspeaker"] = json!(study.loudspeaker);
+                    if let Some(row) = loudspeaker_study::studies_row(doc, study) {
+                        value["loudspeaker_results"] = row;
                     }
                 }
                 // A solved aerodynamics study's stall speed, glide and
@@ -1806,6 +1905,15 @@ pub(super) fn results_json<K: Kernel>(
     }
     if fatigue_study::is_fatigue(doc, &query.study)? {
         return fatigue_study::results_json(doc, query);
+    }
+    if loudspeaker_study::is_loudspeaker(doc, &query.study) {
+        return loudspeaker_study::results_json(
+            doc,
+            &query.study,
+            query.load_case.as_deref(),
+            query.at,
+            query.cache.as_deref(),
+        );
     }
     let key = doc.simulation_key(&query.study)?;
     // Current results from the results folder when the session has none
@@ -3053,6 +3161,9 @@ fn field_one<K: Kernel>(doc: &Document<K>, query: &FieldQuery) -> Result<Value, 
     if pump_study::is_pump(doc, &query.study)? {
         return Err(pump_study::no_field(&query.study));
     }
+    if loudspeaker_study::is_loudspeaker(doc, &query.study) {
+        return Err(loudspeaker_study::no_field(&query.study));
+    }
     if query.moment.is_some() {
         return Err(ApiError(
             "only an external flow study has a moment to show".to_owned(),
@@ -3935,6 +4046,8 @@ pub struct PreparedSolve {
     fatigue: Option<FatigueSolve>,
     /// A cooling study's (mitcad#6431).
     cooling: Option<CoolingSolve>,
+    /// A loudspeaker study's (mitcad#7998).
+    loudspeaker: Option<LoudspeakerSolve>,
     /// Where the solve's time is noted for a range's estimate
     /// (mitcad#6123).
     times: std::sync::Arc<mitcad_model::SolveTimes>,
@@ -3957,7 +4070,9 @@ pub fn prepare_simulation_solve<K: Kernel>(
     doc: &Document<K>,
     request: &str,
 ) -> Result<PreparedSolve, ApiError> {
-    let command: SimulationCommand = super::parse(super::read_json(request)?, "command")?;
+    let request = super::read_json(request)?;
+    super::unfinished::refuse_command(doc, &request)?;
+    let command: SimulationCommand = super::parse(request, "command")?;
     match command {
         SimulationCommand::SolveSimulationStudy {
             name,
@@ -3967,10 +4082,12 @@ pub fn prepare_simulation_solve<K: Kernel>(
             time,
             report,
             gpu,
+            stop_after,
         } => {
             transient::check_time(doc, &name, time)?;
-            let mut prepared =
-                prepare_solve(doc, name, cache, vtk, load_case, report, gpu)?.at_time(time);
+            let mut prepared = prepare_solve(doc, name, cache, vtk, load_case, report, gpu)?
+                .at_time(time)
+                .stopping_after(stop_after)?;
             // In the background the view shows an airflow as it develops
             // (mitcad#6076).
             if let Some(airflow) = &mut prepared.airflow {
@@ -4030,6 +4147,7 @@ fn prepare_solve<K: Kernel>(
             pump: None,
             fatigue: None,
             cooling: None,
+            loudspeaker: None,
             times: doc.solve_times(),
             id,
             time: None,
@@ -4053,6 +4171,7 @@ fn prepare_solve<K: Kernel>(
             pump: None,
             fatigue: None,
             cooling: None,
+            loudspeaker: None,
             times: doc.solve_times(),
             id,
             time: None,
@@ -4081,6 +4200,7 @@ fn prepare_solve<K: Kernel>(
             pump: None,
             fatigue: None,
             cooling: None,
+            loudspeaker: None,
             times: doc.solve_times(),
             id,
             time: None,
@@ -4110,6 +4230,7 @@ fn prepare_solve<K: Kernel>(
             pump: None,
             fatigue: None,
             cooling: Some(cooling),
+            loudspeaker: None,
             times: doc.solve_times(),
             id,
             time: None,
@@ -4133,6 +4254,33 @@ fn prepare_solve<K: Kernel>(
             pump: Some(pump),
             fatigue: None,
             cooling: None,
+            loudspeaker: None,
+            times: doc.solve_times(),
+            id,
+            time: None,
+        });
+    }
+    // A loudspeaker study solves its air, its walls and the sound around it
+    // (mitcad#7998).
+    if loudspeaker_study::is_loudspeaker(doc, &name) {
+        let gpu = gpu.unwrap_or(true);
+        let solve = LoudspeakerSolve::prepare(doc, &name, folder.as_ref(), vtk.is_some(), gpu)?;
+        return Ok(PreparedSolve {
+            name,
+            job: None,
+            current: None,
+            propeller: None,
+            aerodynamics: None,
+            strengths,
+            vtk: None,
+            load_case: None,
+            shape,
+            report,
+            airflow: None,
+            pump: None,
+            fatigue: None,
+            cooling: None,
+            loudspeaker: Some(solve),
             times: doc.solve_times(),
             id,
             time: None,
@@ -4157,6 +4305,7 @@ fn prepare_solve<K: Kernel>(
             pump: None,
             fatigue: Some(fatigue),
             cooling: None,
+            loudspeaker: None,
             times: doc.solve_times(),
             id,
             time: None,
@@ -4191,6 +4340,7 @@ fn prepare_solve<K: Kernel>(
         pump: None,
         fatigue: None,
         cooling: None,
+        loudspeaker: None,
         times: doc.solve_times(),
         id,
         time: None,
@@ -4280,6 +4430,11 @@ fn job_progress(job: &SimulationSolveJob) -> Value {
     if let Some(Stage::Mesh) = stage {
         answer["meshing"] = simulation_mesh::meshing_json(&job.meshing());
     }
+    // The systems solved so far, for the application's log (mitcad#7364).
+    let systems = job.systems();
+    if !systems.is_empty() {
+        answer["systems"] = systems.iter().map(ToString::to_string).collect();
+    }
     if let Some((part, value)) = job
         .loop_progress()
         .and_then(|progress| loop_value(&progress, job.increment_count(), job.steps_kept()))
@@ -4294,6 +4449,23 @@ impl PreparedSolve {
     fn at_time(mut self, time: Option<f64>) -> Self {
         self.time = time;
         self
+    }
+
+    /// The radiation of a loudspeaker study solved in parts (mitcad#7998).
+    fn stopping_after(mut self, seconds: Option<f64>) -> Result<Self, ApiError> {
+        let Some(seconds) = seconds else {
+            return Ok(self);
+        };
+        let time = std::time::Duration::try_from_secs_f64(seconds)
+            .map_err(|_| ApiError("the solve stops after 0 seconds or more".to_owned()))?;
+        let Some(solve) = &mut self.loudspeaker else {
+            return Err(ApiError(format!(
+                "{} is solved in one go: it cannot stop after a time and go on later",
+                self.name
+            )));
+        };
+        solve.stop_after(time);
+        Ok(self)
     }
 
     /// The study's name.
@@ -4352,6 +4524,12 @@ impl PreparedSolve {
         }
         if let Some(pump) = &self.pump {
             let mut answer = pump.run()?;
+            answer["study"] = json!(name);
+            self.write_report(&mut answer, &[])?;
+            return Ok(answer);
+        }
+        if let Some(loudspeaker) = &self.loudspeaker {
+            let mut answer = loudspeaker.run()?;
             answer["study"] = json!(name);
             self.write_report(&mut answer, &[])?;
             return Ok(answer);
@@ -4451,7 +4629,7 @@ impl PreparedSolve {
     /// The study's report of these results (mitcad#3352), when asked for.
     fn write_report(&self, answer: &mut Value, probes: &[Value]) -> Result<(), ApiError> {
         if let Some(ReportFile { path, setup, .. }) = &self.report {
-            let html = report_html(setup, Some(answer), true, probes, &[]);
+            let html = keep_units(&report_html(setup, Some(answer), true, probes, &[]));
             std::fs::write(Path::new(path), html).map_err(|e| ApiError(format!("{path}: {e}")))?;
             answer["report"] = json!(path);
         }
@@ -4481,6 +4659,9 @@ impl PreparedSolve {
         if let Some(fatigue) = &self.fatigue {
             fatigue.cancel();
         }
+        if let Some(loudspeaker) = &self.loudspeaker {
+            loudspeaker.cancel();
+        }
     }
 
     /// `{"stage": "assembly", "fraction": 0.4}`: the stage (`mesh`, `check`,
@@ -4497,6 +4678,10 @@ impl PreparedSolve {
     /// the bodies the wind has travelled, the seconds left at most and the
     /// drag so far (mitcad#6076). A cooling study's too, with `cooling`: the
     /// lengths, the seconds and the highest temperature so far (mitcad#6431).
+    ///
+    /// A loudspeaker study's has `loudspeaker`: the part solved now, and of
+    /// the radiation the frequency, how many are solved and the seconds left
+    /// (mitcad#7998).
     ///
     /// A nonlinear study's has `nonlinear`, one whose contacts are solved in
     /// steps `contact`, a thermal one with radiation `radiation`: the step
@@ -4520,6 +4705,9 @@ impl PreparedSolve {
         }
         if let Some(fatigue) = &self.fatigue {
             return fatigue.progress();
+        }
+        if let Some(loudspeaker) = &self.loudspeaker {
+            return loudspeaker.progress();
         }
         let mut answer = match &self.job {
             Some(job) => job_progress(job),

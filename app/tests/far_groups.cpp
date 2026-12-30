@@ -3,7 +3,8 @@
 // view/FarGroups.hpp): how large it draws a group, the group it looks at,
 // and the depth range, which follows that group near it, at any zoom and
 // direction, and reaches everything where another group is in sight or the
-// group is too small to see. The rule that makes the groups and the box a
+// group is too small to see, and the bodies a render is made about
+// (mitcad#7852). The rule that makes the groups and the box a
 // fit frames is the model's (core/model-base/src/far_groups.rs, with its
 // tests there).
 #include "UnitTests.hpp"
@@ -36,6 +37,7 @@ using mitcad::depthBounds;
 using mitcad::depthGroup;
 using mitcad::drawnBox;
 using mitcad::groupLookedAt;
+using mitcad::renderedGroup;
 
 constexpr double kHeight = 800.0; // pixels
 constexpr double kFar = 2.6e10;   // mm
@@ -141,6 +143,29 @@ void depthBoundsTests() {
   CHECK((camera->ZFar() - camera->ZNear()) / steps < 1.0e-3);
 }
 
+void renderedGroupTests() {
+  const std::vector<Bnd_Box> groups = {box(-1000.0, -1000.0, -1000.0, 2000.0), box(kFar, 0.0, 0.0, 100.0)};
+  const auto close = cameraAt(gp_Pnt(0.0, 0.0, 0.0), kIsometric, 3000.0, false);
+  CHECK(!renderedGroup(*close, {groups.front()}, kHeight)); // one group: all bodies
+  const auto framed = renderedGroup(*close, groups, kHeight);
+  CHECK(framed && nearly(framed->box.low.X(), -1000.0) && nearly(framed->box.high.X(), 1000.0));
+  CHECK(framed && framed->target.IsEqual(close->Center().XYZ(), 1e-9) && framed->eye.IsEqual(close->Eye().XYZ(), 1e-9));
+  // Fitted along the line to the far one, an orthographic view looks at a
+  // point halfway: the camera comes to the group, on the same axis.
+  const auto along = cameraAt(gp_Pnt(kFar / 2.0, 50.0, 60.0), gp_Dir(-1.0, 0.0, 0.0), 3000.0, false);
+  const auto beside = renderedGroup(*along, groups, kHeight);
+  CHECK(beside && nearly(beside->box.high.X(), 1000.0));
+  CHECK(beside && beside->target.IsEqual(gp_XYZ(0.0, 50.0, 60.0), 1e-3));
+  CHECK(beside && beside->eye.IsEqual(gp_XYZ(1000.0, 50.0, 60.0), 1e-3));
+  // Two small parts 2 m apart, seen one behind the other: both are rendered.
+  // Of a view near one of them from the side only that one.
+  const std::vector<Bnd_Box> parts = {box(0.0, 0.0, 0.0, 10.0), box(0.0, 2000.0, 0.0, 10.0)};
+  const auto both = renderedGroup(*cameraAt(gp_Pnt(5.0, 5.0, 5.0), kFront, 30.0, false), parts, kHeight);
+  CHECK(both && both->box.low.Y() == 0.0 && nearly(both->box.high.Y(), 2010.0));
+  const auto one = renderedGroup(*cameraAt(gp_Pnt(5.0, 5.0, 5.0), kIsometric, 30.0, false), parts, kHeight);
+  CHECK(one && nearly(one->box.high.Y(), 10.0));
+}
+
 } // namespace
 
 int farGroupsTests() {
@@ -148,6 +173,7 @@ int farGroupsTests() {
   drawnSizeTests();
   depthFollowsTheGroupTests();
   depthBoundsTests();
+  renderedGroupTests();
   return failures;
 }
 MITCAD_UNIT_TEST(farGroupsTests);

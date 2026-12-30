@@ -18,9 +18,8 @@
 # look.log beside them.
 #
 # What to look for: the group Piping in the Build tab with its icon; the
-# tiles of Joint and Shape of one size, their names whole, the chosen one
-# marked, those the libraries lack dimmed but readable; fields in one
-# column; the free ends' marks in the view, the ring and the arrow on the
+# icon rows of Joint and Shape as the other cards' rows, the chosen one
+# marked, those the libraries lack hidden; fields in one column; the free ends' marks in the view, the ring and the arrow on the
 # component; nothing cut off with large text.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).

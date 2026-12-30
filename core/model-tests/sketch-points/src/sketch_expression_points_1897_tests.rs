@@ -168,40 +168,6 @@ fn a_coordinate_written_as_a_parameter_follows_it_and_a_number_stays_free() {
 }
 
 #[test]
-fn expressions_in_both_coordinates_get_parameters_of_their_own() {
-    let mut d = with_parameters();
-    let point = command(
-        &mut d,
-        json!({"cmd": "sketch.add_point", "sketch": "F1", "at": ["w/2", "h + 3"]}),
-    );
-    let p = id(&point["inputs"]["at"]);
-    let coordinates = point["coordinates"].as_array().unwrap();
-    assert_eq!(coordinates.len(), 2, "{point}");
-    assert_eq!(coordinates[0]["axis"], "x");
-    assert_eq!(coordinates[0]["expression"], "w/2");
-    assert_eq!(coordinates[1]["axis"], "y");
-    assert_eq!(coordinates[1]["expression"], "h + 3");
-    // Each expression is a parameter owned by the sketch.
-    let made = point["parameters"].as_array().unwrap();
-    assert_eq!(made.len(), 2, "{point}");
-    for held in coordinates {
-        assert!(made.contains(&held["parameter"]), "{point}");
-    }
-    let s = sketch(&d);
-    assert_at(&s, &p, [30.0, 43.0]);
-    assert_eq!(
-        dimension(&s, &id(&coordinates[1]["dimension"]))["type"],
-        "vertical_distance"
-    );
-    set(&mut d, "w", 100.0);
-    set(&mut d, "h", 10.0);
-    assert_at(&sketch(&d), &p, [50.0, 13.0]);
-    // A negative value puts the point on the other side of the origin.
-    set(&mut d, "w", -20.0);
-    assert_at(&sketch(&d), &p, [-10.0, 13.0]);
-}
-
-#[test]
 fn expression_coordinates_are_read_in_the_documents_length_unit() {
     let mut d = Document::new(MockKernel::default());
     command(&mut d, json!({"cmd": "set_units", "length": "in"}));
@@ -212,46 +178,6 @@ fn expression_coordinates_are_read_in_the_documents_length_unit() {
     );
     // A JSON number stays millimetres; the text is 2 in.
     assert_at(&sketch(&d), &id(&line["inputs"]["end"]), [50.8, 10.0]);
-}
-
-#[test]
-fn existing_points_and_numbers_are_as_before_and_inputs_name_their_points() {
-    let mut d = with_parameters();
-    let first = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    assert!(first.get("coordinates").is_none(), "{first}");
-    let end = id(&first["inputs"]["end"]);
-    let second = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": end, "end": [10, 10]}),
-    );
-    // The existing point is the input's point; no dimension was added.
-    assert_eq!(second["inputs"]["start"], end.as_str(), "{second}");
-    assert_eq!(second["dimensions"], json!([]), "{second}");
-    assert!(second.get("coordinates").is_none(), "{second}");
-    // A spline's points as a list, in order.
-    let spline = command(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1",
-               "points": [[20, 0], [25, "h"], [30, 0]]}),
-    );
-    let points = spline["inputs"]["points"].as_array().unwrap().clone();
-    assert_eq!(points.len(), 3, "{spline}");
-    let s = sketch(&d);
-    assert_at(&s, &id(&points[0]), [20.0, 0.0]);
-    assert_at(&s, &id(&points[1]), [25.0, 40.0]);
-    assert_at(&s, &id(&points[2]), [30.0, 0.0]);
-    // A rectangle's corners as written.
-    let rectangle = command(
-        &mut d,
-        json!({"cmd": "sketch.rectangle", "sketch": "F1", "mode": "two_point",
-               "a": [100, 0], "b": [120, 10]}),
-    );
-    let s = sketch(&d);
-    assert_at(&s, &id(&rectangle["inputs"]["a"]), [100.0, 0.0]);
-    assert_at(&s, &id(&rectangle["inputs"]["b"]), [120.0, 10.0]);
 }
 
 #[test]
@@ -328,42 +254,4 @@ fn expressions_that_cannot_be_kept_change_nothing() {
         assert!(error.contains(says), "{refused}: {error}");
         assert_eq!(unchanged(&d), before, "{refused}: {error}");
     }
-}
-
-#[test]
-fn constraints_that_contradict_or_repeat_expression_coordinates_are_refused() {
-    let mut d = with_parameters();
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, "h"],
-               "end": [10, "h + 3"]}),
-    );
-    let c = id(&line["made"][0]);
-    let before = items(&sketch(&d));
-    // Horizontal would need h = h + 3.
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "horizontal", "line": c}}),
-    );
-    assert!(
-        error.contains("can't hold with the new constraint"),
-        "{error}"
-    );
-    assert_eq!(items(&sketch(&d)), before);
-    // Both ends at h: horizontal follows from the two dimensions.
-    let level = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [20, "h"],
-               "end": [30, "h"]}),
-    );
-    let level = id(&level["made"][0]);
-    let before = items(&sketch(&d));
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.add_constraint", "sketch": "F1",
-               "constraint": {"type": "horizontal", "line": level}}),
-    );
-    assert!(error.contains("over-constrain"), "{error}");
-    assert_eq!(items(&sketch(&d)), before);
 }

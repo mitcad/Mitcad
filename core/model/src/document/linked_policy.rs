@@ -11,9 +11,12 @@
 //! once. Linked boards, whose files have no policy, are left alone.
 //!
 //! The overlaps a design accepts among its bodies (mitcad#7242,
-//! `accepted_overlaps.rs`) come with its policy, whenever it is taken.
+//! `accepted_overlaps.rs`) come with its policy, whenever it is taken, and
+//! so does its Component name (mitcad#7917, `linked_component_names.rs`),
+//! for a component whose name follows it.
 
 use super::link_tree::{single_component, top_now};
+use super::linked_component_names::design_name;
 use super::{AcceptedOverlap, DocState, Document};
 use crate::assembly::ExternalLink;
 use crate::build::SourceId;
@@ -29,6 +32,8 @@ pub(super) struct TakenPolicy {
     policy: Policy,
     /// The overlaps the design accepts (mitcad#7242).
     overlaps: Vec<AcceptedOverlap>,
+    /// The design's Component name (mitcad#7917); None when it has none.
+    name: Option<String>,
 }
 
 impl TakenPolicy {
@@ -87,14 +92,19 @@ pub(super) fn policy_to_take(
         component,
         policy: design_policy(source, link),
         overlaps: source.overlaps_for_links(),
+        name: design_name(source),
     })
 }
 
 impl DocState {
     /// The linked components take the policies of their designs, and their
     /// links record it; one no longer there or no longer linked takes none.
+    /// Those named after their designs take the Component names read with
+    /// them (mitcad#7917).
     pub(super) fn take_linked_policies(&mut self, policies: impl IntoIterator<Item = TakenPolicy>) {
+        let mut names = Vec::new();
         for taken in policies {
+            names.push((taken.component, taken.name));
             let Some(c) = self.assembly.component_mut(taken.component) else {
                 continue;
             };
@@ -104,10 +114,11 @@ impl DocState {
                 c.policy = taken.policy;
             }
         }
+        self.follow_source_names(&names);
     }
 
-    /// The components whose policy, or whose design's accepted overlaps,
-    /// the `policies` change.
+    /// The components whose policy, whose design's accepted overlaps, or
+    /// whose name after their design, the `policies` change.
     pub(super) fn policies_changing(&self, policies: &[TakenPolicy]) -> Vec<ComponentUid> {
         policies
             .iter()
@@ -118,6 +129,7 @@ impl DocState {
                     .and_then(|c| c.link.as_ref());
                 self.assembly.policy(taken.component) != taken.policy
                     || link.is_some_and(|link| link.overlaps != taken.overlaps)
+                    || self.source_name_changes(taken.component, taken.name.as_ref())
             })
             .map(|taken| taken.component)
             .collect()

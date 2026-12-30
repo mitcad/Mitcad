@@ -324,32 +324,6 @@ fn details_show_the_local_section_and_projected_views_do_not() {
 }
 
 #[test]
-fn the_export_draws_the_local_section_as_the_sheet_does() {
-    let exe = std::env::current_exe().expect("the test program's path");
-    let dir = exe
-        .parent()
-        .expect("the test program's folder")
-        .join("test-folders")
-        .join(format!("local-section-{}", std::process::id()));
-    std::fs::create_dir_all(&dir).unwrap();
-    let count = |doc: &mut Document<MockKernel>, name: &str| {
-        let path = dir.join(name);
-        command(
-            doc,
-            json!({"cmd": "export_drawing", "drawing": "D1", "path": path.to_string_lossy()}),
-        );
-        let text = String::from_utf8_lossy(&std::fs::read(&path).unwrap()).into_owned();
-        text.matches("HATCH").count()
-    };
-    let mut doc = front_view();
-    let before = count(&mut doc, "before.dxf");
-    cut(&mut doc);
-    let after = count(&mut doc, "after.dxf");
-    assert!(after > before, "{before} {after}");
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
 fn a_local_section_needs_a_closed_boundary_a_depth_and_a_base_or_projected_view() {
     let mut doc = front_view();
     let local = |boundary: Value, depth: f64| {

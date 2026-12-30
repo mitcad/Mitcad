@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Fatigue studies in the Simulate workspace (mitcad#6150, app/COMMANDS.md "The
 # Simulate workspace: Fatigue"), the input script of
-# tools/ui-simulate-fatigue-test.sh, tools/ui-windows-simulate-fatigue-test.ps1
-# and tools/ui-macos-simulate-fatigue-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate-fatigue.json (a plate with a
-# hole and its static study Plate, not solved yet), in a 1280 x 800 window:
+# tools/ui-simulate-fatigue-test.sh, run in the Floating and the Docked layout
+# on tools/ui-scripts/simulate-fatigue.json (a plate with a hole and its static
+# study Plate, not solved yet), in a 1280 x 800 window:
 #
 #   1. the Fatigue tab and New Study: Fatigue1 of the static study Plate;
 #   2. Fatigue Settings: the S-N curve and what each factor does to it, the

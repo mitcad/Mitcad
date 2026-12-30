@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: MIT
+# The design's side of tools/ui-browser-menu-measuring-test.sh (mitcad#7910),
+# whose wrapper gives the pointer and the keys: Body1 made longer, so that
+# the wrapper's Ctrl+Z while it is measured is an edit of its shape; then the
+# application stays until Body1 is measured as it was.
+expect-ever 'View area'
+wait-idle
+command view.fit
+model-command '{"cmd":"edit_feature","uid":"F1","def":{"type":"box","plane":"xy","corner":[-75,-10],"length":60,"width":20,"height":20,"operation":"new_body"}}'
+wait-idle
+mark
+wait-log 'Undo: ' 90
+wait-log '^Idle card measurements: Area: 4000 mm² ' 60
+wait-idle

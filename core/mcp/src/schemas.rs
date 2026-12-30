@@ -139,6 +139,7 @@ mod view_links;
 // Mass property overrides (mitcad#5822).
 mod mass_overrides;
 // Flow studies' parameters, kept results and ranges (mitcad#6123).
+mod loudspeaker;
 mod simulation_kept;
 // A study's mesh made before its solve (mitcad#6149).
 mod simulation_mesh;
@@ -154,6 +155,11 @@ mod flow_data;
 mod export_on_save;
 // Assembly instructions made of an exploded view (mitcad#7285).
 mod assembly_instructions;
+// The stations of a propeller's blade (mitcad#7254).
+mod propellers;
+mod saw_plans;
+// Loudspeaker drivers' data of components (mitcad#7998).
+mod driver_data;
 
 /// A family's module: its commands with a schema, in the reference's
 /// order, and its schemas as [`spec`] writes them.
@@ -229,6 +235,10 @@ const FAMILIES: &[Family] = &[
     (flow_data::COMMANDS, flow_data::spec),
     (export_on_save::COMMANDS, export_on_save::spec),
     (assembly_instructions::COMMANDS, assembly_instructions::spec),
+    (propellers::COMMANDS, propellers::spec),
+    (saw_plans::COMMANDS, saw_plans::spec),
+    (driver_data::COMMANDS, driver_data::spec),
+    (loudspeaker::COMMANDS, loudspeaker::spec),
 ];
 
 /// The JSON Schema dialect of the schemas.
@@ -269,7 +279,7 @@ pub(crate) const COMMANDS: &[&str] = &[
 
 /// What every command of a `model_command` array may carry besides its own
 /// fields: the array resolves them before the command reads its fields.
-const ARRAY_NOTE: &str = "In a model_command array an entry may also name its result with \"as\": \"<name>\", and a later entry may give a value as {\"ref\": \"<name>.<path>\"} (model_reference {\"section\": \"Array\"}); the array resolves both before this schema applies.";
+const ARRAY_NOTE: &str = "In a model_command array an entry may also name its result with \"as\": \"<name>\", and a later entry may give a value as {\"ref\": \"<name>.<path>\"}, or inside a text as {\"ref\": \"<a.part>:mount(end_b)\"} (model_reference {\"section\": \"Array\"}); the array resolves both before this schema applies.";
 
 /// The restrictions of the live server's model_command, for every command.
 const LIVE: &str = "Live: one undo step labeled (agent); refused while the document is read-only; while a sketch is open, only sketch commands on it, edit_feature of it, undo and redo run, the others wait until it is finished.";

@@ -385,4 +385,5 @@ Shown to fail without the patch at the tip or at its place in the chain: 227 of 
 | 4265 | alone | `geometry.fillet_keyhole_junction_end` | passed | failed (geometry/tests/test_fillet_keyhole_junction_end.cpp:313: check failed: lowest_z(result) > -1e-6) | fails without the patch | - | - | - |
 | 4570 | - | `-` | - | - | Test: none (its section says why) | - | - | - |
 | 5172 | - | `-` | - | - | Test: none (its section says why) | - | - | - |
+| 7905 | - | `-` | - | - | Test: none (its section says why) | - | - | - |
 | 5289 | alone | `cli.f3d_pattern_fin_rounding` | passed | failed (f3d pattern fin rounding: FAIL: the copies' rounding (F145) does not build every group at its exact size) | fails without the patch | - | - | - |

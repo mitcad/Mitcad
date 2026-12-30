@@ -93,6 +93,29 @@ mark
 command edit.redo
 wait-log '^Drawing annotation colors: 1 #ff0000$'
 wait-idle
+# Its Text Color apart from its lines (mitcad#5680): Auto; undone.
+mark
+qt-choice drawingAnnotationTextColor 'Auto'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"text_color":"auto")'
+wait-log '^Drawing annotation colors: 1 #ff0000 text #000000$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing annotation colors: 1 #ff0000$'
+wait-idle
+# Its Ends (mitcad#5481): Left keeps the left end and hides the second;
+# undone.
+mark
+qt-choice drawingAnnotationEnds 'Left'
+wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_annotation")(?=.*"annotation":1[,}])(?=.*"hide_end":"second")'
+wait-log '^Drawing panel Ends: Left$'
+expect-no-log '^Drawing command refused'
+wait-idle
+mark
+key ctrl+z
+wait-log '^Drawing panel Ends: Both$'
+wait-idle
 
 # 4. A leader note on the top edge: Auto.
 mark

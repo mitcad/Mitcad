@@ -75,7 +75,7 @@ CommandDef editNamedViewCommand(OcctViewer& viewer) {
   def.editedKind = QStringLiteral("named view");
   def.loadForHover = false;
   def.inputs = {
-      valueInput(pitchKey(), QObject::tr("Pitch"), ValueKind::Angle, degreesText(0.0))
+      valueInput(pitchKey(), QObject::tr("Pitch", "a view's turn up or down"), ValueKind::Angle, degreesText(0.0))
           .withTooltip(QObject::tr("How far above the horizon the view looks from: 90° from the top, -90° from below")),
       valueInput(yawKey(), QObject::tr("Yaw"), ValueKind::Angle, degreesText(0.0))
           .withTooltip(QObject::tr("The turn about Z: 0° from the front, 90° from the left, -90° from the right")),

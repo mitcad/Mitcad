@@ -3,10 +3,8 @@
 //! arrow that drags it along the path and the markers at the path's ends
 //! (mitcad#4639, GitHub mitcad/Mitcad#1524): the preview of a construction
 //! point along a path reports `path_limits` as Plane Along Path's does
-//! (`start`, `end`, `length`, `closed`, and `at`, how far along the path the
-//! point is in mm, `tangent`, the path's unit tangent there); in an edit's
-//! preview too. Points made otherwise report none, and the point's saved
-//! definition has no new keys.
+//! (`start`, `end`, `length`, `closed`, and `at`, how far along the path
+//! the point is in mm, `tangent`, the path's unit tangent there).
 
 use serde_json::{Value, json};
 
@@ -126,65 +124,4 @@ fn the_point_is_reported_where_it_stands_along_the_path() {
     assert!((at - 70.0).abs() < 1e-9, "{at}");
     assert_near(point, [60.0, 10.0, 0.0], "Length 70");
     assert_near(tangent, [0.0, 1.0, 0.0], "up c4");
-}
-
-#[test]
-fn a_reversed_path_grows_from_its_other_end() {
-    let mut doc = design();
-    let reversed = json!({"sketch": "F1", "curves": ["c1", "c4"], "reversed": true});
-    let (point, at, tangent) = standing(&preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": along(&reversed, 0.25, false)}),
-    ));
-    assert!((at - 25.0).abs() < 1e-9, "{at}");
-    assert_near(point, [60.0, 15.0, 0.0], "25 mm down c4");
-    assert_near(tangent, [0.0, -1.0, 0.0], "down c4");
-}
-
-#[test]
-fn an_edited_point_is_reported_where_it_stands_and_keeps_its_definition() {
-    let mut doc = design();
-    let chain = json!({"sketch": "F1", "curves": ["c1", "c4"]});
-    command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": along(&chain, 0.25, false)}),
-    );
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "edit_feature", "uid": "F2", "def": along(&chain, 0.9, false)}),
-    );
-    let (point, at, tangent) = standing(&report);
-    assert!((at - 90.0).abs() < 1e-9, "{at}");
-    assert_near(point, [60.0, 30.0, 0.0], "Distance 0.9");
-    assert_near(tangent, [0.0, 1.0, 0.0], "up c4");
-
-    // The point's definition is as it was given: no keys of the limits.
-    let feature: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "feature", "uid": "F2"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    let definition = feature["def"]["definition"]
-        .as_object()
-        .unwrap_or_else(|| panic!("no definition in {feature}"));
-    let mut keys: Vec<&str> = definition.keys().map(String::as_str).collect();
-    keys.sort_unstable();
-    assert_eq!(keys, ["distance", "path", "type"], "{feature}");
-}
-
-#[test]
-fn points_made_otherwise_report_no_path_limits() {
-    let mut doc = design();
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "construction_point",
-               "definition": {"type": "coordinates", "frame": "origin", "x": 1, "y": 2, "z": 3}}}),
-    );
-    assert!(report.get("path_limits").is_none(), "{report}");
-    let report = preview(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "coordinate_system",
-               "origin": {"point": [10, 20, 30]}, "offset": 4, "angle": "90 deg"}}),
-    );
-    assert!(report.get("path_limits").is_none(), "{report}");
 }

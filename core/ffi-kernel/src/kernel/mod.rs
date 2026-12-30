@@ -1426,19 +1426,29 @@ impl Kernel for OcctKernel {
         b: &[&Self::Shape],
         options: &CompareOptions,
     ) -> Result<Comparison, KernelError> {
-        analysis::ffi::analysis_compare_shapes(
-            &*shape_list(a)?,
-            &*shape_list(b)?,
-            options.samples,
-            options.fuzzy,
-            options.seconds.unwrap_or(0.0),
-            options.booleans_above,
-            options.b_sliver_width,
-            options.resolution,
-            options.volumes,
-        )
-        .map(analysis::comparison)
-        .map_err(failed)
+        let owned = |shapes: &[&Self::Shape]| -> Vec<Self::Shape> {
+            shapes.iter().map(|s| (*s).clone()).collect()
+        };
+        let (a, b, options) = (owned(a), owned(b), options.clone());
+        // (Its time limit is looked at between its steps only, and one step
+        // may not return: on a thread of its own under a monitor, given up
+        // when that is cancelled, mitcad#6827.)
+        abandon::abandonable_on_cancel(move || {
+            let list = |shapes: &[Self::Shape]| shape_list(&shapes.iter().collect::<Vec<_>>());
+            analysis::ffi::analysis_compare_shapes(
+                &*list(&a)?,
+                &*list(&b)?,
+                options.samples,
+                options.fuzzy,
+                options.seconds.unwrap_or(0.0),
+                options.booleans_above,
+                options.b_sliver_width,
+                options.resolution,
+                options.volumes,
+            )
+            .map(analysis::comparison)
+            .map_err(failed)
+        })
     }
 
     // Sweeps, lofts, pipes, coils, ribs and webs (F3; sweeps.rs).
@@ -2758,6 +2768,7 @@ impl Kernel for OcctKernel {
             wall_faces2,
             wall_tapers2,
             profile_offset: spec.profile_offset,
+            direction_by_offset: spec.direction_by_offset,
         };
         // A tapered face's call is given up on a cancel only, as a tapered
         // profile's (extrude_feature, mitcad#4673).
@@ -3286,7 +3297,8 @@ impl Kernel for OcctKernel {
         spec: &mitcad_model::kernel::PatchBodySpec<'_>,
     ) -> Result<Self::Shape, KernelError> {
         let patches: Vec<form::ffi::FormPatch> = spec.patches.iter().map(form::patch).collect();
-        form::ffi::patch_body(&patches, spec.closed, spec.tolerance).map_err(failed)
+        form::ffi::patch_body(&patches, spec.closed, spec.tolerance, spec.flat_as_planes)
+            .map_err(failed)
     }
 
     // Fill Cavity: the empty spaces of a body below a cap plane
@@ -5020,6 +5032,73 @@ impl Kernel for OcctKernel {
 
     fn stop_requested(&self) -> bool {
         cancel::current().is_some_and(|(monitor, _)| monitor.is_cancelled())
+    }
+
+    // Projected edges as the lines and circles they run on (mitcad#7442;
+    // sketch_ref.rs).
+
+    fn recognised_curves(
+        &self,
+        curves: &[mitcad_model::Curve3],
+    ) -> Result<Vec<mitcad_model::Curve3>, KernelError> {
+        let mut out = curves.to_vec();
+        // Only those that may be another curve than they are given as.
+        let (at, stored): (Vec<usize>, Vec<sketch_ref::ffi::ModelCurve>) = curves
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| sketch_ref::may_be_recognised(c))
+            .filter_map(|(i, c)| Some((i, sketch_ref::stored(c)?)))
+            .unzip();
+        if stored.is_empty() {
+            return Ok(out);
+        }
+        let read = sketch_ref::ffi::recognised_curves(&stored).map_err(failed)?;
+        for (i, curve) in at.into_iter().zip(&read) {
+            out[i] = sketch_ref::curve(curve);
+        }
+        Ok(out)
+    }
+
+    // A body to cut with whose surfaces nothing else shares (mitcad#7449;
+    // boolean.rs).
+
+    fn own_surfaces(&self, shape: &Self::Shape) -> Result<Self::Shape, KernelError> {
+        boolean::ffi::own_surfaces(occt(shape)?).map_err(failed)
+    }
+
+    // Faces offset alone with the roundings beside them kept (mitcad#7919;
+    // offset_carried.rs).
+    fn offset_faces_keeping_rounds(
+        &self,
+        feature: FeatureUid,
+        body: &Self::Shape,
+        faces: &[FaceName],
+        distance: f64,
+    ) -> Result<Self::Shape, KernelError> {
+        // As offset_faces': abandonable (mitcad#1922).
+        occt(body)?;
+        let body = body.clone();
+        let feature = feature.to_string();
+        let faces = face_names(faces);
+        abandon::abandonable(move || {
+            offset_carried::ffi::offset_faces_keeping_rounds(
+                &feature,
+                occt(&body)?,
+                &faces,
+                distance,
+            )
+            .map_err(failed)
+        })
+    }
+
+    // Edges a fillet rounds as one (mitcad#7909; tangent_chain.rs).
+
+    fn one_fillet_contour(
+        &self,
+        shape: &Self::Shape,
+        edges: &[EdgeName],
+    ) -> Result<bool, KernelError> {
+        tangent_chain::ffi::one_fillet_contour(occt(shape)?, &names(edges)).map_err(failed)
     }
 }
 

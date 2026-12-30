@@ -32,10 +32,11 @@
 // designs' cards, or a project's breadcrumb (project › folder › …, each
 // part goes there) with the Tree / Cards toggle at its right end
 // (mitcad#2093) and, in Cards, its sub-folders as buttons and its designs
-// as cards, in Tree its folders as a tree (the folder shown unfolded and
-// selected; the arrow keys fold and unfold, Enter goes into a folder's
-// cards, where Enter opens a design) beside the folder's cards, or the
-// search's results with their project and folder. A card has the
+// as cards, in Tree (the default, mitcad#7844) its folders as a tree (the
+// folder shown unfolded and selected; the arrow keys fold and unfold, Enter
+// goes into a folder's cards, where Enter opens a design) beside the
+// folder's cards, its designs' and then its other files', or the search's
+// results with their project and folder. A card has the
 // preview a save writes (else the type's icon), the file's name, type,
 // folder (a project's design: its project and folders) and when it was
 // opened (changed), a star that pins it; a missing file is shown as such
@@ -126,11 +127,18 @@
 // x,y", "Start page community: browse from the cloud card" ("from Open
 // Project"), and StartCommunity.hpp's lines.
 //
-// A design's card dragged onto a folder (mitcad#7379): "Start page
-// dragging <key>", "Start page drag: <key> to <place key>", "Start page
-// moved: <key> to <new key>", "Start page drop refused: <key>" (" on <place
-// key>"), "Start page drag ended without a drop: <why>", "Start page kept as
-// it was while a design was dragged" (made again after it).
+// Another file of a project (mitcad#7844): "Start page file <key> at x,y",
+// "Start page rename file dialog: <key>", "Start page file renamed: <key> to
+// <name>", "Start page file deleted: <key>", "Start page files added: <place
+// key>"; "Start page browse choices: names|icons" (Tree and Cards at the
+// path's end, as they change).
+//
+// A design's or other file's card, or a folder of the tree, dragged onto a
+// folder (mitcad#7379): "Start page dragging <key>", "Start page drag: <key>
+// to <place key>", "Start page moved: <key> to <new key>", "Start page drop
+// refused: <key>" (" on <place key>"), "Start page drag ended without a drop:
+// <why>", "Start page kept as it was while a design was dragged" (made again
+// after it).
 //
 // Reading the projects (mitcad#5750): nothing read by the page yet, the
 // projects earlier reads found, the last run's too (mitcad#6128), show at
@@ -333,6 +341,14 @@ public:
     std::function<bool(const QString& root, const QString& from, const QString& to, QString* nameRefused)>
         renameFolder;
     std::function<bool(const ProjectRow& project, const QString& path)> deleteFolder;
+    // Another file of a project (mitcad#7844), as the Projects panel's:
+    // opened with the system's app (`path` absolute), deleted (as
+    // deleteFolder; its Rename… and moves are renameDesign's), and files
+    // asked for and copied into `folder` ("" the top) of the project at
+    // `root`, true when they were.
+    std::function<void(const QString& path)> openFile;
+    std::function<bool(const ProjectRow& project, const QString& path)> deleteFile;
+    std::function<bool(const QString& root, const QString& folder)> addFiles;
     // The project view's New Folder… (mitcad#5961), as the Projects panel's
     // (`path` relative to the project at `root`): true when it was made. A
     // refusal of the name (there already, not a valid name) is put in
@@ -340,9 +356,9 @@ public:
     // told by the window.
     std::function<bool(const QString& root, const QString& path, QString* nameRefused)> newFolder;
     // A context menu of the page is about to open, its kind in fixed words
-    // ("card", "folder", "project", "cloud project", "cloud folder", "cloud
-    // group", "tutorial"; no names), for a report's recent actions
-    // (mitcad#7207).
+    // ("card", "file", "folder", "project", "cloud project", "cloud
+    // folder", "cloud group", "tutorial"; no names), for a report's recent
+    // actions (mitcad#7207).
     std::function<void(const QString& kind)> menuShown;
     QString version;    // "0.43.0"
     QString issuesUrl;  // the issue list
@@ -463,6 +479,9 @@ private:
   void setCompact(bool compact);
   // A project's view, Tree or Cards (mitcad#2093); remembered.
   void setView(start::View view);
+  // The two views' buttons with their names while they, the whole path and
+  // New Folder fit the row, else as icons alone (mitcad#7844).
+  void fitPlaceRow();
   // The tree of a project's folders (built again only when the project or
   // its folders changed), its folder shown unfolded and selected.
   void rebuildTree(const ProjectRow& project);
@@ -478,21 +497,24 @@ private:
   void deleteProjectDesign(const start::Card& card);
   // Move to Project… (mitcad#6695): its pin follows it.
   void moveProjectDesign(const start::Card& card);
-  // A project design's card dragged onto a folder of its project
-  // (mitcad#7379): a row of the tree, a folder button or a part of the
-  // breadcrumb. cardDragEvent takes a card's events (true: the drag's, not
-  // the card's); dropFolderAt is the folder at a place of the screen;
-  // setDragOver highlights the folder that would take the design and sets
-  // the cursor; endCardDrag ends the drag without a drop. While a card is
-  // dragged the page is not made again (rebuildList), so that its folders
-  // stay under the pointer; the drop goes by the projects as read last.
-  bool cardDragEvent(QWidget* card, QEvent* event);
+  // A project design's or other file's card, or a folder's row of the tree
+  // (mitcad#7844), dragged onto a folder of its project (mitcad#7379): a row
+  // of the tree, a folder button or a part of the breadcrumb. cardDragEvent
+  // takes a card's or the tree's events (true: the drag's, not theirs);
+  // draggedFrom is what a press there may drag; dropFolderAt is the folder
+  // at a place of the screen; setDragOver highlights the folder that would
+  // take what is dragged and sets the cursor; endCardDrag ends the drag
+  // without a drop. During a drag the page is not made again (rebuildList),
+  // so that its folders stay under the pointer; the drop goes by the
+  // projects as read last.
+  bool cardDragEvent(QWidget* source, QEvent* event);
+  std::optional<start::Card> draggedFrom(const QWidget* source, const QPoint& at) const;
   std::optional<QString> dropFolderAt(const QPoint& global) const;
   void setDragOver(const std::optional<QString>& folder);
   void markDropFolder(const QString& folder, bool on);
   void endCardDrag(const QString& ending);
   void cardDragDone();
-  void moveDesignToFolder(const start::Card& card, const QString& folder);
+  void moveToFolder(const start::Card& card, const QString& folder);
   // The project view's New Folder… (mitcad#5961): offered in a Local or git
   // project (start::foldersEditable) on a tree row, a folder button, the
   // empty place and the place row's button; the name asked (again with the
@@ -507,7 +529,17 @@ private:
   void renameProjectFolder(const QString& root, const QString& folder);
   void deleteProjectFolder(const QString& root, const QString& folder);
   void folderGone(const QString& root, const QString& folder, const QString& now, bool deleted);
-  // What a folder's name dialog is for: New Folder or Rename Folder.
+  // Another file of the project (mitcad#7844), shown in Tree after the
+  // designs: opened with the system's app, renamed (its whole name asked) and
+  // deleted as in the Projects panel, and Add Files… of a tree row's or the
+  // empty place's menu (Tree only, where the added files show; the page goes
+  // to their folder).
+  void openOtherFile(const start::Card& card);
+  void showFileMenu(start::Card card, const QPoint& global);
+  void renameProjectFile(const start::Card& card);
+  void deleteProjectFile(const start::Card& card);
+  void addProjectFiles(const QString& root, const QString& folder);
+  // What a name dialog is for: New Folder, Rename Folder or Rename File.
   struct FolderNaming {
     QString object; // the dialog's object name
     QString title;
@@ -515,6 +547,7 @@ private:
     QString key;    // the place, for the logs
     QString parent; // the folder it is in (relative)
     QString name;   // proposed
+    bool file = false; // another file: its extension is left out of the selection
   };
   // The name asked, again with the refusal while `take` refuses it: the
   // path taken, "" when refused otherwise (told by the window), none when
@@ -696,13 +729,13 @@ private:
   start::CardDrag m_cardDrag{m_held};     // mitcad#7379; its end makes the put-off rebuildList
   std::optional<QString> m_dragOver;      // the folder highlighted, relative ("" the top)
   bool m_dragCursor = false;              // the application's cursor is the drag's
-  bool m_movingDesign = false;            // a dropped design is being moved
+  bool m_moving = false;                  // what was dropped is being moved
   int m_cardColumns = 2;
   int m_folderColumns = 4;
   QList<RecentDesign> m_designs; // all, as last read
   start::Row m_row;              // the row shown
   bool m_compact = false;
-  start::View m_view = start::View::Cards;
+  start::View m_view = start::View::Tree;
   // The projects as last read (browsableProjects), their keys by root.
   QVector<ProjectRow> m_projects;
   QHash<QString, QString> m_keys;

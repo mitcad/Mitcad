@@ -40,8 +40,9 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use super::components::{digest, file_label};
+use super::components::file_label;
 use super::copy::CopySource;
+use super::design_digest::digest_now;
 use super::linked_looks::SourceLook;
 use super::linked_numbers::{PartBody, keep_part_numbers, part_sources};
 use super::mounts::SourceMount;
@@ -105,7 +106,7 @@ pub(super) struct ChosenShapes<S> {
 /// design gives the bodies it gave now (one per body that is not kept, in
 /// order), the parts with their names and body numbers now, and a line per
 /// part gone. A part whose feature failed is `gone` while it is read, for
-/// its saved bodies, but has no line here: `Document::unbuilt_lines` names
+/// its saved bodies, but has no line here: `DocState::failure_lines` names
 /// it (mitcad#7200).
 pub(super) struct ChosenRead {
     pub bodies: Vec<BaseBody>,
@@ -1087,7 +1088,7 @@ impl<K: Kernel> Document<K> {
                 parts: wanted.clone(),
                 ..link.clone()
             },
-            digest(&text) != link.digest,
+            digest_now(&link.digest, &text) != link.digest,
         );
         if let Some(tree) = &link.tree {
             let origin = CopySource::Document(file.parent());
@@ -1143,7 +1144,7 @@ impl<K: Kernel> Document<K> {
                 .collect();
             let update = super::link_tree::TreeUpdate {
                 component,
-                digest: digest(&text),
+                digest: digest_now(&link.digest, &text),
                 file: file_label(&link.path),
                 envelopes: self.read_tree_envelopes(
                     &source,
@@ -1154,8 +1155,12 @@ impl<K: Kernel> Document<K> {
                 )?,
                 read: Some(read),
                 options: refresh,
+                // (Taken once all of it is read.)
+                failures: self
+                    .take_link_failures(wanted.as_deref())
+                    .unwrap_or_default(),
             };
-            let unbuilt = self.unbuilt_lines(&name, wanted.as_deref());
+            let failed = self.state.failure_lines(component, &update.failures);
             let mut messages = self.apply_checked(
                 |state| {
                     let mut messages = Vec::new();
@@ -1184,7 +1189,7 @@ impl<K: Kernel> Document<K> {
                     Ok(())
                 },
             )?;
-            messages.extend(unbuilt);
+            messages.extend(failed);
             return Ok(LinkPartsSet {
                 changed: true,
                 parts,
@@ -1202,7 +1207,8 @@ impl<K: Kernel> Document<K> {
             None => self.numbered_bodies(link.feature, &base_def.bodies),
         };
         let origin = CopySource::Document(file.parent());
-        let unchanged = digest(&text) == link.digest;
+        let digest = digest_now(&link.digest, &text);
+        let unchanged = digest == link.digest;
         let mut messages = Vec::new();
         let (bodies, mounts, looks, chosen) = match (&wanted, link.envelope) {
             (Some(wanted), None) => {
@@ -1259,8 +1265,11 @@ impl<K: Kernel> Document<K> {
                 (bodies, mounts, Vec::new(), None)
             }
         };
-        // Those of them that could not be built (mitcad#7200).
-        messages.extend(self.unbuilt_lines(&name, wanted.as_deref()));
+        // What failed of them (mitcad#7200, mitcad#7658).
+        let failures = self
+            .take_link_failures(wanted.as_deref())
+            .unwrap_or_default();
+        messages.extend(self.state.failure_lines(component, &failures));
         // The joint origins on bodies that go keep their frames now.
         let numbers: BTreeSet<u32> = bodies
             .iter()
@@ -1280,7 +1289,7 @@ impl<K: Kernel> Document<K> {
             .filter(|f| frame_body(&f.geometry).is_some_and(|b| !numbers.contains(&b.index)))
             .collect();
         let label = format!("Choose Linked Parts of {name}");
-        let digest = digest(&text);
+        let digest = digest_now(&link.digest, &text);
         let kept: BTreeSet<u32> = chosen
             .iter()
             .flatten()
@@ -1322,6 +1331,9 @@ impl<K: Kernel> Document<K> {
             {
                 l.digest = digest;
                 l.parts = saved_parts;
+                l.failures = failures;
+                // They took their grain directions (mitcad#7659).
+                l.grain |= link.envelope.is_none();
                 // Frames of origins whose bodies are back are dropped;
                 // those of bodies that went are kept.
                 retain_unlinked_frames(l, &numbers, going);
@@ -1372,7 +1384,8 @@ impl<K: Kernel> Document<K> {
         } = mixed;
         super::linked_numbers::keep_source_numbers(&before, &mut bodies, &mut looks);
         let mounts = std::mem::take(&mut read.mounts);
-        let unbuilt = self.unbuilt_lines(&name, None);
+        let failures = self.take_link_failures(None).unwrap_or_default();
+        let failed = self.state.failure_lines(component, &failures);
         let numbers: BTreeSet<u32> = bodies
             .iter()
             .zip(0u32..)
@@ -1384,7 +1397,7 @@ impl<K: Kernel> Document<K> {
                 .filter(|f| frame_body(&f.geometry).is_some_and(|b| b.feature == feature))
                 .filter(|f| frame_body(&f.geometry).is_some_and(|b| !numbers.contains(&b.index)))
                 .collect();
-        let digest = digest(text);
+        let digest = digest_now(&whole.digest, text);
         let facts = source.whole_facts();
         // The design policy of a file that changed (mitcad#6600).
         let policy =
@@ -1432,7 +1445,9 @@ impl<K: Kernel> Document<K> {
             {
                 l.digest = digest;
                 l.parts = None;
+                l.failures = failures;
                 l.looks = true;
+                l.grain = true;
                 // It stands for the design's one component through its
                 // references, as a fresh insert's, not through a tree.
                 l.tree = None;
@@ -1444,7 +1459,7 @@ impl<K: Kernel> Document<K> {
             messages.extend(state.take_linked_parameters(given)?);
             Ok((format!("Choose Linked Parts of {name}"), messages))
         })?;
-        messages.extend(unbuilt);
+        messages.extend(failed);
         Ok(LinkPartsSet {
             changed: true,
             parts: None,

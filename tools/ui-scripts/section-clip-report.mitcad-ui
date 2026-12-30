@@ -19,8 +19,7 @@
 #      Palette's Above Sketch cleared: the warning and the history line name
 #      the box as the palette shows it (mitcad#6421); checked again, the
 #      warning goes.
-# Run by tools/ui-section-clip-report-test.sh (Linux) and
-# tools/ui-windows-section-clip-report-test.ps1 (Windows).
+# Run by tools/ui-section-clip-report-test.sh (Linux).
 wait-idle 60
 
 # 1. The warning, the history and the row.

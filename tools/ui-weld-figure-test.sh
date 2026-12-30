@@ -6,17 +6,15 @@
 # check-all sources: tools/ui-scripts/weld-figure.mitcad-ui tools/ui-scripts/weld-figure.json
 # The Weld panel's figure and sizes (mitcad#6571, GitHub mitcad/Mitcad#1915)
 # through the real UI, the shared input script
-# tools/ui-scripts/weld-figure.mitcad-ui (also run by
-# tools/ui-windows-weld-figure-test.ps1 and
-# tools/ui-macos-weld-figure-test.sh) in the Floating and the Docked layout,
+# tools/ui-scripts/weld-figure.mitcad-ui in the Floating and the Docked layout,
 # on the design mitcad-cli makes of tools/ui-scripts/weld-figure.json: the
-# figure changes with Type, in light and dark; a fillet by z1, z2 and s and
-# a groove by s, Beta1, Beta2, g1 and g2 (mitcad#6702), what follows from
-# them shown and updated, the beads' volumes; a groove saved with its included
-# angle and one root gap opened with half of it on each side; the beads WeldBody5 and WeldBody6 in the
-# Browser. The pictures are kept in MITCAD_UI_LOG_DIR when the check gives
-# one, else in build/ (overwritten by the next run). Qt's GTK platform theme
-# gives the palettes, as in ui-blend-curve-ends-test.sh.
+# figure changes with Type, in light and dark; a fillet by z1, z2 and s and a
+# groove by s, Beta1, Beta2, g1 and g2 (mitcad#6702), what follows from them
+# shown and updated, the beads' volumes; a groove saved with its included angle
+# and one root gap opened with half of it on each side; the beads WeldBody5 and
+# WeldBody6 in the Browser. The pictures are kept in MITCAD_UI_LOG_DIR when the
+# check gives one, else in build/ (overwritten by the next run). Qt's GTK
+# platform theme gives the palettes, as in ui-blend-curve-ends-test.sh.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-weld-figure-test.sh
@@ -25,6 +23,8 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
+# Work folder in the build tree, read after the run: its pictures are for a person
+# to look at.
 pictures=${MITCAD_UI_LOG_DIR:-$root/build}/ui-weld-figure-pictures
 trap 'ui_cleanup' EXIT
 export QT_QPA_PLATFORMTHEME=gtk3

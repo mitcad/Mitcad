@@ -34,6 +34,33 @@ GPU = "[1:1:1224/195700.1:ERROR:gpu_process_host.cc:1] GPU process exited unexpe
 PAGE = "Component browser: a page's process ended on a signal (code 11, SIGSEGV)\n"
 
 
+class Failure(unittest.TestCase):
+    """What the check's log says of a run that failed (mitcad#8078)."""
+
+    STEP = "TestDriver: FAIL line 149: 1474 is not less than 1200"
+
+    def test_a_run_that_came_to_its_quit(self):
+        self.assertEqual(ui_web_helpers.failure(0, CLEAN), "")
+
+    def test_a_failed_step_is_named_with_the_exit_code(self):
+        said = ui_web_helpers.failure(1, "TestDriver: line 149: expect-less\n" + self.STEP + "\n")
+        self.assertEqual(said, "MitCad ended with exit code 1; " + self.STEP)
+
+    def test_an_exit_code_after_the_quit(self):
+        self.assertEqual(ui_web_helpers.failure(3, CLEAN), "MitCad ended with exit code 3; no failed step")
+
+    @unittest.skipIf(os.name == "nt", "Windows has no such signals")
+    def test_a_signal_after_the_quit(self):
+        self.assertEqual(ui_web_helpers.failure(-11, CLEAN), "MitCad ended on the signal SIGSEGV; no failed step")
+
+    def test_a_signal_without_a_name(self):
+        self.assertEqual(ui_web_helpers.failure(-250, CLEAN), "MitCad ended on the signal 250; no failed step")
+
+    def test_an_end_before_the_quit(self):
+        self.assertEqual(ui_web_helpers.failure(0, "TestDriver: line 3: wait-idle\n"),
+                         "MitCad ended with exit code 0; the driver did not reach its quit")
+
+
 class SignalEnds(unittest.TestCase):
     def test_the_abort_of_the_report(self):
         self.assertEqual(len(ui_web_helpers.signal_ends(ABORTED)), 2)

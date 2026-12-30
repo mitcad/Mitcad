@@ -17,12 +17,16 @@
 #   slot_end_*: a shaft's two flat notches whose ends are rounded over their
 #     whole width from both corners: at the exact size, one round face each
 #     (`matching`: the replay's bodies are the file's, face for face).
+#   slot_beside_bevel: the two short edges where a narrow slot's sides meet
+#     the bevel of a bore, rounded wider than they are long: the ball touches
+#     the slot's side and the bevel only past the edges' ends (mitcad#6218).
+#     The slot is cut before the bevel. (`kernel-trace`: a failure prints what
+#     the geometry kernel raised.)
 #   shaft_end_*: a shaft's end bevelled deeper than the flat in it: the
 #     bevels of the rim's arcs on both sides of the flat are one cone across
 #     it (mitcad#6219). The file names the longer arc and the circle at the
 #     other end; the shorter arc comes from the history state.
-# (Not here yet: b726c87d's items 19 and 20
-# mitcad#6217, 5ebeeac8 mitcad#6218.)
+# (Not here yet: b726c87d's items 19 and 20 mitcad#6217.)
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
   foreach(case IN ITEMS
@@ -30,7 +34,8 @@ if(Python3_Interpreter_FOUND)
       "stored_composite;c9a04a05;1"
       "gear;a072b6e0;4,6,12,13"
       "slot_end_1;0d391f78;3;--matching"
-      "shaft_end_1;57c9006b;8;--matching")
+      "shaft_end_1;57c9006b;8;--matching"
+      "slot_beside_bevel;5ebeeac8;7;--kernel-trace")
     list(GET case 0 label)
     list(GET case 1 part)
     list(GET case 2 items)

@@ -247,3 +247,12 @@ mod explode_step_7285_tests;
 // grid, and a placed symbol picked beside the sheet's own items
 // (mitcad#7453).
 mod drafting_sheet_snaps_7453_tests;
+// A click beside a hole's corner in a section picks the corner, one farther
+// in the hole's circle seen edge on (mitcad#7653).
+mod edge_on_corner_7653_tests;
+// The corners where a round seen from the side ends: an arc's line seen edge
+// on, a round face's outline (mitcad#7745).
+mod round_corner_7745_tests;
+// The near and the far side of each of two circles or arcs, chosen apart and
+// measured along the dimension's direction (mitcad#7829).
+mod tangent_sides_7829_tests;

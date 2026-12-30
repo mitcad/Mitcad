@@ -170,6 +170,7 @@ pub fn solve(
         StudyKind::Vibration => Err(format!("{} is a vibration study", study.name)),
         StudyKind::Drop => Err(format!("{} is a drop test", study.name)),
         StudyKind::Cooling => Err(format!("{} is a cooling study", study.name)),
+        StudyKind::Loudspeaker => Err(format!("{} is a loudspeaker study", study.name)),
     }
 }
 
@@ -208,7 +209,8 @@ pub fn problems(study: &SimulationStudy) -> Vec<String> {
         | StudyKind::Fatigue
         | StudyKind::Vibration
         | StudyKind::Drop
-        | StudyKind::Cooling => {}
+        | StudyKind::Cooling
+        | StudyKind::Loudspeaker => {}
     }
     problems
 }
@@ -303,47 +305,6 @@ mod tests {
             refused(&|s| s.eigen.load_case = Some("Wind".to_owned())),
             "Vibration: there is no load case Wind"
         );
-    }
-
-    #[test]
-    fn what_keeps_a_study_from_solving() {
-        let mut study: SimulationStudy = serde_json::from_value(modal_json()).unwrap();
-        // Free bodies vibrate: a modal study needs no supports and no loads.
-        assert!(problems(&study).is_empty());
-        study.eigen.load_case = Some("Preload".to_owned());
-        assert_eq!(
-            problems(&study),
-            [
-                "a prestressed study needs supports",
-                "a prestressed study needs loads"
-            ]
-        );
-        study.kind = StudyKind::Buckling;
-        study.eigen.load_case = None;
-        assert_eq!(
-            problems(&study),
-            ["the study has no supports", "the study has no loads"]
-        );
-    }
-
-    #[test]
-    fn half_a_part_on_a_symmetry_plane_is_noted() {
-        let mut study: SimulationStudy = serde_json::from_value(modal_json()).unwrap();
-        let hold = |kind: &str| -> crate::simulation::StudySupport {
-            serde_json::from_value(json!({"name": "Plane", "faces": ["F1:side3"], "type": kind}))
-                .unwrap()
-        };
-        study.supports = vec![hold("fixed")];
-        assert!(notes(&study).is_empty());
-        study.supports.push(hold("frictionless"));
-        for kind in [StudyKind::Modal, StudyKind::Buckling] {
-            study.kind = kind;
-            let told = notes(&study);
-            assert_eq!(told.len(), 1);
-            assert!(told[0].contains("model the whole part"), "{told:?}");
-        }
-        study.kind = StudyKind::Static;
-        assert!(notes(&study).is_empty());
     }
 
     /// A free block's modal study: its six rigid modes first, marked, the

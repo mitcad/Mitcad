@@ -68,11 +68,17 @@ wait-log '^Command Material started' 10
 wait-idle
 button '^▸$' picks_bodies
 wait-log '^Panel Material picks bodies list opened$' 10
+# The line under Bodies counts several and names one, its tooltip names
+# several (mitcad#7662).
+wait-log '^Panel Material bodies note tooltip: Bracket in Bracket: Test nylon; Body1 in Bracket: follows an expression$' 10
+wait-log '^Panel Material bodies note: 1 body: Test nylon, 1 body: follows an expression$' 10
 wait-log '^Panel Material picks bodies shown: 1[.] [^;]+; 2[.] [^;]+$' 10
 wait-idle
 mark
 click-row order_bodies 0
 button '^✕$' remove_pick_bodies
+wait-log '^Panel Material bodies note: Body1 in Bracket: follows an expression$' 10
+wait-log '^Panel Material bodies note tooltip: none$' 10
 wait-log '^Panel Material picks bodies shown: 1[.] [^;]+$' 10
 wait-idle
 mark

@@ -277,7 +277,7 @@ void materialGroupTests() {
 
 // Appearance ▸'s Clear Face Appearances (mitcad#5475): a body target with
 // faces of their own loses them all; a face target only its own, by the
-// names as assigned that find it; a body without any adds nothing, and
+// name it was picked by; a body without any adds nothing, and
 // with nothing at all the entry is not shown.
 void clearFaceAppearanceTests() {
   const auto own = [](const char* face, const char* appearance, const QStringList& found) {
@@ -320,8 +320,9 @@ void clearFaceAppearanceTests() {
   clearing = mitcad::faceAppearanceClearing(bodies, {body("F3.b0")});
   CHECK(clearing.bodies == QStringList{QStringLiteral("F3.b0")});
 
-  // Faces: their own only, by the names as assigned (a renamed one by the
-  // name it was given), each once; a face without one adds nothing.
+  // Faces: their own only, each once by the name it was picked by (a
+  // renamed one by the name it has now, which the model finds its look by);
+  // a face without one adds nothing.
   clearing = mitcad::faceAppearanceClearing(
       bodies, {face("F1.b0", "F1:top"), face("F1.b0", "F1:side(c1[c4,c5])"), face("F1.b0", "F1:top"),
                face("F1.b0", "F1:side0"), face("F3.b0", "F3:top")});
@@ -330,7 +331,7 @@ void clearFaceAppearanceTests() {
   CHECK(clearing.faces.size() == 2);
   if (clearing.faces.size() == 2) {
     CHECK(clearing.faces[0].body == QStringLiteral("F1.b0"));
-    CHECK(clearing.faces[0].faces == (QStringList{QStringLiteral("F1:top"), QStringLiteral("F1:side(c1[c4,c2])")}));
+    CHECK(clearing.faces[0].faces == (QStringList{QStringLiteral("F1:top"), QStringLiteral("F1:side(c1[c4,c5])")}));
     CHECK(clearing.faces[1].body == QStringLiteral("F3.b0"));
     CHECK(clearing.faces[1].faces == QStringList{QStringLiteral("F3:top")});
   }

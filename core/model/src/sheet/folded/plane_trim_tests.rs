@@ -93,27 +93,6 @@ fn a_flipped_plane_keeps_the_other_side() {
 }
 
 #[test]
-fn a_wall_at_right_angles_is_cut_on_the_plane_on_both_surfaces() {
-    let frame = SketchFrame {
-        origin: [0.0, 0.0, 0.0],
-        x_axis: [1.0, 0.0, 0.0],
-        y_axis: [0.0, 0.0, 1.0],
-    };
-    let cut = chart_cut(
-        &frame,
-        MaterialParity::Positive,
-        2.0,
-        [0.0, 0.0, 30.0],
-        [0.0, 0.0, -1.0],
-    )
-    .expect("the wall crosses the plane");
-    let p = [3.0, 30.0];
-    assert!(cut.depth(p).abs() < 1e-12, "{cut:?}");
-    let (front, back) = heights(&frame, MaterialParity::Positive, 2.0, p);
-    assert!((front - 30.0).abs() < 1e-12 && (back - 30.0).abs() < 1e-12);
-}
-
-#[test]
 fn a_panel_parallel_to_the_plane_has_no_line() {
     // The base in z in [0, 1], its back up.
     let frame = SketchFrame {

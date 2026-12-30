@@ -40,6 +40,8 @@ mod link_update_tests;
 mod link_copy_tests;
 // Folders of the Bodies folder (mitcad#1802).
 mod body_folder_tests;
+// Folders of the Sketches and Construction folders (mitcad#7754).
+mod feature_folder_tests;
 // New content under hidden parents shows them (mitcad#1995).
 mod hidden_parents_tests;
 // Folders of a component's occurrences, a Bodies folder's renamed
@@ -267,6 +269,9 @@ mod sketch_places_follow_6523_tests;
 // Flatten keeps a linked component at each placement of the sub-assembly it
 // is in, and one placed outside as it is (mitcad#6654).
 mod flatten_twice_6654_tests;
+// What is on the cut face of the second half of a split body after Discard
+// History and Replace with a Link (mitcad#7689).
+mod split_halves_7689_tests;
 
 // Directions and coordinate systems of a part placed in a component and beside
 // it follow the component when it takes the part in (mitcad#6659).
@@ -304,3 +309,19 @@ mod copied_curve_units_6908_tests;
 
 // The join tolerance of a copied design (mitcad#7119).
 mod copy_tolerance_7119_tests;
+
+// A body's grain direction and direction down onto the print bed through the
+// features that move the body (mitcad#7673).
+mod body_directions_7673_tests;
+
+// A body's grain direction and direction down where a command takes the body
+// into another component's coordinates (mitcad#7678).
+mod turned_directions_7678_tests;
+
+// The history of a component that took a body of the design in is discarded,
+// or replaced by a link, and what read the body before stays (mitcad#7787).
+mod came_in_bodies_7787_tests;
+
+// The side a print bed face put down stays down on the body that a command
+// makes of a body as it lies (mitcad#7680).
+mod kept_bed_faces_7680_tests;

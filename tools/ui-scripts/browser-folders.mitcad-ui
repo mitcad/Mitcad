@@ -16,11 +16,14 @@
 #      one set (mitcad#7262), and Undo; Dissolve Construction Set in its menu,
 #      then the Delete key, the same undo step (mitcad#6606); Undo.
 #   7. A timeline group's menu and its feature's still say Ungroup; Undo.
-#   8. Saved: Rail:1 and Panel:1 in Frame, the bodies in no folder (the
-#      wrapper checks the file with browser-folders-check.json).
-# Run by tools/ui-browser-folders-test.sh (Linux),
-# tools/ui-windows-browser-folders-test.ps1 (Windows) and
-# tools/ui-macos-browser-folders-test.sh (macOS).
+#   8. Two sketches into a New Folder of the Sketches folder, renamed Wing
+#      (mitcad#7754); its eye; dragged onto the Construction folder:
+#      refused; dragged out and in again; Dissolve Folder; Undo. A
+#      construction plane into a folder of the Construction folder, Ribs.
+#   9. Saved: Rail:1 and Panel:1 in Frame, the bodies in no folder, the
+#      sketches in Wing and the plane in Ribs (the wrapper checks the file
+#      with browser-folders-check.json).
+# Run by tools/ui-browser-folders-test.sh (Linux).
 wait-idle
 command view.fit
 wait-idle
@@ -269,7 +272,104 @@ command edit.undo
 wait-log '^Undo: Create Group Group1$'
 expect-undo-depth ${start} 2
 
-# 8. Saved.
+# 8. Folders of the Sketches and Construction folders (mitcad#7754): two
+# sketches and a construction plane added to the root, the rest of the Browser folded.
+model-command '{"cmd":"sketch.create","plane":"xy"}'
+model-command '{"cmd":"sketch.create","plane":"xz"}'
+model-command '{"cmd":"add_feature","def":{"type":"construction_plane","definition":{"type":"offset","plane":"xy","distance":15}}}'
+wait-idle
+mark
+context-menu-logged '^Browser Root at ' 'Collapse All'
+wait-log '^Browser collapsed all$' 10
+wait-idle
+mark
+click-logged '^Browser arrow Root/Sketches at '
+wait-log '^Browser Root/Sketches/Sketch2 at ' 30
+wait-idle
+capture-undo-depth features
+mark
+click-logged '^Browser Root/Sketches/Sketch1 at '
+click-logged '^Browser Root/Sketches/Sketch2 at ' left ctrl
+wait-idle
+context-menu-logged '^Browser Root/Sketches/Sketch1 at ' 'Move to New Folder'
+wait-log '^Moved 2 sketches to Folder1$'
+wait-log '^Renaming Root/Sketches/Folder1$'
+wait-idle
+expect-focus-widget treeRenameEditor
+key Ctrl+a
+type 'Wing'
+key Return
+wait-log '^Renamed Folder1 to Wing$'
+wait-log '^Browser Root/Sketches/Wing at '
+expect-no-log '^Browser Root/Sketches/Wing/Sketch1 at '
+expect-undo-depth ${features} 2
+# Its eye hides both sketches, one undo step.
+mark
+click-logged '^Browser eye Root/Sketches/Wing at '
+wait-log '^Visibility Root/Sketches/Wing: hidden$'
+expect-feature-shown Sketch1 no
+expect-feature-shown Sketch2 no
+mark
+command edit.undo
+wait-log '^Undo: Hide Wing$'
+expect-feature-shown Sketch1 yes
+expect-undo-depth ${features} 2
+# A sketch onto the Construction folder: refused. Out of the folder onto
+# the Sketches folder, and onto the folder's row into it again.
+mark
+click-logged '^Browser arrow Root/Sketches/Wing at '
+wait-log '^Browser Root/Sketches/Wing/Sketch1 at '
+wait-idle
+mark
+drag-logged '^Browser Root/Sketches/Wing/Sketch1 at ' '^Browser Root/Construction at '
+wait-log '^Browser drop aim onto Root/Construction: refused$'
+wait-log '^Browser drop refused: Sketch1 onto Root/Construction$'
+wait-idle
+expect-undo-depth ${features} 2
+mark
+drag-logged '^Browser Root/Sketches/Wing/Sketch1 at ' '^Browser Root/Sketches at '
+wait-log '^Browser drop: Sketch1 onto Root/Sketches$'
+wait-log '^Took 1 sketch out of their folder$'
+wait-log '^Browser Root/Sketches/Sketch1 at '
+wait-idle
+mark
+drag-logged '^Browser Root/Sketches/Sketch1 at ' '^Browser Root/Sketches/Wing at '
+wait-log '^Browser drop aim onto Root/Sketches/Wing: allowed$'
+wait-log '^Moved 1 sketch to Wing$'
+wait-idle
+expect-undo-depth ${features} 4
+# Dissolved, and undone.
+mark
+context-menu-logged '^Browser Root/Sketches/Wing at ' 'Dissolve Folder'
+wait-log '^Dissolved folder Wing$'
+wait-log '^Browser Root/Sketches/Wing out of sight$'
+wait-log '^Browser Root/Sketches/Sketch1 at '
+mark
+command edit.undo
+wait-log '^Undo: Dissolve Folder Wing$'
+wait-log '^Browser Root/Sketches/Wing at '
+expect-undo-depth ${features} 4
+# The Construction folder's own folder.
+mark
+click-logged '^Browser arrow Root/Construction at '
+wait-log '^Browser Root/Construction/Plane1 at ' 30
+wait-idle
+mark
+click-logged '^Browser Root/Construction/Plane1 at '
+wait-idle
+context-menu-logged '^Browser Root/Construction/Plane1 at ' 'Move to New Folder'
+wait-log '^Moved 1 construction item to Folder1$'
+wait-log '^Renaming Root/Construction/Folder1$'
+wait-idle
+expect-focus-widget treeRenameEditor
+key Ctrl+a
+type 'Ribs'
+key Return
+wait-log '^Renamed Folder1 to Ribs$'
+wait-log '^Browser Root/Construction/Ribs at '
+expect-undo-depth ${features} 6
+
+# 9. Saved.
 command file.save
 wait-log '^Saved '
 expect-never 'Recompute failed|TestDriver: FAIL'

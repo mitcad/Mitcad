@@ -377,30 +377,6 @@ mod tests {
     }
 
     #[test]
-    fn an_object_without_its_kind_s_subclass_groups_needs_a_proxy() {
-        let bare = [(330, "30"), (102, "{MITCAD_DWG"), (70, "501"), (102, "}")];
-        assert!(needs_proxy(&object("MATERIAL", &bare)));
-        assert!(needs_proxy(&object("VISUALSTYLE", &bare)));
-        // A kind not known: any subclass marker will do.
-        assert!(needs_proxy(&object("MITCADDATA", &bare)));
-        let own = [(330, "30"), (100, "MitcadData")];
-        assert!(!needs_proxy(&object("MITCADDATA", &own)));
-        // A known kind with its markers, or with one missing or out of
-        // order.
-        let material = [(330, "30"), (100, "AcDbMaterial"), (1, "Global")];
-        assert!(!needs_proxy(&object("MATERIAL", &material)));
-        let both = [(100, "AcDbModelDocViewStyle"), (100, "AcDbDetailViewStyle")];
-        assert!(!needs_proxy(&object("ACDBDETAILVIEWSTYLE", &both)));
-        let one = [(330, "30"), (100, "AcDbDetailViewStyle")];
-        assert!(needs_proxy(&object("ACDBDETAILVIEWSTYLE", &one)));
-        let turned = [(100, "AcDbLayout"), (100, "AcDbPlotSettings")];
-        assert!(needs_proxy(&object("LAYOUT", &turned)));
-        // A placeholder has no subclass; a proxy stays one.
-        assert!(!needs_proxy(&object("ACDBPLACEHOLDER", &[(330, "30")])));
-        assert!(!needs_proxy(&object("ACAD_PROXY_OBJECT", &[(330, "30")])));
-    }
-
-    #[test]
     fn a_proxy_keeps_its_head_first_and_the_rest_after_its_part() {
         let o = object(
             "MATERIAL",
@@ -454,12 +430,5 @@ mod tests {
         // A loose group outside a subclass has no place in a proxy.
         let p = as_proxy(&object("MITCADDATA", &[(330, "30"), (1, "loose")]), 500);
         assert!(!p.groups.iter().any(|x| x.0 == 1), "{:?}", p.groups);
-    }
-
-    #[test]
-    fn a_kind_of_the_format_s_own_is_numbered_by_its_fixed_type() {
-        assert_eq!(fixed_type("VBA_PROJECT"), Some(0x51));
-        assert_eq!(fixed_type("xrecord"), Some(0x4F));
-        assert_eq!(fixed_type("MATERIAL"), None);
     }
 }

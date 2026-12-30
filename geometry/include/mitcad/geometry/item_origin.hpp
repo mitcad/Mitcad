@@ -11,7 +11,9 @@
 // splits one (a foot edge whose ends two side fillets round runs on in
 // pieces under the roundings' end faces). Such an item is found by its
 // faces on the body before; one the feature made has a face of the
-// feature's own there, and none.
+// feature's own there, and none. Where the result names a face anew (a
+// sheet's wall, mitcad#5463, mitcad#7820), the face, edge or vertex is the
+// one of the body before that it lies on.
 
 #include <string>
 

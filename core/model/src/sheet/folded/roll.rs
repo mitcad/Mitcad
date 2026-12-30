@@ -1050,6 +1050,7 @@ fn along_path<K: Kernel>(
             end_scale: 1.0,
             path_frame: Some(PathFrame::ConstantBinormal(normal)),
             tips: [None, None],
+            older_start: false,
         })
         .map_err(|e| {
             format!(
@@ -1118,6 +1119,8 @@ fn along_path<K: Kernel>(
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     };
@@ -1430,6 +1433,8 @@ pub(crate) fn contour_roll<K: Kernel>(
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     };
@@ -2042,6 +2047,7 @@ fn swept_section<K: Kernel>(
             end_scale: 1.0,
             path_frame: Some(PathFrame::ConstantBinormal(laid.axis)),
             tips: [None, None],
+            older_start: false,
         })
         .map_err(unmade)
 }

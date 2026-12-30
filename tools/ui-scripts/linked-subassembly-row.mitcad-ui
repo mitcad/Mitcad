@@ -1,14 +1,12 @@
 # SPDX-License-Identifier: MIT
 # A design linked with its components in a configuration row (mitcad#2695),
 # the shared input script of tools/ui-linked-subassembly-row-test.sh
-# (Linux), tools/ui-windows-linked-subassembly-row-test.ps1 (Windows) and
-# tools/ui-macos-linked-subassembly-row-test.sh (macOS), on an empty design
-# (linked-subassembly-row-holder.json) saved beside the design it links
-# (linked-subassembly-row-source.json, saved as frame.mitcad: Rail:1, a
-# rail Length long, with the rows Short, 300 mm and the default, and Long,
-# 450 mm). The runners put the absolute path of that design (forward
-# slashes) in place of @SOURCE@ in a copy of this script. ASCII only: the
-# Windows runner writes the copy as ASCII.
+# (Linux), on an empty design (linked-subassembly-row-holder.json) saved beside
+# the design it links (linked-subassembly-row-source.json, saved as
+# frame.mitcad: Rail:1, a rail Length long, with the rows Short, 300 mm and the
+# default, and Long, 450 mm). The runners put the absolute path of that design
+# (forward slashes) in place of @SOURCE@ in a copy of this script. ASCII only:
+# the Windows runner writes the copy as ASCII.
 #   1. Insert Component of the design, Linked > Whole design in the row
 #      Long: the `components` query's link_options.config is Long, the
 #      rail 90000 mm3, and the Browser shows the row.

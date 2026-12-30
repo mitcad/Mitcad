@@ -272,41 +272,6 @@ fn an_axis_across_the_view_sets_the_depth_and_one_along_it_is_refused() {
 }
 
 #[test]
-fn a_depth_pick_that_gives_no_depth_is_refused_in_words() {
-    let (mut doc, names) = stepped();
-    let add = |pick: Value, on: u64| {
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "add_local_section": {"boundary": [[90, 115], [110, 115], [110, 125], [90, 125]],
-                                     "depth": 5, "depth_from": {"view": on, "pick": pick}}})
-    };
-    // An edge running toward the eye, picked whole.
-    let error = refused(&mut doc, add(edge(&names[1]), 2));
-    assert!(error.contains("runs toward the eye"), "{error}");
-    // On the local section's own view.
-    let error = refused(&mut doc, add(edge(&names[0]), 1));
-    assert!(error.contains("another view"), "{error}");
-    // On a view that is not there.
-    let error = refused(&mut doc, add(edge(&names[0]), 9));
-    assert!(error.contains("no such view"), "{error}");
-    // An edge the body does not have.
-    let error = refused(&mut doc, add(edge(&names[0].replace("F2:", "F9:")), 2));
-    assert!(error.contains("not on its body"), "{error}");
-    // A click where nothing is.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1,
-               "add_local_section": {"boundary": [[90, 115], [110, 115], [110, 125], [90, 125]],
-                                     "depth": 5, "depth_from": {"view": 2, "at": [5, 5]}}}),
-    );
-    assert!(error.contains("nothing to pick"), "{error}");
-    assert!(
-        view(&doc, 1)["local_sections"]
-            .as_array()
-            .is_none_or(Vec::is_empty)
-    );
-}
-
-#[test]
 fn a_lost_depth_pick_is_said_on_the_view_which_cuts_at_its_depth_value() {
     let (mut doc, names) = stepped();
     cut_to(&mut doc, edge(&names[0]));

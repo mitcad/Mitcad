@@ -2,10 +2,12 @@
 // The Properties window's report (mitcad#1816): bodies named by their
 // component, "No material" without a mass, equal bodies merged into one
 // row (the same size and volume, the same placed part, or the same body
-// placed twice), the summary of several bodies, even units and the text
-// Copy puts on the clipboard.
+// placed twice), the summary of several bodies, even units, a number and
+// its unit kept on one line (mitcad#7582) and the text Copy puts on the
+// clipboard.
 #include "UnitTests.hpp"
 #include "commands/PropertiesReport.hpp"
+#include "framework/LengthUnits.hpp"
 
 #include <array>
 #include <cmath>
@@ -67,6 +69,9 @@ QJsonObject box(const QString& uid, const QString& name, const QString& material
   return body;
 }
 
+// A text the window shows, each "_" the nonbreaking space it has there.
+QString kept(const char* text) { return QString::fromUtf8(text).replace(QLatin1Char('_'), QChar(0x00A0)); }
+
 bool nearly(double a, double b) { return std::abs(a - b) <= 1e-9; }
 
 // A metric design in mm, as the window shows it by default.
@@ -76,31 +81,31 @@ const QHash<QString, QString> kNames{{QStringLiteral("steel"), QStringLiteral("S
                                      {QStringLiteral("aluminum"), QStringLiteral("Aluminum")}};
 
 void unitTests() {
-  CHECK(propertiesMassText(3.6719) == QStringLiteral("3.672 kg"));
-  CHECK(propertiesMassText(17.8038) == QStringLiteral("17.804 kg"));
-  CHECK(propertiesMassText(0.0) == QStringLiteral("0.000 kg"));
-  CHECK(propertiesVolumeText(8000) == QStringLiteral("8 cm³"));
-  CHECK(propertiesVolumeText(5400000) == QStringLiteral("5.4 dm³"));
-  CHECK(propertiesVolumeText(2.5e9) == QStringLiteral("2.5 m³"));
-  CHECK(propertiesAreaText(2400) == QStringLiteral("24 cm²"));
-  CHECK(propertiesAreaText(2720400) == QStringLiteral("2.72 m²"));
-  CHECK(propertiesSizeText({1800, 28, 45}, QStringLiteral("mm")) == QStringLiteral("1800 × 28 × 45 mm"));
-  CHECK(propertiesSizeText({25.4, 50.8, 12.7}, QStringLiteral("in")) == QStringLiteral("1 × 2 × 0.5 in"));
-  CHECK(propertiesPointText({10, 20, 5}, QString()) == QStringLiteral("(10, 20, 5) mm"));
-  CHECK(propertiesLogText(QStringLiteral("8 cm³, 24 cm², 1 × 2")) == QStringLiteral("8 cm3, 24 cm2, 1 x 2"));
+  CHECK(propertiesMassText(3.6719) == kept("3.672_kg"));
+  CHECK(propertiesMassText(17.8038) == kept("17.804_kg"));
+  CHECK(propertiesMassText(0.0) == kept("0.000_kg"));
+  CHECK(propertiesVolumeText(8000) == kept("8_cm³"));
+  CHECK(propertiesVolumeText(5400000) == kept("5.4_dm³"));
+  CHECK(propertiesVolumeText(2.5e9) == kept("2.5_m³"));
+  CHECK(propertiesAreaText(2400) == kept("24_cm²"));
+  CHECK(propertiesAreaText(2720400) == kept("2.72_m²"));
+  CHECK(propertiesSizeText({1800, 28, 45}, QStringLiteral("mm")) == kept("1800_×_28_×_45_mm"));
+  CHECK(propertiesSizeText({25.4, 50.8, 12.7}, QStringLiteral("in")) == kept("1_×_2_×_0.5_in"));
+  CHECK(propertiesPointText({10, 20, 5}, QString()) == kept("(10, 20, 5)_mm"));
+  CHECK(propertiesLogText(kept("8_cm³, 24_cm², 1_×_2")) == QStringLiteral("8 cm3, 24 cm2, 1 x 2"));
   // Imperial (mitcad#2905): lb, in³ below a cubic foot, in² below a square
   // foot, lb/in³ and lb in².
   const PropertiesSystem imperial = PropertiesSystem::Imperial;
-  CHECK(propertiesMassText(0.45359237, imperial) == QStringLiteral("1.000 lb"));
-  CHECK(propertiesVolumeText(16387.064, imperial) == QStringLiteral("1 in³"));
-  CHECK(propertiesVolumeText(609.6 * 609.6 * 609.6, imperial) == QStringLiteral("8 ft³"));
-  CHECK(propertiesAreaText(6 * 645.16, imperial) == QStringLiteral("6 in²"));
-  CHECK(propertiesAreaText(6 * 609.6 * 609.6, imperial) == QStringLiteral("24 ft²"));
-  CHECK(propertiesDensityText(7.85) == QStringLiteral("7.85 g/cm³"));
-  CHECK(propertiesDensityText(7.85, PropertiesDensityUnit::PoundsPerCubicInch) == QStringLiteral("0.2836 lb/in³"));
-  CHECK(propertiesMomentsText({1, 2, 3}) == QStringLiteral("1, 2, 3 kg mm²"));
+  CHECK(propertiesMassText(0.45359237, imperial) == kept("1.000_lb"));
+  CHECK(propertiesVolumeText(16387.064, imperial) == kept("1_in³"));
+  CHECK(propertiesVolumeText(609.6 * 609.6 * 609.6, imperial) == kept("8_ft³"));
+  CHECK(propertiesAreaText(6 * 645.16, imperial) == kept("6_in²"));
+  CHECK(propertiesAreaText(6 * 609.6 * 609.6, imperial) == kept("24_ft²"));
+  CHECK(propertiesDensityText(7.85) == kept("7.85_g/cm³"));
+  CHECK(propertiesDensityText(7.85, PropertiesDensityUnit::PoundsPerCubicInch) == kept("0.2836_lb/in³"));
+  CHECK(propertiesMomentsText({1, 2, 3}) == kept("1, 2, 3_kg_mm²"));
   // 1 lb in² is 0.45359237 kg times 645.16 mm².
-  CHECK(propertiesMomentsText({292.639653, 0, 0}, imperial) == QStringLiteral("1, 0, 0 lb in²"));
+  CHECK(propertiesMomentsText({292.639653, 0, 0}, imperial) == kept("1, 0, 0_lb_in²"));
   // The units of each choice: a design's own length unit where its system
   // is the one chosen, else mm or in.
   const PropertiesUnits design = propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("in"), imperial);
@@ -149,13 +154,13 @@ void massDensityUnitTests() {
   const PropertiesReport report = propertiesReport(QJsonObject{{QStringLiteral("bodies"), bodies}}, kNames);
   // The three with a material together, and one cube.
   const std::array<std::pair<QString, QString>, 4> masses{{
-      {QStringLiteral("193.100 g"), QStringLiteral("62.800 g")},
-      {QStringLiteral("0.193 kg"), QStringLiteral("0.063 kg")},
-      {QStringLiteral("6.811 oz"), QStringLiteral("2.215 oz")},
-      {QStringLiteral("0.426 lb"), QStringLiteral("0.138 lb")},
+      {kept("193.100_g"), kept("62.800_g")},
+      {kept("0.193_kg"), kept("0.063_kg")},
+      {kept("6.811_oz"), kept("2.215_oz")},
+      {kept("0.426_lb"), kept("0.138_lb")},
   }};
-  const std::array<QString, 4> densities{QStringLiteral("7.85 g/cm³"), QStringLiteral("7850 kg/m³"),
-                                         QStringLiteral("0.2836 lb/in³"), QStringLiteral("490.059 lb/ft³")};
+  const std::array<QString, 4> densities{kept("7.85_g/cm³"), kept("7850_kg/m³"),
+                                         kept("0.2836_lb/in³"), kept("490.059_lb/ft³")};
   const PropertiesUnits design =
       propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), report.designSystem);
   const PropertiesGroups before = propertiesGroups(report.bodies[1], design);
@@ -168,28 +173,29 @@ void massDensityUnitTests() {
       CHECK(propertiesSummaryValues(report.summary, units).value(1).second == total);
       CHECK(propertiesRowCells(report, 1, units) ==
             (QStringList{QStringLiteral("2"), QStringLiteral("Body2, Body3"), QStringLiteral("Steel"), cube,
-                         QStringLiteral("8 cm³"), QStringLiteral("20 × 20 × 20 mm")}));
+                         kept("8_cm³"), kept("20_×_20_×_20_mm")}));
       const PropertiesGroups details = propertiesGroups(report.bodies[1], units);
       CHECK(details.physical ==
             (QVector<QPair<QString, QString>>{{QStringLiteral("Material"), QStringLiteral("Steel")},
                                               {QStringLiteral("Density"), densities[d]},
                                               {QStringLiteral("Mass"), cube},
-                                              {QStringLiteral("Volume"), QStringLiteral("8 cm³")},
-                                              {QStringLiteral("Area"), QStringLiteral("24 cm²")}}));
+                                              {QStringLiteral("Volume"), kept("8_cm³")},
+                                              {QStringLiteral("Area"), kept("24_cm²")}}));
       CHECK(details.place == before.place && details.more == before.more);
       // No mass or density without a material, whatever the units.
       CHECK(propertiesRowCells(report, 2, units).value(3).isEmpty());
       CHECK(propertiesGroups(report.bodies[3], units).physical ==
             propertiesGroups(report.bodies[3], design).physical);
       const QStringList lines = propertiesCopyText(report, units).split(QLatin1Char('\n'));
-      CHECK(lines.value(1) == QStringLiteral("Mass\t%1").arg(total));
-      CHECK(lines.value(9) == QStringLiteral("2\tBody2, Body3\tSteel\t%1\t8 cm³\t20 × 20 × 20 mm").arg(cube));
+      CHECK(lines.value(1) == QStringLiteral("Mass\t%1").arg(withPlainSpaces(total)));
+      CHECK(lines.value(9) ==
+            QStringLiteral("2\tBody2, Body3\tSteel\t%1\t8 cm³\t20 × 20 × 20 mm").arg(withPlainSpaces(cube)));
       // One body's Copy: its density too.
       const PropertiesReport one =
           propertiesReport(QJsonObject{{QStringLiteral("bodies"), QJsonArray{bodies.at(1)}}}, kNames);
       const QStringList copied = propertiesCopyText(one, units).split(QLatin1Char('\n'));
-      CHECK(copied.contains(QStringLiteral("Density\t%1").arg(densities[d])));
-      CHECK(copied.contains(QStringLiteral("Mass\t%1").arg(cube)));
+      CHECK(copied.contains(QStringLiteral("Density\t%1").arg(withPlainSpaces(densities[d]))));
+      CHECK(copied.contains(QStringLiteral("Mass\t%1").arg(withPlainSpaces(cube))));
     }
   }
 }
@@ -228,8 +234,8 @@ void tableTests() {
 
   const QStringList cube2 = propertiesRowCells(report, 1, kMm);
   CHECK(cube2 == (QStringList{QStringLiteral("2"), QStringLiteral("Body2, Body3"), QStringLiteral("Steel"),
-                              QStringLiteral("0.063 kg"), QStringLiteral("8 cm³"),
-                              QStringLiteral("20 × 20 × 20 mm")}));
+                              kept("0.063_kg"), kept("8_cm³"),
+                              kept("20_×_20_×_20_mm")}));
   const QStringList none = propertiesRowCells(report, 2, kMm);
   CHECK(none.size() == 6 && none[2] == QStringLiteral("No material") && none[3].isEmpty());
 
@@ -353,15 +359,15 @@ void inchCubeTests() {
   CHECK(inches.physical ==
         (QVector<QPair<QString, QString>>{
             {QStringLiteral("Material"), QStringLiteral("Steel")},
-            {QStringLiteral("Density"), QStringLiteral("0.2836 lb/in³")},
-            {QStringLiteral("Young's modulus"), QStringLiteral("29007500 psi")},
-            {QStringLiteral("Mass"), QStringLiteral("0.284 lb")},
-            {QStringLiteral("Volume"), QStringLiteral("1 in³")},
-            {QStringLiteral("Area"), QStringLiteral("6 in²")},
+            {QStringLiteral("Density"), kept("0.2836_lb/in³")},
+            {QStringLiteral("Young's modulus"), kept("29007500_psi")},
+            {QStringLiteral("Mass"), kept("0.284_lb")},
+            {QStringLiteral("Volume"), kept("1_in³")},
+            {QStringLiteral("Area"), kept("6_in²")},
         }));
-  CHECK(inches.place.size() == 2 && inches.place[0].second == QStringLiteral("(0.5, 0.5, 0.5) in") &&
-        inches.place[1].second == QStringLiteral("1 × 1 × 1 in"));
-  CHECK(inches.more.size() == 2 && inches.more[0].second == QStringLiteral("0.04727, 0.04727, 0.04727 lb in²"));
+  CHECK(inches.place.size() == 2 && inches.place[0].second == kept("(0.5, 0.5, 0.5)_in") &&
+        inches.place[1].second == kept("1_×_1_×_1_in"));
+  CHECK(inches.more.size() == 2 && inches.more[0].second == kept("0.04727, 0.04727, 0.04727_lb_in²"));
 
   const PropertiesUnits metric =
       propertiesUnits(PropertiesUnitChoice::Metric, QStringLiteral("in"), report.designSystem);
@@ -369,15 +375,15 @@ void inchCubeTests() {
   CHECK(millimetres.physical ==
         (QVector<QPair<QString, QString>>{
             {QStringLiteral("Material"), QStringLiteral("Steel")},
-            {QStringLiteral("Density"), QStringLiteral("7.85 g/cm³")},
-            {QStringLiteral("Young's modulus"), QStringLiteral("200000 MPa")},
-            {QStringLiteral("Mass"), QStringLiteral("0.129 kg")},
-            {QStringLiteral("Volume"), QStringLiteral("16.387 cm³")},
-            {QStringLiteral("Area"), QStringLiteral("38.71 cm²")},
+            {QStringLiteral("Density"), kept("7.85_g/cm³")},
+            {QStringLiteral("Young's modulus"), kept("200000_MPa")},
+            {QStringLiteral("Mass"), kept("0.129_kg")},
+            {QStringLiteral("Volume"), kept("16.387_cm³")},
+            {QStringLiteral("Area"), kept("38.71_cm²")},
         }));
-  CHECK(millimetres.place.size() == 2 && millimetres.place[0].second == QStringLiteral("(12.7, 12.7, 12.7) mm") &&
-        millimetres.place[1].second == QStringLiteral("25.4 × 25.4 × 25.4 mm"));
-  CHECK(millimetres.more.size() == 2 && millimetres.more[0].second == QStringLiteral("13.832, 13.832, 13.832 kg mm²"));
+  CHECK(millimetres.place.size() == 2 && millimetres.place[0].second == kept("(12.7, 12.7, 12.7)_mm") &&
+        millimetres.place[1].second == kept("25.4_×_25.4_×_25.4_mm"));
+  CHECK(millimetres.more.size() == 2 && millimetres.more[0].second == kept("13.832, 13.832, 13.832_kg_mm²"));
 
   // Copy follows the choice; the model's values are untouched.
   const QStringList copied = propertiesCopyText(report, design).split(QLatin1Char('\n'));
@@ -385,8 +391,21 @@ void inchCubeTests() {
   CHECK(copied.contains(QStringLiteral("Area\t6 in²")));
   CHECK(copied.contains(QStringLiteral("Mass\t0.284 lb")));
   CHECK(propertiesCopyText(report, metric).split(QLatin1Char('\n')).contains(QStringLiteral("Mass\t0.129 kg")));
+  CHECK(copied.contains(QStringLiteral("Young's modulus\t29007500 psi")));
+  CHECK(copied.contains(QStringLiteral("Principal Moments\t0.04727, 0.04727, 0.04727 lb in²")));
   CHECK(nearly(report.bodies.front().volume, 25.4 * 25.4 * 25.4));
   CHECK(nearly(report.bodies.front().density, 7.85));
+
+  // A curve's words break between its values, not inside them; a name's own
+  // nonbreaking space is copied as it is (mitcad#7582).
+  cube.insert(QStringLiteral("name"), kept("Arm_2"));
+  cube.remove(QStringLiteral("material_properties_by_units"));
+  cube.insert(QStringLiteral("material_properties"),
+              materialRows(QStringLiteral("250 MPa at a strain of 0.002 to 360 MPa at 0.05")));
+  const PropertiesReport curve = propertiesReport(QJsonObject{{QStringLiteral("bodies"), QJsonArray{cube}}}, kNames);
+  CHECK(propertiesGroups(curve.bodies.front(), kMm).physical.value(2).second ==
+        kept("250_MPa at a strain of 0.002 to 360_MPa at 0.05"));
+  CHECK(propertiesCopyText(curve, kMm).startsWith(kept("Arm_2\nMaterial\tSteel\n")));
 }
 
 // Several bodies of a metric design: metric by default, Imperial in the
@@ -415,23 +434,23 @@ void overrideTests() {
 
   const QStringList cubes = propertiesRowCells(report, 1, imperial);
   CHECK(cubes == (QStringList{QStringLiteral("2"), QStringLiteral("Body2, Body3"), QStringLiteral("Steel"),
-                              QStringLiteral("0.138 lb"), QStringLiteral("0.488 in³"),
-                              QStringLiteral("0.7874 × 0.7874 × 0.7874 in")}));
+                              kept("0.138_lb"), kept("0.488_in³"),
+                              kept("0.7874_×_0.7874_×_0.7874_in")}));
   const QStringList none = propertiesRowCells(report, 2, imperial);
   CHECK(none.size() == 6 && none[2] == QStringLiteral("No material") && none[3].isEmpty());
 
   const QVector<QPair<QString, QString>> summary = propertiesSummaryValues(report.summary, imperial);
-  CHECK(summary.size() == 6 && summary[1].second == QStringLiteral("0.426 lb") &&
-        summary[3].second == QStringLiteral("2.868 in³") &&
-        summary[5].second == QStringLiteral("3.937 × 1.9685 × 1.378 in"));
+  CHECK(summary.size() == 6 && summary[1].second == kept("0.426_lb") &&
+        summary[3].second == kept("2.868_in³") &&
+        summary[5].second == kept("3.937_×_1.9685_×_1.378_in"));
 
   // A row's details: imperial values; none of a mass without a material.
   const PropertiesGroups steel = propertiesGroups(report.bodies[1], imperial);
-  CHECK(steel.physical.size() == 5 && steel.physical[1].second == QStringLiteral("0.2836 lb/in³"));
-  CHECK(steel.more.size() == 2 && steel.more[0].second.endsWith(QStringLiteral(" lb in²")));
+  CHECK(steel.physical.size() == 5 && steel.physical[1].second == kept("0.2836_lb/in³"));
+  CHECK(steel.more.size() == 2 && steel.more[0].second.endsWith(kept("_lb_in²")));
   const PropertiesGroups bare = propertiesGroups(report.bodies[3], imperial);
   CHECK(bare.physical.size() == 3 && bare.physical[0].second == QStringLiteral("No material") &&
-        bare.physical[1].second == QStringLiteral("0.366 in³"));
+        bare.physical[1].second == kept("0.366_in³"));
   CHECK(bare.more.size() == 1);
 
   const QStringList lines = propertiesCopyText(report, imperial).split(QLatin1Char('\n'));
@@ -446,20 +465,20 @@ void overrideTests() {
 // a row's details and Copy alike; without them, the automatic texts.
 void decimalsTests() {
   using System = PropertiesSystem;
-  CHECK(propertiesMassText(1.23648, System::Metric, 2) == QStringLiteral("1.24 kg"));
-  CHECK(propertiesMassText(1.2, System::Metric, 2) == QStringLiteral("1.20 kg"));
-  CHECK(propertiesMassText(1.23648, System::Metric, 0) == QStringLiteral("1 kg"));
-  CHECK(propertiesMassText(1.23648, System::Metric, 1) == QStringLiteral("1.2 kg"));
-  CHECK(propertiesMassText(1.23648, System::Metric, 3) == QStringLiteral("1.236 kg"));
-  CHECK(propertiesMassText(-0.0001, System::Metric, 2) == QStringLiteral("0.00 kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 2) == kept("1.24_kg"));
+  CHECK(propertiesMassText(1.2, System::Metric, 2) == kept("1.20_kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 0) == kept("1_kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 1) == kept("1.2_kg"));
+  CHECK(propertiesMassText(1.23648, System::Metric, 3) == kept("1.236_kg"));
+  CHECK(propertiesMassText(-0.0001, System::Metric, 2) == kept("0.00_kg"));
   // Rounded in the unit shown: 1.23648 kg is 2.72597 lb.
-  CHECK(propertiesMassText(1.23648, System::Imperial, 2) == QStringLiteral("2.73 lb"));
-  CHECK(propertiesMassText(1.23648, PropertiesMassUnit::Grams, 1) == QStringLiteral("1236.5 g"));
-  CHECK(propertiesVolumeText(8000, System::Metric, 2) == QStringLiteral("8.00 cm³"));
-  CHECK(propertiesVolumeText(5400000, System::Metric, 0) == QStringLiteral("5 dm³"));
-  CHECK(propertiesAreaText(2720400, System::Metric, 1) == QStringLiteral("2.7 m²"));
+  CHECK(propertiesMassText(1.23648, System::Imperial, 2) == kept("2.73_lb"));
+  CHECK(propertiesMassText(1.23648, PropertiesMassUnit::Grams, 1) == kept("1236.5_g"));
+  CHECK(propertiesVolumeText(8000, System::Metric, 2) == kept("8.00_cm³"));
+  CHECK(propertiesVolumeText(5400000, System::Metric, 0) == kept("5_dm³"));
+  CHECK(propertiesAreaText(2720400, System::Metric, 1) == kept("2.7_m²"));
   // None: the automatic texts, as before.
-  CHECK(propertiesMassText(1.23648) == QStringLiteral("1.236 kg"));
+  CHECK(propertiesMassText(1.23648) == kept("1.236_kg"));
 
   // Two boxes of 200 cm³: 1.23648 kg and 1.2 kg.
   QJsonArray bodies;
@@ -477,20 +496,20 @@ void decimalsTests() {
   CHECK(report.rows.size() == 2);
   const QStringList first = propertiesRowCells(report, 0, units);
   const QStringList second = propertiesRowCells(report, 1, units);
-  CHECK(first.value(3) == QStringLiteral("1.24 kg") && first.value(4) == QStringLiteral("200.00 cm³"));
-  CHECK(second.value(3) == QStringLiteral("1.20 kg") && second.value(4) == QStringLiteral("200.00 cm³"));
+  CHECK(first.value(3) == kept("1.24_kg") && first.value(4) == kept("200.00_cm³"));
+  CHECK(second.value(3) == kept("1.20_kg") && second.value(4) == kept("200.00_cm³"));
   const QVector<QPair<QString, QString>> summary = propertiesSummaryValues(report.summary, units);
-  CHECK(summary.size() == 5 && summary[1].second == QStringLiteral("2.44 kg") &&
-        summary[2].second == QStringLiteral("400.00 cm³"));
+  CHECK(summary.size() == 5 && summary[1].second == kept("2.44_kg") &&
+        summary[2].second == kept("400.00_cm³"));
   // A row's details agree with its row.
   const PropertiesGroups details = propertiesGroups(report.bodies.front(), units);
   CHECK(details.physical ==
         (QVector<QPair<QString, QString>>{
             {QStringLiteral("Material"), QStringLiteral("Aluminum")},
-            {QStringLiteral("Density"), QStringLiteral("6.1824 g/cm³")},
-            {QStringLiteral("Mass"), QStringLiteral("1.24 kg")},
-            {QStringLiteral("Volume"), QStringLiteral("200.00 cm³")},
-            {QStringLiteral("Area"), QStringLiteral("280.00 cm²")},
+            {QStringLiteral("Density"), kept("6.1824_g/cm³")},
+            {QStringLiteral("Mass"), kept("1.24_kg")},
+            {QStringLiteral("Volume"), kept("200.00_cm³")},
+            {QStringLiteral("Area"), kept("280.00_cm²")},
         }));
   const QStringList lines = propertiesCopyText(report, units).split(QLatin1Char('\n'));
   CHECK(lines.value(1) == QStringLiteral("Mass\t2.44 kg"));
@@ -503,8 +522,8 @@ void decimalsTests() {
   const PropertiesReport single = propertiesReport(one, kNames);
   PropertiesUnits singleUnits = units;
   singleUnits.decimals = single.decimals;
-  CHECK(propertiesGroups(single.bodies.front(), singleUnits).physical.value(2).second == QStringLiteral("1.20 kg"));
-  CHECK(propertiesSummaryValues(single.summary, singleUnits).value(1).second == QStringLiteral("1.20 kg"));
+  CHECK(propertiesGroups(single.bodies.front(), singleUnits).physical.value(2).second == kept("1.20_kg"));
+  CHECK(propertiesSummaryValues(single.summary, singleUnits).value(1).second == kept("1.20_kg"));
 
   // An older design's answer has no decimals: the automatic texts.
   const QJsonObject older{{QStringLiteral("bodies"), bodies}, {QStringLiteral("units"), QStringLiteral("metric")}};
@@ -512,8 +531,8 @@ void decimalsTests() {
   CHECK(!automatic.decimals.has_value());
   const PropertiesUnits plain =
       propertiesUnits(PropertiesUnitChoice::Design, QStringLiteral("mm"), automatic.designSystem);
-  CHECK(propertiesRowCells(automatic, 0, plain).value(3) == QStringLiteral("1.236 kg"));
-  CHECK(propertiesRowCells(automatic, 0, plain).value(4) == QStringLiteral("200 cm³"));
+  CHECK(propertiesRowCells(automatic, 0, plain).value(3) == kept("1.236_kg"));
+  CHECK(propertiesRowCells(automatic, 0, plain).value(4) == kept("200_cm³"));
 }
 
 // Mass property overrides (mitcad#5822): a battery's and a motor's
@@ -569,27 +588,27 @@ void massOverrideTests() {
   CHECK(report.bodies[0].coveredBy == QStringLiteral("Battery"));
   CHECK(!report.bodies[0].hasMass);
   CHECK(report.bodies[2].manualMass && report.bodies[2].hasMass);
-  CHECK(propertiesRowCells(report, 2, kMm).value(3) == QStringLiteral("0.300 kg (manual)"));
+  CHECK(propertiesRowCells(report, 2, kMm).value(3) == kept("0.300_kg (manual)"));
   const PropertiesGroups servoGroups = propertiesGroups(report.bodies[2], kMm);
-  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("0.300 kg (manual)"))));
-  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Calculated mass"), QStringLiteral("0.063 kg"))));
+  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Mass"), kept("0.300_kg (manual)"))));
+  CHECK(servoGroups.physical.contains(qMakePair(QStringLiteral("Calculated mass"), kept("0.063_kg"))));
   const PropertiesGroups batteryGroups = propertiesGroups(report.bodies[0], kMm);
   CHECK(batteryGroups.physical.contains(
       qMakePair(QStringLiteral("Counted in"), QStringLiteral("The manual mass properties of Battery"))));
   const QVector<QPair<QString, QString>> summary = propertiesSummaryValues(s, kMm);
-  CHECK(summary.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("1.300 kg"))));
+  CHECK(summary.contains(qMakePair(QStringLiteral("Mass"), kept("1.300_kg"))));
   CHECK(summary.contains(qMakePair(QStringLiteral("Manual mass properties"), QStringLiteral("3"))));
-  CHECK(summary.contains(qMakePair(QStringLiteral("Mass of Battery"), QStringLiteral("0.250 kg (manual)"))));
+  CHECK(summary.contains(qMakePair(QStringLiteral("Mass of Battery"), kept("0.250_kg (manual)"))));
   // In grams (mitcad#7415): manual, calculated and total masses alike.
   PropertiesUnits grams = kMm;
   grams.mass = PropertiesMassUnit::Grams;
-  CHECK(propertiesRowCells(report, 2, grams).value(3) == QStringLiteral("300.000 g (manual)"));
+  CHECK(propertiesRowCells(report, 2, grams).value(3) == kept("300.000_g (manual)"));
   const PropertiesGroups servoGrams = propertiesGroups(report.bodies[2], grams);
-  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("300.000 g (manual)"))));
-  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Calculated mass"), QStringLiteral("62.800 g"))));
+  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Mass"), kept("300.000_g (manual)"))));
+  CHECK(servoGrams.physical.contains(qMakePair(QStringLiteral("Calculated mass"), kept("62.800_g"))));
   const QVector<QPair<QString, QString>> summaryGrams = propertiesSummaryValues(s, grams);
-  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass"), QStringLiteral("1300.000 g"))));
-  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass of Battery"), QStringLiteral("250.000 g (manual)"))));
+  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass"), kept("1300.000_g"))));
+  CHECK(summaryGrams.contains(qMakePair(QStringLiteral("Mass of Battery"), kept("250.000_g (manual)"))));
 }
 
 } // namespace

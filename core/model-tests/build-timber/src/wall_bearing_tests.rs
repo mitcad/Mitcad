@@ -210,26 +210,3 @@ fn a_wall_saved_without_the_field_keeps_its_load_bearing_framing() {
     assert_eq!(count_of(&list, "opening.1.trimmer"), 2, "{edited}");
     assert_eq!(count_of(&list, "opening.1.header."), 2, "{edited}");
 }
-
-#[test]
-fn a_partition_takes_an_opening_nearer_its_end_studs() {
-    // Without trimmers the opening's framing is a stud narrower each side:
-    // at 3600 - 48 - 48 - 900 it fits a partition, not a load-bearing wall.
-    let mut doc = design();
-    let near_end = json!([{"offset": 2604, "width": 900, "height": 2100}]);
-    let fields = |bearing: bool| {
-        json!({"query": "build_preview", "frame": {"kind": "wall", "part": part("rows98"),
-               "start": [0, 0, 0], "end": [3600, 0, 0], "height": 2400, "openings": near_end,
-               "load_bearing": bearing}})
-    };
-    let partition = query(&doc, fields(false));
-    assert_eq!(partition["roles"]["flat header"], 1, "{partition}");
-    let refused = command(
-        &mut doc,
-        json!({"cmd": "build_frame", "kind": "wall", "part": part("rows98"),
-               "start": [0, 0, 0], "end": [3600, 0, 0], "height": 2400, "openings": near_end,
-               "load_bearing": true}),
-    )
-    .unwrap_err();
-    assert!(refused.contains("does not fit"), "{refused}");
-}

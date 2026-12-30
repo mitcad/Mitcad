@@ -516,7 +516,7 @@ ui_start_display
 # F6's fits and marker_in_middle's wheel steps move the camera at once,
 # not in a 0.4 s glide of frames drawn in software, and the places are
 # logged again where the move rests (mitcad#5989). The glides themselves
-# are tools/ui-sketch-enter-glide-test.sh's and the view tests'. Kept for
+# are the view tests'. Kept for
 # every start of this test (its own settings folder).
 mkdir -p "$UI_CONFIG/Mitcad"
 printf '\n[view]\nanimate=false\n' >> "$UI_CONFIG/Mitcad/Mitcad.conf"
@@ -867,7 +867,7 @@ ui_expect_new "BUILD side click: From End B, Offset 0 mm (end_b)" "flush with en
 expect_inspect "; snap end_b at 0.0 mm from b" "the preview flush with end B"
 ui_mark
 ui_step "offset 30"                        ui_type_in "Panel Profile input offset" "30"
-ui_expect_new "BUILD side offset typed: from end B" "a typed offset keeps From"
+ui_expect_new "BUILD side offset typed: from End B" "a typed offset keeps From"
 expect_inspect " at 30.0 mm from b" "30 mm from end B"
 ui_mark
 ui_step "from end A"                       ui_choose "Panel Profile input from" -1
@@ -1013,6 +1013,9 @@ ui_mark
 ui_step "OK (Enter)"                       ui_key Return
 ui_expect_new "Ends of " "the end edited"
 ui_expect_new "machining D6.8" "with its bore"
+# The panel stays with the component and shows the bore as the Cut List
+# writes one (mitcad#7789).
+ui_expect_new "; machining M8 Ø6.8 × 15.0 mm at End " "Ends shows the bored end"
 
 echo "--- 7. Save, reopen, Cut List"
 ui_mark
@@ -1064,14 +1067,13 @@ ui_step "Cut List (command search)"        ui_command "Cut List"
 ui_focus_dialog '^Cut List$'
 ui_expect_new "Cut list row: " "the cut list's rows"
 ui_expect_new "x Profile 20 test" "the profiles in it"
-ui_expect_new " 45 deg (" "the mitered end"
-ui_expect_new "machining D6.8" "the bored end"
+ui_expect_new " 45° about " "the mitered end"
+ui_expect_new "Ø6.8 × " "the bored end"
 rows=$(tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^Cut list: \([0-9]*\) row(s).*/\1/p' | tail -1)
 [ "${rows:-0}" -ge 3 ] || ui_fail "the cut list has ${rows:-no} rows, not three or more"
 echo "ok   $rows rows: the profiles by length and ends"
-# (Copy as CSV and Save as PDF went with mitcad#5989: the Cut List's Copy
-# as CSV is tools/ui-build-lists-text-test.sh's, a build list's Save as
-# PDF tools/ui-scripts/bom-kinds.mitcad-ui's.)
+# (Copy as CSV and Save as PDF went with mitcad#5989: a build list's Save
+# as PDF is tools/ui-scripts/bom-kinds.mitcad-ui's.)
 ui_mark
 ui_step "Print (Alt+I)"                    ui_key alt+i
 ui_expect_new "Print dialog skipped (test): printing to $PRINTED" "the print path, the test's PDF in place of the dialog"
@@ -1147,6 +1149,12 @@ expect_inspect "place grounded" "; part Profile 30 test" "the preview uses the c
 ui_mark
 ui_step "clear the picker's search"        eval 'ui_key alt+s; ui_key ctrl+a; ui_key BackSpace'
 ui_expect_new "Part picker group Slot profile/Profiles: 2 parts" "both profiles again"
+# The search runs once the typing pauses, after the step's sync was answered,
+# and the places come 150 ms after its tiles: until then the last star's
+# place is the 30 profile's under the search, where the 20 profile is now,
+# and a click there stars the 20 profile (mitcad#8047). The star's place is
+# logged before the tiles', and the 20 profile has none under the search.
+ui_expect_new "Part picker tile test-profiles/p20-test at $FIRST_TILE;" "the places without the search"
 # A star changes only the star (mitcad#517): the tiles and the groups stay
 # where they are and the selection stays on the starred tile; the order
 # applies when the list is made again.

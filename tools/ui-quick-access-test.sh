@@ -46,7 +46,6 @@
 #      tabs stay in sight, not elided ("Title row tabs: "). The last item in
 #      sight has no Move Button Right (the folded ones are passed over);
 #      File ˅ moved right moves in both designs' windows.
-# The Windows counterpart is tools/ui-windows-quick-access-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-quick-access-test.sh
@@ -55,7 +54,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-quick-access.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-quick-access.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 # A 200 x 200 x 10 mm plate centred on the origin: Body1 (F2.b0).

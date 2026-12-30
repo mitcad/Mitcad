@@ -5,8 +5,7 @@
 # Sketch1 of sketch-show-annotations.json with both still unchecked, no
 # value and no symbol drawn. A (Hide/Show Constraints and Dimensions) steps
 # on from there (mitcad#6970, GitHub mitcad/Mitcad#1978): dimensions only,
-# constraints only, both, each drawn and saved; the next start reads the last
-# (sketch-show-annotations-reopen.mitcad-ui).
+# constraints only, both, each drawn and saved.
 # Run by tools/ui-sketch-show-annotations-test.sh (Linux).
 expect-ever 'View area'
 wait-idle

@@ -1772,6 +1772,7 @@ fn swept_body<K: Kernel>(
             end_scale: 1.0,
             path_frame: Some(PathFrame::ConstantBinormal(binormal)),
             tips: [None, None],
+            older_start: false,
         })
         .map_err(|e| {
             format!(

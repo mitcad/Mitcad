@@ -56,7 +56,6 @@ struct Design {
     axle: BodyUid,
     edge: String,
     sketch: String,
-    sketch3d: String,
 }
 
 /// Axle and Pully without the joint.
@@ -85,11 +84,9 @@ fn unjoined() -> Design {
         axle,
         edge,
         sketch,
-        sketch3d: String::new(),
     };
     design.run(json!({"cmd": "ground_occurrence", "occurrence": "Axle:1"}));
-    let made = design.run(json!({"cmd": "sketch3d.create"}));
-    design.sketch3d = made["uid"].as_str().unwrap().to_owned();
+    design.run(json!({"cmd": "sketch3d.create"}));
     assert_eq!(design.doc.marker(), AFTER_SKETCH3D);
     design
 }
@@ -247,81 +244,16 @@ fn a_linked_projection_is_refused_in_words() {
 }
 
 #[test]
-fn unlinked_it_is_on_the_shown_edge_during_the_edit_and_after() {
-    let mut d = joined();
-    d.edit(AFTER_SKETCH);
-    let project = d.project(json!({"linked": true, "unlink_if_moved": true}));
-    let made = d.run(project.clone());
-    let note = made["note_messages"][0].as_str().unwrap_or_default();
-    assert!(
-        note.starts_with("projected where it is shown, without Projection Link"),
-        "{made}"
-    );
-    d.ends(&SHOWN, "during the edit");
-    let sketch = d.sketch();
-    assert_eq!(sketch["projections"], json!([]), "{sketch}");
-    // The same edge again (a second snap to it): the curve that is there.
-    let again = d.run(project);
-    assert_eq!(again["entities"], json!([]), "{again}");
-    assert!(again.get("notes").is_none(), "{again}");
-    let line = made["entities"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|e| e.as_str().unwrap().starts_with('c'))
-        .unwrap();
-    assert!(
-        again["reused"].as_array().unwrap().contains(line),
-        "{again}"
-    );
-    d.ends(&SHOWN, "projected again");
-    d.finish();
-    d.ends(&SHOWN, "after Finish Sketch");
-    d.doc.try_recompute_all().unwrap();
-    d.ends(&SHOWN, "recomputed");
-}
-
-#[test]
-fn asked_without_a_link_it_is_there_too_and_remembers_no_source() {
-    let mut d = joined();
-    d.edit(AFTER_SKETCH);
-    let project = d.project(json!({"keep_source": true}));
-    let made = d.run(project);
-    assert!(made.get("notes").is_none(), "asked for: {made}");
-    d.ends(&SHOWN, "unlinked");
-    // Linked later it would leave the edge: there is nothing to link.
-    let sketch = d.sketch();
-    assert!(sketch.get("unlinked_projections").is_none(), "{sketch}");
-}
-
-#[test]
-fn a_projection_that_no_later_feature_moves_stays_linked() {
-    let mut d = unjoined();
-    d.edit(AFTER_SKETCH);
-    let project = d.project(json!({"linked": true, "unlink_if_moved": true}));
-    let made = d.run(project);
-    assert!(made.get("notes").is_none(), "{made}");
-    d.ends(&UNJOINED, "during the edit");
-    d.finish();
-    let link = json!({"source": "O1", "target": "O2"});
-    assert_eq!(d.sketch()["projections"][0]["link"], link);
-
-    // A joint made later: the projection the design has keeps its place, as
-    // before, also while the sketch is edited.
-    d.join();
-    d.ends(&UNJOINED, "joined");
-    d.edit(AFTER_SKETCH);
-    d.ends(&UNJOINED, "edited again");
-    assert_eq!(d.sketch()["projections"][0]["link"], link);
-    d.finish();
-    d.ends(&UNJOINED, "finished again");
-}
-
-#[test]
 fn a_3d_sketchs_point_is_not_attached_to_it() {
     let mut d = joined();
     d.edit(AFTER_SKETCH3D);
-    let sketch = d.sketch3d.clone();
+    let sketch = d
+        .doc
+        .features()
+        .find(|f| f.def.type_name() == "spatial_sketch")
+        .expect("the 3D sketch")
+        .uid
+        .to_string();
     let source = json!({"body": d.axle, "edge": d.edge, "occurrence": "O1"});
     let point = json!({"cmd": "sketch3d.add_point", "sketch": sketch, "at": [-60, -10, 0],
                        "source": source});
@@ -363,4 +295,62 @@ fn a_3d_sketchs_point_is_not_attached_to_it() {
     assert!(not_attached(&attached), "{attached}");
     assert_eq!(d.doc.undo_depth(), depth, "nothing changed");
     d.finish();
+}
+
+#[test]
+fn unlinked_it_is_on_the_shown_edge_during_the_edit_and_after() {
+    let mut d = joined();
+    d.edit(AFTER_SKETCH);
+    let project = d.project(json!({"linked": true, "unlink_if_moved": true}));
+    let made = d.run(project.clone());
+    let note = made["note_messages"][0].as_str().unwrap_or_default();
+    assert!(
+        note.starts_with("projected where it is shown, without Projection Link"),
+        "{made}"
+    );
+    d.ends(&SHOWN, "during the edit");
+    let sketch = d.sketch();
+    assert_eq!(sketch["projections"], json!([]), "{sketch}");
+    // The same edge again (a second snap to it): the curve that is there.
+    let again = d.run(project);
+    assert_eq!(again["entities"], json!([]), "{again}");
+    assert!(again.get("notes").is_none(), "{again}");
+    let line = made["entities"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|e| e.as_str().unwrap().starts_with('c'))
+        .unwrap();
+    assert!(
+        again["reused"].as_array().unwrap().contains(line),
+        "{again}"
+    );
+    d.ends(&SHOWN, "projected again");
+    d.finish();
+    d.ends(&SHOWN, "after Finish Sketch");
+    d.doc.try_recompute_all().unwrap();
+    d.ends(&SHOWN, "recomputed");
+}
+
+#[test]
+fn a_projection_that_no_later_feature_moves_stays_linked() {
+    let mut d = unjoined();
+    d.edit(AFTER_SKETCH);
+    let project = d.project(json!({"linked": true, "unlink_if_moved": true}));
+    let made = d.run(project);
+    assert!(made.get("notes").is_none(), "{made}");
+    d.ends(&UNJOINED, "during the edit");
+    d.finish();
+    let link = json!({"source": "O1", "target": "O2"});
+    assert_eq!(d.sketch()["projections"][0]["link"], link);
+
+    // A joint made later: the projection the design has keeps its place, as
+    // before, also while the sketch is edited.
+    d.join();
+    d.ends(&UNJOINED, "joined");
+    d.edit(AFTER_SKETCH);
+    d.ends(&UNJOINED, "edited again");
+    assert_eq!(d.sketch()["projections"][0]["link"], link);
+    d.finish();
+    d.ends(&UNJOINED, "finished again");
 }

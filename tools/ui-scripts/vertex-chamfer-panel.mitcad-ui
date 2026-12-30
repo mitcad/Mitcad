@@ -17,9 +17,6 @@
 #      (64 / 6 mm3 off).
 #   5. Saved, closed and opened again: both keep their corners and values,
 #      and Chamfer2 reopens with Three Distances, D1 to D3 as edited.
-# Run by tools/ui-vertex-chamfer-panel-test.sh (Linux, both layouts),
-# tools/ui-windows-vertex-chamfer-panel-test.ps1 (Windows) and
-# tools/ui-macos-vertex-chamfer-panel-test.sh (macOS).
 expect-ever 'View area'
 wait-idle
 command view.fit

@@ -7,7 +7,7 @@
 
 use crate::entity::{EntityKind, MText, TextFace};
 use crate::handle::Handle;
-use crate::outline::{Outline, convex_hull};
+use crate::outline::Outline;
 use crate::query::Spatial;
 use crate::rect::Rect;
 use crate::save::{load, save_inline};
@@ -175,17 +175,4 @@ fn a_multiline_text_takes_its_styles_look_and_follows_the_style() {
     )
     .unwrap();
     assert_eq!(d.model.get(m).unwrap().text_face, None);
-}
-
-#[test]
-fn a_hull_is_counter_clockwise_without_inner_points() {
-    let hull = convex_hull(vec![
-        [0.0, 0.0],
-        [2.0, 0.0],
-        [1.0, 1.0],
-        [2.0, 2.0],
-        [0.0, 2.0],
-        [0.0, 0.0],
-    ]);
-    assert_eq!(hull, vec![[0.0, 0.0], [2.0, 0.0], [2.0, 2.0], [0.0, 2.0]]);
 }

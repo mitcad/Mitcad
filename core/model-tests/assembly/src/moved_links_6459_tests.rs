@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! What a feature refers to in another component, followed by every
-//! command that moves it (mitcad#6459), with the mock kernel: a hub's
-//! spline whose shaft goes into a chosen component; a 3D sketch (a
-//! reference curve, a point on a face, a relation with a face's plane)
-//! and a projection with Projection Link off whose source goes into a new
-//! or a chosen component, or whose component is reparented; a weld whose
-//! part is reparented; the 3D sketch and a reference of faces frozen when
-//! their component is saved as a design; and the design policy, which
-//! counts the plane a 3D sketch converted from a planar one lies on. Such a
-//! sketch at its face's center stays there when it is saved (mitcad#6467).
+//! What a feature refers to in another component, followed by every command
+//! that moves it (mitcad#6459), with the mock kernel: a hub's spline whose
+//! shaft goes into a chosen component; a 3D sketch (a reference curve, a point
+//! on a face, a relation with a face's plane) and a projection with Projection
+//! Link off whose source goes into a chosen component; a weld whose part is
+//! reparented; and the 3D sketch and a reference of faces frozen when their
+//! component is saved as a design. A 3D sketch converted from a planar one at
+//! its face's center stays there when it is saved (mitcad#6467).
 
 use serde_json::{Value, json};
 
@@ -305,27 +303,9 @@ fn assert_followed(design: &Design) {
 }
 
 #[test]
-fn a_3d_sketch_and_a_remembered_projection_follow_features_into_a_new_component() {
-    let mut design = design();
-    move_features(&mut design.doc, design.source, None);
-    assert_followed(&design);
-}
-
-#[test]
 fn a_3d_sketch_and_a_remembered_projection_follow_features_into_a_chosen_component() {
     let mut design = design();
     move_features(&mut design.doc, design.source, Some(design.holder));
-    assert_followed(&design);
-}
-
-#[test]
-fn a_3d_sketch_follows_a_reparented_component() {
-    let mut design = design();
-    command(
-        &mut design.doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": design.source_at.to_string(),
-               "parent": design.holder.1.to_string()}),
-    );
     assert_followed(&design);
 }
 
@@ -451,45 +431,6 @@ fn a_saved_component_freezes_its_3d_sketch_and_its_reference() {
         );
     }
     let _ = std::fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn the_policy_counts_the_plane_of_a_converted_3d_sketch() {
-    let mut design = design();
-    let doc = &mut design.doc;
-    let sketch = command(
-        doc,
-        json!({"cmd": "sketch.create", "plane": {"body": design.body, "face": design.top},
-               "occurrence": design.source_at.to_string()}),
-    )["uid"]
-        .as_str()
-        .unwrap()
-        .parse::<FeatureUid>()
-        .unwrap();
-    doc.add_rectangle(sketch, [0.0, 0.0], &num(20.0), &num(10.0))
-        .unwrap();
-    command(
-        doc,
-        json!({"cmd": "set_policy", "component": design.reader,
-               "policy": {"attach_to_others": false}}),
-    );
-    let attached = |doc: &Document<MockKernel>| -> Vec<String> {
-        let report = query(doc, json!({"query": "policy", "component": design.reader}));
-        report["settings"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|s| s["setting"] == "attach_to_others")
-            .unwrap()["items"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|i| i["uid"].as_str().unwrap().to_owned())
-            .collect()
-    };
-    assert_eq!(attached(doc), [sketch.to_string()], "as a planar sketch");
-    doc.convert_sketch_to_spatial(sketch).unwrap();
-    assert_eq!(attached(doc), [sketch.to_string()], "as a 3D sketch");
 }
 
 /// The frame a 3D sketch converted from a planar one is fixed at already

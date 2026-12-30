@@ -5,13 +5,11 @@
 # check-all sources: core/model-api/src/sketch_simplify_spline.rs
 # check-all sources: tools/ui-scripts/sketch-simplify-spline.mitcad-ui tools/ui-scripts/sketch-simplify-spline.json
 # Simplify Spline (mitcad#5550), the shared input script
-# tools/ui-scripts/sketch-simplify-spline.mitcad-ui (also run by
-# tools/ui-windows-sketch-simplify-spline-test.ps1 and
-# tools/ui-macos-sketch-simplify-spline-test.sh), in the Floating and the
+# tools/ui-scripts/sketch-simplify-spline.mitcad-ui, in the Floating and the
 # Docked layout: the Sketch tab's Modify menu offers it; from a spline's
-# context menu the preview takes its five inner points out with the
-# original drawn behind it, Show Curvature combs it, a tolerance of 0 is
-# not built, Cancel changes nothing; OK is one undo step; Undo and Redo.
+# context menu the preview takes its five inner points out with the original
+# drawn behind it, Show Curvature combs it, a tolerance of 0 is not built,
+# Cancel changes nothing; OK is one undo step; Undo and Redo.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-simplify-spline-test.sh
@@ -21,7 +19,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-sketch-simplify-spline.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-sketch-simplify-spline.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_INPUT=$WORK/workflow.mitcad-ui
 sed "s/^ENTER_SKETCH$/dblclick-logged '^Timeline Sketch1 at '/" \

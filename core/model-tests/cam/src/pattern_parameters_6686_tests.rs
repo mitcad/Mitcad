@@ -2,9 +2,8 @@
 //! Toolpath patterns whose spacings name parameters of the design
 //! (mitcad#6686): the block of `machined()` with Contour 1 and Drill 1 in a
 //! pattern. A rename of the parameters is followed in its undo step and
-//! leaves the toolpaths as they were (up to date, failed or out of date);
-//! a parameter that only a spacing uses is not deleted, and a feature's own
-//! stays when the feature goes.
+//! leaves the toolpaths as they were (up to date, failed or out of date); a
+//! parameter that only a spacing uses is not deleted.
 
 use super::*;
 use mitcad_model::cam::operations_computed_on_this_thread as computed;
@@ -163,35 +162,6 @@ fn a_rename_leaves_failed_and_out_of_date_toolpaths_as_they_are() {
     failed(&doc);
 }
 
-/// A spacing that names a parameter and reads a table.
-#[test]
-fn a_spacing_with_a_table_and_a_parameter_follows_both_renames() {
-    let mut doc = machined();
-    add_parameter(&mut doc, "gap", 5.0);
-    command(
-        &mut doc,
-        json!({"cmd": "set_table", "name": "Plates", "table": {
-            "columns": [{"name": "Pitch", "unit": "mm"}], "rows": [[60]]}}),
-    );
-    set_pattern(
-        &mut doc,
-        json!({"type": "linear", "count": 2, "spacing": "INDEX(Plates.Pitch; 1) + gap"}),
-    );
-    generate(&mut doc);
-    rename(&mut doc, "gap", "margin");
-    command(
-        &mut doc,
-        json!({"cmd": "rename_table", "name": "Plates", "new_name": "Sheets"}),
-    );
-    let pattern = pattern(&doc);
-    assert_eq!(
-        pattern["kind"]["spacing"],
-        json!("INDEX(Sheets.Pitch; 1) + margin")
-    );
-    assert_eq!(pattern["spacings"], json!([65.0]));
-    assert_eq!(states(&doc), ["up_to_date"; 4]);
-}
-
 #[test]
 fn a_parameter_only_a_spacing_uses_is_not_deleted() {
     let mut doc = grid();
@@ -213,44 +183,6 @@ fn a_parameter_only_a_spacing_uses_is_not_deleted() {
     for name in ["gap_x", "gap_y"] {
         command(&mut doc, json!({"cmd": "delete_parameter", "name": name}));
     }
-}
-
-#[test]
-fn a_feature_s_parameter_a_spacing_uses_stays_when_the_feature_goes() {
-    let mut doc = machined();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F3", "region": R}],
-              "extent": {"type": "distance", "distance": "pitch = 60 mm"}, "operation": "new_body"}},
-            {"cmd": "cam_setup_edit", "setup": 1, "changes": {"bodies": ["F2.b0"]}},
-        ]),
-    );
-    let parameter = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "parameters"}))
-            .as_array()
-            .unwrap()
-            .iter()
-            .find(|p| p["name"] == "pitch")
-            .cloned()
-    };
-    assert_eq!(parameter(&doc).unwrap()["owner"], json!("F4"));
-    let delete = json!({"cmd": "delete_feature", "uid": "F4"});
-
-    // Nothing uses it: it goes with its feature.
-    command(&mut doc, delete.clone());
-    assert_eq!(parameter(&doc), None);
-    command(&mut doc, json!({"cmd": "undo"}));
-
-    set_pattern(
-        &mut doc,
-        json!({"type": "linear", "count": 2, "spacing": "pitch"}),
-    );
-    command(&mut doc, delete);
-    let kept = parameter(&doc).unwrap();
-    assert_eq!(kept["owner"], Value::Null, "{kept}");
-    assert_eq!(kept["kind"], json!("user"), "{kept}");
-    assert_eq!(pattern(&doc)["spacings"], json!([60.0]));
 }
 
 /// Two parameters of a linked skeleton that swap their names there

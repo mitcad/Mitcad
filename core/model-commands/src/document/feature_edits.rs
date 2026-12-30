@@ -39,8 +39,12 @@ impl<K: Kernel> FeatureEditsCommands<K> for Document<K> {
             let Some(entry) = self.state.entry(*uid) else {
                 return Err(invalid(format!("no feature {uid}")));
             };
-            self.state.editable(entry.component)?;
+            let component = entry.component;
+            self.state.editable(component)?;
             self.check_profiles(def)?;
+            // Which areas make a body or a component of each (mitcad#7513).
+            let numbered = self.with_area_numbers(def, Some(*uid), component);
+            let def = numbered.as_ref();
             // Where an assembly cut lies against what it machines
             // (mitcad#2131), as a single edit has it.
             let def = self.with_machined_frames(def, Some(*uid)).into_owned();
@@ -58,7 +62,7 @@ impl<K: Kernel> FeatureEditsCommands<K> for Document<K> {
             let mut created = Vec::new();
             for (uid, def, made, beside) in &prepared {
                 let (names, _) = state.edit_feature_following(*uid, def, None)?;
-                state.place_made_beside(*uid, *made, *beside);
+                state.place_made_beside(*uid, made, *beside);
                 created.extend(names);
             }
             Ok((label.to_owned(), created))

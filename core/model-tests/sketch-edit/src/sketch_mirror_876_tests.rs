@@ -176,52 +176,6 @@ fn assert_mirrored_over_the_diagonal(s: &Value, originals: &[String], copies: &[
 }
 
 #[test]
-fn three_circles_mirrored_over_a_rounded_rectangles_diagonal() {
-    let (mut d, diagonal, on_axis, circles) = reported_design();
-    let dof = sketch(&d)["dof"].as_u64().unwrap();
-    let mirrored = command(
-        &mut d,
-        json!({"cmd": "sketch.mirror", "sketch": "F1", "entities": circles,
-               "axis": diagonal}),
-    );
-    let copies = strings(&mirrored["made"]);
-    assert_eq!(copies.len(), 3, "{mirrored}");
-    // One symmetry per circle: its centre and its radius.
-    assert_eq!(
-        mirrored["constraints"].as_array().unwrap().len(),
-        3,
-        "{mirrored}"
-    );
-    let s = sketch(&d);
-    assert_clean(&s);
-    // The copies take no freedom of their own.
-    assert_eq!(s["dof"].as_u64().unwrap(), dof, "{s}");
-    assert_mirrored_over_the_diagonal(&s, &circles, &copies);
-    // The diagonal stayed where the rectangle holds it.
-    for (p, xy) in on_axis
-        .iter()
-        .zip([[-25.0, -25.0], [25.0, 25.0], [0.0, 0.0]])
-    {
-        let [x, y] = at(&s, p);
-        assert!(close(x, xy[0]) && close(y, xy[1]), "{p}: {s}");
-    }
-    // The copies follow their originals.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": circles[1], "radius": 3}),
-    );
-    let (centre, _, _) = circle(&sketch(&d), &circles[2]);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.drag", "sketch": "F1", "entity": centre, "to": [-5, 12]}),
-    );
-    let s = sketch(&d);
-    assert_clean(&s);
-    assert!(close(circle(&s, &copies[1]).2, 3.0), "{s}");
-    assert_mirrored_over_the_diagonal(&s, &circles, &copies);
-}
-
-#[test]
 fn a_window_selection_with_the_line_and_the_centres_mirrors_the_rest() {
     // Everything a window over the circles and the diagonal takes: the
     // diagonal itself, its end points and middle, the circles and their

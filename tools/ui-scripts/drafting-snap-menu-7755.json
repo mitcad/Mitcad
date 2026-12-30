@@ -1,0 +1,19 @@
+[
+  {"comment": "SPDX-License-Identifier: MIT"},
+  {"comment": "A design for tools/ui-scripts/drafting-snap-menu-7755.mitcad-ui (mitcad#7755): Drawing1 (D1) with one A3 sheet whose paper space has eight horizontal lines, 60 long, their middles at 70,60, 210,90, 70,140, 210,170, 330,120, 330,220, 70,220 and 210,240, and whose model space has three, 100 long, their middles at 50,0, 250,60 and 50,120; Drawing2 (D2) with one empty sheet."},
+  {"cmd": "add_drawing", "size": "A3"},
+  {"cmd": "drafting_add", "drawing": "D1", "sheet": 0,
+   "entities": [{"type": "LINE", "start": [40, 60], "end": [100, 60]},
+                {"type": "LINE", "start": [180, 90], "end": [240, 90]},
+                {"type": "LINE", "start": [40, 140], "end": [100, 140]},
+                {"type": "LINE", "start": [180, 170], "end": [240, 170]},
+                {"type": "LINE", "start": [300, 120], "end": [360, 120]},
+                {"type": "LINE", "start": [300, 220], "end": [360, 220]},
+                {"type": "LINE", "start": [40, 220], "end": [100, 220]},
+                {"type": "LINE", "start": [180, 240], "end": [240, 240]}]},
+  {"cmd": "drafting_add", "drawing": "D1",
+   "entities": [{"type": "LINE", "start": [0, 0], "end": [100, 0]},
+                {"type": "LINE", "start": [200, 60], "end": [300, 60]},
+                {"type": "LINE", "start": [0, 120], "end": [100, 120]}]},
+  {"cmd": "add_drawing", "size": "A3"}
+]

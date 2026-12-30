@@ -208,8 +208,8 @@ QString ResultsMesh::log() const {
                         .arg(valueText(min), valueText(max)));
 }
 
-QString ResultsMesh::valueText(double value) const {
-  const QString text = legendValue(value, unit);
+QString ResultsMesh::valueText(double value, int digits) const {
+  const QString text = legendValue(value, unit, digits);
   return orMore > 0.0 && value >= orMore * (1.0 - 1e-6)
              ? QCoreApplication::translate("SimulationLegend", "%1 or more").arg(text)
              : text;
@@ -345,6 +345,9 @@ QString ResultsMesh::optionsLog() const {
   if (colorScale != ColorScale::BlueToViolet) {
     parts << QStringLiteral("colors %1").arg(reversed() ? QStringLiteral("red_to_green") : colorScaleKey(colorScale));
   }
+  if (verticalBar) {
+    parts << QStringLiteral("vertical color bar");
+  }
   if (empty() || parts.isEmpty()) {
     return QStringLiteral("Simulation view options: none");
   }
@@ -411,6 +414,12 @@ std::vector<QColor> ResultsMesh::scaleColors(bool dark) const {
   } else if (colorScale == ColorScale::Thermal) {
     roles = {ColorRole::SimulationThermal0, ColorRole::SimulationThermal1, ColorRole::SimulationThermal2,
              ColorRole::SimulationThermal3, ColorRole::SimulationThermal4};
+  } else if (colorScale == ColorScale::Rainbow) {
+    roles = {ColorRole::SimulationRainbow0, ColorRole::SimulationRainbow1, ColorRole::SimulationRainbow2,
+             ColorRole::SimulationRainbow3, ColorRole::SimulationRainbow4};
+  } else if (colorScale == ColorScale::Viridis) {
+    roles = {ColorRole::SimulationViridis0, ColorRole::SimulationViridis1, ColorRole::SimulationViridis2,
+             ColorRole::SimulationViridis3, ColorRole::SimulationViridis4};
   }
   if (reversed()) {
     std::reverse(roles.begin(), roles.end());
@@ -481,6 +490,19 @@ ColoredSurface ResultsMesh::coloredSurface(int first) const {
   return surface;
 }
 
+std::vector<QColor> ResultsMesh::surfaceColors(const ColoredSurface& surface, bool dark) const {
+  const std::vector<QColor> stops = scaleColors(dark);
+  const QColor unknown = viewColor(ColorRole::Body, dark);
+  std::vector<QColor> colors;
+  colors.reserve(values.size() + surface.zeros.size());
+  for (const float value : values) {
+    colors.push_back(std::isnan(value) ? unknown : scaleColor(colorAt(static_cast<double>(value)), stops));
+  }
+  // Where the value passes zero inside a triangle (mitcad#7529).
+  colors.insert(colors.end(), surface.zeros.size(), scaleColor(colorAt(0.0), stops));
+  return colors;
+}
+
 QColor ResultsMesh::markerColor(const ResultsMarker& marker, bool dark) const {
   const std::vector<QColor> stops = scaleColors(dark);
   const bool lowest = marker.kind == ResultsMarker::Kind::Lowest || marker.kind == ResultsMarker::Kind::HiddenLowest;
@@ -525,6 +547,10 @@ QString colorScaleKey(ColorScale scale) {
     return QStringLiteral("green_to_red");
   case ColorScale::Thermal:
     return QStringLiteral("thermal");
+  case ColorScale::Rainbow:
+    return QStringLiteral("rainbow");
+  case ColorScale::Viridis:
+    return QStringLiteral("viridis");
   case ColorScale::BlueToViolet:
     break;
   }
@@ -532,7 +558,7 @@ QString colorScaleKey(ColorScale scale) {
 }
 
 ColorScale colorScaleOf(const QString& key) {
-  for (const ColorScale scale : {ColorScale::GreenToRed, ColorScale::Thermal}) {
+  for (const ColorScale scale : {ColorScale::GreenToRed, ColorScale::Thermal, ColorScale::Rainbow, ColorScale::Viridis}) {
     if (key == colorScaleKey(scale)) {
       return scale;
     }
@@ -543,14 +569,24 @@ ColorScale colorScaleOf(const QString& key) {
 QString colorScaleName(ColorScale scale) {
   switch (scale) {
   case ColorScale::GreenToRed:
-    return QCoreApplication::translate("Choice", "Green to Red");
+    return QCoreApplication::translate("Choice", "Traffic Palette");
   case ColorScale::Thermal:
     return QCoreApplication::translate("Choice", "Thermal");
+  case ColorScale::Rainbow:
+    return QCoreApplication::translate("Choice", "Rainbow Palette");
+  case ColorScale::Viridis:
+    return QCoreApplication::translate("Choice", "Purple to Yellow Palette");
   case ColorScale::BlueToViolet:
     break;
   }
   return QCoreApplication::translate("Choice", "Blue to Violet");
 }
+
+QString barOrientationKey(bool vertical) {
+  return vertical ? QStringLiteral("vertical") : QStringLiteral("horizontal");
+}
+
+bool isVerticalBar(const QString& key) { return key == QLatin1String("vertical"); }
 
 bool lowIsWorse(const QString& quantity) {
   return quantity == QLatin1String("safety_factor") || quantity.endsWith(QLatin1String("_safety")) ||
@@ -717,7 +753,7 @@ QString cyclesText(double cycles) {
   return text;
 }
 
-QString legendValue(double value, const QString& unit) {
+QString legendValue(double value, const QString& unit, int digits) {
   if (unit == QLatin1String("cycles")) {
     // The number and its word stay together too, on whichever side of it a
     // language has the word.
@@ -727,19 +763,14 @@ QString legendValue(double value, const QString& unit) {
     return text.arg(cyclesText(value));
   }
   // A frequency or an acceleration in full, never "1.25e+03 Hz" (mitcad#6852).
-  if ((unit == QLatin1String("Hz") || unit == QLatin1String("g")) && std::abs(value) >= 999.5) {
+  if (digits <= 3 && (unit == QLatin1String("Hz") || unit == QLatin1String("g")) && std::abs(value) >= 999.5) {
     return withUnit(QString::number(value, 'f', 0), unit);
   }
-  return withUnit(QString::number(value, 'g', 3), unit);
+  return withUnit(QString::number(value, 'g', digits), unit);
 }
 
 LegendText legendText(const ResultsMesh& mesh) {
   LegendText text;
-  // The scale's name from the lowest value to the highest, as the bar is.
-  const auto scaleName = [&mesh] {
-    return mesh.reversed() ? QCoreApplication::translate("SimulationLegend", "Red to Green")
-                           : colorScaleName(mesh.colorScale);
-  };
   text.title = mesh.title.isEmpty() ? mesh.quantity : mesh.title;
   // Red is then the largest value either way, not the largest tension
   // (mitcad#7529).
@@ -769,15 +800,25 @@ LegendText legendText(const ResultsMesh& mesh) {
   }
   text.low = mesh.valueText(mesh.colorMin());
   text.high = mesh.valueText(mesh.colorMax());
+  // A range that three digits write as one value (1000 to 1000.2): more of
+  // them, as many as the values, which are floats, have.
+  for (int digits = 4; digits <= 7 && text.low == text.high && mesh.colorMax() > mesh.colorMin(); ++digits) {
+    text.low = mesh.valueText(mesh.colorMin(), digits);
+    text.high = mesh.valueText(mesh.colorMax(), digits);
+  }
+  // Another palette than the usual one (mitcad#6728): the bar shows it, a
+  // report's words name it.
+  if (mesh.colorScale != ColorScale::BlueToViolet) {
+    text.palette = colorScaleName(mesh.colorScale);
+    if (mesh.reversed()) {
+      //: %1 a palette ("Traffic Palette") that runs the other way: red at the lowest value.
+      text.palette = QCoreApplication::translate("SimulationLegend", "%1 (reversed)").arg(text.palette);
+    }
+  }
   if (mesh.rigid) {
     // A flow study's bodies do not deform (mitcad#6074).
     if (!mesh.current) {
       text.footer = QCoreApplication::translate("SimulationLegend", "Out of date: the design changed");
-    }
-    if (mesh.colorScale != ColorScale::BlueToViolet) {
-      const QString colors =
-          QCoreApplication::translate("SimulationLegend", "Colors: %1").arg(scaleName());
-      text.footer = text.footer.isEmpty() ? colors : text.footer + QStringLiteral("; ") + colors;
     }
     return text;
   }
@@ -791,11 +832,6 @@ LegendText legendText(const ResultsMesh& mesh) {
   }
   if (mesh.bands >= 2) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; %1 bands").arg(mesh.bands);
-  }
-  // Another scale than the usual one (mitcad#6728): the bar shows it, a
-  // report's words name it.
-  if (mesh.colorScale != ColorScale::BlueToViolet) {
-    text.footer += QCoreApplication::translate("SimulationLegend", "; colors: %1").arg(scaleName());
   }
   if (mesh.withoutValue) {
     text.footer += QCoreApplication::translate("SimulationLegend", "; gray: not known");
@@ -824,6 +860,13 @@ LegendText legendText(const ResultsMesh& mesh) {
   return text;
 }
 
+// The palette's name as the captions and the log have it; empty for the usual.
+static QString paletteWords(const LegendText& text) {
+  //: %1 the name of the colors the values are drawn in ("Traffic Palette").
+  return text.palette.isEmpty() ? QString()
+                                : QCoreApplication::translate("SimulationLegend", "palette: %1").arg(text.palette);
+}
+
 QString legendLog(const LegendText& text) {
   // A flow study's: its scale without a deformation, its scene's lines.
   if (!text.scene.isEmpty() || text.footer.isEmpty() || text.low.isEmpty()) {
@@ -834,10 +877,16 @@ QString legendLog(const LegendText& text) {
     if (!text.footer.isEmpty()) {
       parts << text.footer;
     }
+    if (!text.palette.isEmpty()) {
+      parts << paletteWords(text);
+    }
     parts << text.scene;
     return loggedText(QStringLiteral("Simulation legend: %1: %2").arg(text.title, parts.join(QStringLiteral("; "))));
   }
-  const QString line = QStringLiteral("Simulation legend: %1: %2 to %3; %4").arg(text.title, text.low, text.high, text.footer);
+  QString line = QStringLiteral("Simulation legend: %1: %2 to %3; %4").arg(text.title, text.low, text.high, text.footer);
+  if (!text.palette.isEmpty()) {
+    line += QStringLiteral("; ") + paletteWords(text);
+  }
   // The values and the zones' lines keep "15 %" together on the screen
   // (withUnit); a log line has ordinary spaces.
   return loggedText(text.zones.isEmpty() ? line
@@ -853,11 +902,17 @@ QString legendWords(const LegendText& text) {
     if (!text.footer.isEmpty()) {
       parts << text.footer;
     }
+    if (!text.palette.isEmpty()) {
+      parts << paletteWords(text);
+    }
     parts << text.scene;
     return parts.join(QStringLiteral("; "));
   }
-  const QString words =
+  QString words =
       QCoreApplication::translate("SimulationLegend", "%1 to %2; %3").arg(text.low, text.high, text.footer);
+  if (!text.palette.isEmpty()) {
+    words += QStringLiteral("; ") + paletteWords(text);
+  }
   return text.zones.isEmpty() ? words : words + QStringLiteral("; ") + text.zones.join(QStringLiteral(", "));
 }
 

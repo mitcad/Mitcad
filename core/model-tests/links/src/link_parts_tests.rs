@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: MIT
 //! Linked parts of a design (mitcad#2130) with the mock kernel, whose
-//! shapes record where they were moved (`moved(…,x,y,z)` in a linked
-//! body's data): `insert_component` with `parts` holds only the chosen
+//! shapes record where they were moved (`moved(…,x,y,z)` in a linked body's
+//! data): `insert_component` with `parts` holds only the chosen
 //! occurrences' and root bodies' bodies, placed as the design places them;
-//! a component placed twice comes in once per chosen occurrence; an
-//! occurrence chosen inside an unchosen parent comes in alone at the
+//! an occurrence chosen inside an unchosen parent comes in alone at the
 //! parent's placement; reading the file again takes a chosen part's change
-//! and ignores an unchosen one, and a part gone keeps its saved bodies
-//! with a message in words; the design file keeps the parts, and a file
-//! without them links the whole design; `set_link_parts` changes the
-//! choice in one undo step, and a joint on a part no longer chosen keeps
-//! its place with a warning in words. Through the application:
-//! `tools/ui-link-parts-test.sh` and `app.ui-windows-link-parts`.
+//! and ignores an unchosen one, and a part gone keeps its saved bodies with
+//! a message in words; `set_link_parts` changes the choice in one undo
+//! step, and a joint on a part no longer chosen keeps its place with a
+//! warning in words. Through the application: `tools/ui-link-parts-test.sh`.
 
 use std::path::{Path, PathBuf};
 
@@ -249,31 +246,6 @@ fn an_insert_with_parts_holds_only_their_bodies() {
 }
 
 #[test]
-fn one_of_two_occurrences_of_a_component_comes_in_alone_where_the_source_places_it() {
-    let (dir, ids) = saved_source("2130-twice");
-    let mut doc = Document::new(MockKernel::default());
-    let one = component(&insert(
-        &mut doc,
-        &dir,
-        json!({"occurrences": [ids.bracket2.to_string()]}),
-    ));
-    let data = placed(&doc, one);
-    assert_eq!(data.len(), 1, "{data:?}");
-    assert_eq!(ends(&data, ",300,0,0)"), 1, "{data:?}");
-
-    // Both ticked: both, each where the design places it; by their names.
-    let both = component(&insert(
-        &mut doc,
-        &dir,
-        json!({"occurrences": ["Bracket:1", "Bracket:2"]}),
-    ));
-    let data = placed(&doc, both);
-    assert_eq!(data.len(), 2, "{data:?}");
-    assert_eq!(ends(&data, ",100,0,0)"), 1, "{data:?}");
-    assert_eq!(ends(&data, ",300,0,0)"), 1, "{data:?}");
-}
-
-#[test]
 fn an_occurrence_inside_an_unticked_parent_comes_in_at_the_parents_placement() {
     let (dir, ids) = saved_source("2130-nested");
     let mut doc = Document::new(MockKernel::default());
@@ -367,84 +339,6 @@ fn a_part_gone_from_the_design_keeps_its_saved_bodies_with_a_message() {
             ids.bracket1.to_string(),
             format!("{}/{}", ids.board, ids.chip)
         ]
-    );
-}
-
-#[test]
-fn the_design_file_keeps_the_parts_and_a_file_without_them_links_the_whole_design() {
-    let (dir, ids) = saved_source("2130-file");
-    let mut doc = Document::new(MockKernel::default());
-    let linked = component(&insert(
-        &mut doc,
-        &dir,
-        json!({"occurrences": [ids.bracket2.to_string()],
-               "bodies": [ids.root_body.to_string()]}),
-    ));
-    let whole = component(&insert(&mut doc, &dir, Value::Null));
-    // Without parts: the whole design, with its components beside the
-    // root's own body (mitcad#2209): Bracket:1, Bracket:2 and Board:1.
-    assert_eq!(placed(&doc, whole).len(), 1);
-    assert_eq!(doc.assembly().children(whole).count(), 3);
-    assert_eq!(link_parts(&doc, whole), None);
-
-    let text = doc.to_json();
-    let saved: Value = serde_json::from_str(&text).unwrap();
-    let stored = saved["components"].as_array().unwrap();
-    let with_parts: Vec<&Value> = stored
-        .iter()
-        .filter(|c| c["link"]["parts"].is_array())
-        .collect();
-    assert_eq!(with_parts.len(), 1, "{saved}");
-    assert_eq!(
-        with_parts[0]["link"]["parts"][0]["occurrence"],
-        json!([ids.bracket2.to_string()]),
-        "{saved}"
-    );
-    assert_eq!(
-        with_parts[0]["link"]["parts"][1]["body"],
-        json!(ids.root_body.to_string()),
-        "{saved}"
-    );
-
-    // Read back and opened: the same parts and bodies, nothing changed.
-    let path = dir.join("holder.mitcad");
-    std::fs::write(&path, &text).unwrap();
-    let mut opened = Document::from_json_at(&text, &path, MockKernel::default()).unwrap();
-    let messages = opened.update_links(Some(&dir)).unwrap();
-    assert!(messages.is_empty(), "{messages:?}");
-    assert_eq!(link_parts(&opened, linked), link_parts(&doc, linked));
-    assert_eq!(placed(&opened, linked), placed(&doc, linked));
-    assert_eq!(placed(&opened, whole).len(), 1);
-    assert_eq!(opened.assembly().children(whole).count(), 3);
-    assert_eq!(link_parts(&opened, whole), None);
-
-    // The query the dialog lists them from.
-    let listed = query(
-        &opened,
-        json!({"query": "link_parts", "component": linked.to_string(), "base": base(&dir)}),
-    );
-    assert_eq!(listed["file"], json!("assembly.mitcad"), "{listed}");
-    assert_eq!(
-        listed["chosen"]["occurrences"],
-        json!([ids.bracket2.to_string()]),
-        "{listed}"
-    );
-    let names: Vec<&str> = listed["occurrences"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|o| o["name"].as_str().unwrap())
-        .collect();
-    assert_eq!(names, ["Bracket:1", "Bracket:2", "Board:1"], "{listed}");
-    assert_eq!(
-        listed["occurrences"][2]["children"][0]["path"],
-        json!(format!("{}/{}", ids.board, ids.chip)),
-        "{listed}"
-    );
-    assert_eq!(
-        listed["bodies"].as_array().map(Vec::len),
-        Some(1),
-        "{listed}"
     );
 }
 

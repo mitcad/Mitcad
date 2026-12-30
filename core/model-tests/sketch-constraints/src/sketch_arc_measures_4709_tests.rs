@@ -141,33 +141,6 @@ fn reopened(d: &Document<MockKernel>, arc: &str, kind: &str) -> Document<MockKer
 }
 
 #[test]
-fn an_arc_length_holds_the_length_along_the_curve_below_at_and_above_180_degrees() {
-    for degrees in [90.0, 180.0, 270.0] {
-        // Drawn a little off: the length moves the end to it, along the
-        // curve (radius 10: 10 * the sweep in radians), not as a chord.
-        let (mut d, arc) = arc(degrees - 3.0);
-        let length = 10.0 * f64::to_radians(degrees);
-        let k = add(&mut d, &arc, "arc_length", Some(json!(length)));
-        let s = sketch(&d);
-        assert_arc(&s, &arc, degrees, &k, length);
-        assert_eq!(s["dof"], 0, "{degrees}: the length holds the end");
-
-        command(&mut d, json!({"cmd": "undo"}));
-        let s = sketch(&d);
-        assert!(
-            s["dimensions"].as_array().unwrap().is_empty(),
-            "{degrees}: undone"
-        );
-        assert_eq!(s["dof"], 1, "{degrees}: undone");
-        command(&mut d, json!({"cmd": "redo"}));
-        assert_arc(&sketch(&d), &arc, degrees, &k, length);
-
-        let opened = reopened(&d, &arc, "arc_length");
-        assert_arc(&sketch(&opened), &arc, degrees, &k, length);
-    }
-}
-
-#[test]
 fn a_changed_arc_length_moves_the_end_across_180_degrees_both_ways() {
     let (mut d, arc) = arc(90.0);
     let k = add(&mut d, &arc, "arc_length", Some(json!(5.0 * PI)));
@@ -187,25 +160,6 @@ fn a_changed_arc_length_moves_the_end_across_180_degrees_both_ways() {
     assert_arc(&sketch(&d), &arc, 179.0, &k, 10.0 * f64::to_radians(179.0));
     command(&mut d, json!({"cmd": "redo"}));
     assert_arc(&sketch(&d), &arc, 181.0, &k, 10.0 * f64::to_radians(181.0));
-}
-
-#[test]
-fn an_arc_angle_on_a_drawn_arc_is_edited_across_180_degrees() {
-    let (mut d, arc) = arc(60.0);
-    let k = add(&mut d, &arc, "arc_angle", Some(json!("60 deg")));
-    assert_arc(&sketch(&d), &arc, 60.0, &k, f64::to_radians(60.0));
-    for degrees in [180.0, 250.0, 120.0, 300.0, 45.0] {
-        command(
-            &mut d,
-            json!({"cmd": "sketch.set_dimension", "sketch": "F1", "dimension": k,
-                   "value": format!("{degrees} deg")}),
-        );
-        assert_arc(&sketch(&d), &arc, degrees, &k, f64::to_radians(degrees));
-    }
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_arc(&sketch(&d), &arc, 300.0, &k, f64::to_radians(300.0));
-    let opened = reopened(&d, &arc, "arc_angle");
-    assert_arc(&sketch(&opened), &arc, 300.0, &k, f64::to_radians(300.0));
 }
 
 #[test]

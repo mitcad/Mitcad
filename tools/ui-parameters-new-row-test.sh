@@ -33,7 +33,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-parameters-new-row.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-parameters-new-row.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_PARAMETERS_SHOTS=${MITCAD_PARAMETERS_SHOTS:-$root/build/ui-parameters-new-row-shots}
 mkdir -p "$MITCAD_PARAMETERS_SHOTS"

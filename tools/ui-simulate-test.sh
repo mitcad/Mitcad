@@ -23,7 +23,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-simulate.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-simulate.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/simulate.mitcad-ui
@@ -47,10 +47,10 @@ grep -q 'data:image/png;base64,' "$WORK/report.html" ||
 echo "ok   the report written with its picture"
 
 # The first view's files (mitcad#6974): its texts and color bar are drawings,
-# cropped to the picture; its values are a table under it in the report. The
+# cropped to the picture, which has the view's shape (mitcad#7830); its values are a table under it in the report. The
 # second, the shape alone, has neither.
 view=$WORK/stress-view-1
-{ grep -q 'viewBox="0 0 1200 800"' "$view.svg" && grep -q '<text' "$view.svg" &&
+{ grep -Eq 'viewBox="0 0 (1200 [0-9]+|[0-9]+ 1200)"' "$view.svg" && grep -q '<text' "$view.svg" &&
   grep -q 'linearGradient' "$view.svg" && grep -q '<path' "$view.svg"; } ||
   ui_fail "the view's SVG lacks its size, its texts, its color bar or its lines"
 grep -q '<text' "$WORK/stress-view-2.svg" && grep -q 'linearGradient' "$WORK/stress-view-2.svg" &&

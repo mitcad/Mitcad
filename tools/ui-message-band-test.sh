@@ -52,7 +52,7 @@ ui_open_in_current_window
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-message-band.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-message-band.XXXXXX") || exit 2
 FILE=$WORK/block.mitcad
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
@@ -157,147 +157,150 @@ check_close() {
 }
 
 ui_start_display
-ui_start_app --open "$FILE" --chrome=floating --no-native-dialogs
-ui_step "fit (F6)"                         ui_key F6
-ui_expect_log "Failed features: Fillet2: " "Fillet2 failed"
-ui_expect_log "Failures button at" "the failures summary is placed"
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+if ui_layout_pass floating; then
+  ui_start_app --open "$FILE" --chrome=floating --no-native-dialogs
+  ui_step "fit (F6)"                         ui_key F6
+  ui_expect_log "Failed features: Fillet2: " "Fillet2 failed"
+  ui_expect_log "Failures button at" "the failures summary is placed"
 
-echo "--- Floating: an error in the band above the timeline stays until it is closed"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-ui_expect_new "Revealed Fillet2" "the summary went to Fillet2"
-expect_line "^Message band full: error Fillet2: " "the band shows Fillet2's error"
-# The band was placed when Fillet2's error first showed on opening, before
-# the mark, and a placement is logged only when it changes: the newest
-# placement in the whole log.
-LINE=$(grep -E "^Message band placed: " "$UI_LOG" | tail -1)
-grep -q "^Message band placed: full " <<< "$LINE" || ui_fail "the band is placed: '$LINE'"
-echo "ok   the band is placed"
-read -r BX BY BW BH ROW TX TY TW TH <<< "$(sed -E \
+  echo "--- Floating: an error in the band above the timeline stays until it is closed"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  ui_expect_new "Revealed Fillet2" "the summary went to Fillet2"
+  expect_line "^Message band full: error Fillet2: " "the band shows Fillet2's error"
+  # The band was placed when Fillet2's error first showed on opening, before
+  # the mark, and a placement is logged only when it changes: the newest
+  # placement in the whole log.
+  LINE=$(grep -E "^Message band placed: " "$UI_LOG" | tail -1)
+  grep -q "^Message band placed: full " <<< "$LINE" || ui_fail "the band is placed: '$LINE'"
+  echo "ok   the band is placed"
+  read -r BX BY BW BH ROW TX TY TW TH <<< "$(sed -E \
   's/.*: full ([0-9-]+),([0-9-]+) ([0-9]+)x([0-9]+), row ([0-9]+), timeline ([0-9-]+),([0-9-]+) ([0-9]+)x([0-9]+)$/\1 \2 \3 \4 \5 \6 \7 \8 \9/' \
   <<< "$LINE")"
-[ -n "$TH" ] || ui_fail "the band's place: '$LINE'"
-[ "$BX" = "$TX" ] && [ "$BW" = "$TW" ] || ui_fail "the band is not as wide as the timeline: '$LINE'"
-echo "ok   as wide as the timeline ($BW px)"
-[ $((BY + BH)) -le "$TY" ] || ui_fail "the band is not above the timeline: '$LINE'"
-[ "$ROW" -ge "$TH" ] || ui_fail "the band's row is lower than the timeline: '$LINE'"
-echo "ok   right above the timeline, its row $ROW px (the timeline $TH px)"
-ui_sync
-CARDS=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
-read -r CY CH <<< "$(sed -nE 's/.*; browserDock [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$CARDS")"
-[ -n "$CH" ] || ui_fail "the Browser's card is not in '$CARDS'"
-[ $((CY + CH)) -le "$BY" ] || ui_fail "the Browser's card reaches into the band: $CY + $CH > $BY"
-echo "ok   the Browser's card ends above the band"
-ui_expect_log "Message band close at" "the close button is placed"
-check_close "light theme"
-if [ -n "$SHOTS" ]; then
-  # The pointer on the close button: the picture shows its hover tint.
-  xdotool mousemove $(ui_logged_at "Message band close")
+  [ -n "$TH" ] || ui_fail "the band's place: '$LINE'"
+  [ "$BX" = "$TX" ] && [ "$BW" = "$TW" ] || ui_fail "the band is not as wide as the timeline: '$LINE'"
+  echo "ok   as wide as the timeline ($BW px)"
+  [ $((BY + BH)) -le "$TY" ] || ui_fail "the band is not above the timeline: '$LINE'"
+  [ "$ROW" -ge "$TH" ] || ui_fail "the band's row is lower than the timeline: '$LINE'"
+  echo "ok   right above the timeline, its row $ROW px (the timeline $TH px)"
   ui_sync
-  ui_capture "$SHOTS/message-band-light.png"
-  echo "ok   picture $SHOTS/message-band-light.png"
+  CARDS=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
+  read -r CY CH <<< "$(sed -nE 's/.*; browserDock [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$CARDS")"
+  [ -n "$CH" ] || ui_fail "the Browser's card is not in '$CARDS'"
+  [ $((CY + CH)) -le "$BY" ] || ui_fail "the Browser's card reaches into the band: $CY + $CH > $BY"
+  echo "ok   the Browser's card ends above the band"
+  ui_expect_log "Message band close at" "the close button is placed"
+  check_close "light theme"
+  if [ -n "$SHOTS" ]; then
+    # The pointer on the close button: the picture shows its hover tint.
+    xdotool mousemove $(ui_logged_at "Message band close")
+    ui_sync
+    ui_capture "$SHOTS/message-band-light.png"
+    echo "ok   picture $SHOTS/message-band-light.png"
+  fi
+  sleep 8
+  ui_sync
+  not_since "^Message band stub: " "the error is still shown 8 s later"
+  ui_mark
+  ui_step "close the message (x)"            ui_click_logged "Message band close"
+  expect_line "^Message band stub: error Fillet2: .* \(closed\)$" "closed: the stub of the error"
+  expect_line "^Message band placed: stub " "the stub is placed"
+  grep -q "^Message band placed: stub .*, row $ROW, timeline $TX,$TY ${TW}x$TH$" <<< "$LINE" ||
+    ui_fail "the stub does not keep the band's row: '$LINE'"
+  echo "ok   the stub keeps the band's row: the cards above do not move"
+
+  echo "--- The next command closes an error"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  expect_line "^Message band full: error Fillet2: " "the error shown again"
+  ui_step "clear the selection (Esc)"        ui_key Escape
+  ui_mark
+  ui_step "extrude (E)"                      ui_key e
+  ui_expect_new "Command Extrude started" "Extrude started"
+  expect_line "^Message band stub: error Fillet2: .* \(next command\)$" "the next command closed the error"
+
+  echo "--- A hint fades after about 6 s and frees the band's row (mitcad#3203)"
+  ui_mark
+  ui_step "cancel (Esc)"                     ui_key Escape
+  ui_expect_new "Command Extrude cancelled" "Extrude cancelled"
+  expect_line "^Message band full: hint Command canceled\.$" "the hint in the band"
+  SHOWN=$SECONDS
+  sleep 3
+  ui_sync
+  not_since "^Message band (stub|freed): " "the hint is still shown 3 s later"
+  # The navigation bar above the band's row while the hint shows.
+  CARDS=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
+  grep -q "; messageBandCard " <<< "$CARDS" || ui_fail "the band is not among the cards: '$CARDS'"
+  read -r NY1 NH1 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$CARDS")"
+  [ -n "$NH1" ] || ui_fail "the navigation bar is not in '$CARDS'"
+  ui_mark
+  expect_line "^Message band freed: hint Command canceled\. \(faded\)$" "the hint faded and left no stub" 12
+  FADED=$((SECONDS - SHOWN))
+  [ "$FADED" -ge 4 ] && [ "$FADED" -le 10 ] || ui_fail "the hint faded after $FADED s, not about 6 s"
+  echo "ok   faded after about $FADED s"
+  not_since "^Message band stub: " "no stub of the hint"
+  # The band's card and its row gone (the cards placed again without them);
+  # the navigation bar down in their room, still above the timeline.
+  for _ in $(seq 1 30); do
+    LINE=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
+    grep -qF "; messageBandCard " <<< "$LINE" || break
+    sleep 0.2
+  done
+  if grep -qE "; messageBand(Card|Row) " <<< "$LINE"; then
+    ui_fail "the band still keeps its row: '$LINE'"
+  fi
+  echo "ok   the band's card and row are gone"
+  read -r NY2 NH2 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$LINE")"
+  [ -n "$NH2" ] || ui_fail "the navigation bar is not in '$LINE'"
+  [ "$NY2" -gt "$NY1" ] || ui_fail "the navigation bar did not move down: $NY1 -> $NY2"
+  [ $((NY2 + NH2)) -le "$TY" ] || ui_fail "the navigation bar reaches into the timeline: $NY2 + $NH2 > $TY"
+  echo "ok   the navigation bar moved down by $((NY2 - NY1)) px into the band's row"
+
+  echo "--- The history from View > Message History: newest first; a feature's row selects it"
+  ui_mark
+  ui_step "Message History (search)"         ui_command "Message History"
+  ui_expect_new "Message history opened from the menu" "the history opened without the band"
+  expect_line "^Message history row 1: hint Command canceled\. at " "the newest message is row 1"
+  expect_line "^Message history row [0-9]+: error Fillet2: " "Fillet2's error is in it"
+  [ "$(row_number "error Fillet2: ")" -gt 1 ] || ui_fail "the error is not below the newer hint"
+  echo "ok   the error below the newer hint"
+  select_from_history "Floating"
+  ui_mark
+  ui_step "Message History (search)"         ui_command "Message History"
+  ui_expect_new "Message history: " "the history opened again"
+  ui_step "close it (Esc)"                   ui_key Escape
+  ui_expect_new "Message history: closed" "Esc closed it"
+
+  echo "--- Another design clears the band (mitcad#1174)"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  expect_line "^Message band full: error Fillet2: " "the error shown again"
+  ui_mark
+  ui_step "new design (Ctrl+N)"              ui_key ctrl+n
+  ui_expect_new "New document" "a new design"
+  expect_line "^Message band cleared \(another design\)$" "New cleared the band"
+  expect_line "^Message band full: hint Create a sketch to start modeling" "the new design's own hint only"
+  not_since "^Message band (full|stub): error " "no error of the previous design"
+  ui_mark
+  ui_step "open (Ctrl+O)"                    ui_key ctrl+o
+  ui_type_path "Open" "$FILE"
+  ui_focus_main
+  ui_expect_new "Opened $FILE" "the block opened through the dialog" 20
+  ui_expect_new "Failures button at" "the failures summary is placed"
+  ui_mark
+  ui_step "click the failures summary"       ui_click_logged "Failures button"
+  expect_line "^Message band full: error Fillet2: " "the block's error in the band"
+  ui_mark
+  ui_step "open (Ctrl+O)"                    ui_key ctrl+o
+  ui_type_path "Open" "$GOOD"
+  ui_focus_main
+  ui_expect_new "Opened $GOOD" "a design without failures opened" 20
+  expect_line "^Message band cleared \(another design\)$" "Open cleared the band"
+  ui_sync
+  not_since "^Message band (full|stub): " "the band empty: no message, no stub"
+  ui_stop_app
 fi
-sleep 8
-ui_sync
-not_since "^Message band stub: " "the error is still shown 8 s later"
-ui_mark
-ui_step "close the message (x)"            ui_click_logged "Message band close"
-expect_line "^Message band stub: error Fillet2: .* \(closed\)$" "closed: the stub of the error"
-expect_line "^Message band placed: stub " "the stub is placed"
-grep -q "^Message band placed: stub .*, row $ROW, timeline $TX,$TY ${TW}x$TH$" <<< "$LINE" ||
-  ui_fail "the stub does not keep the band's row: '$LINE'"
-echo "ok   the stub keeps the band's row: the cards above do not move"
-
-echo "--- The next command closes an error"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-expect_line "^Message band full: error Fillet2: " "the error shown again"
-ui_step "clear the selection (Esc)"        ui_key Escape
-ui_mark
-ui_step "extrude (E)"                      ui_key e
-ui_expect_new "Command Extrude started" "Extrude started"
-expect_line "^Message band stub: error Fillet2: .* \(next command\)$" "the next command closed the error"
-
-echo "--- A hint fades after about 6 s and frees the band's row (mitcad#3203)"
-ui_mark
-ui_step "cancel (Esc)"                     ui_key Escape
-ui_expect_new "Command Extrude cancelled" "Extrude cancelled"
-expect_line "^Message band full: hint Command canceled\.$" "the hint in the band"
-SHOWN=$SECONDS
-sleep 3
-ui_sync
-not_since "^Message band (stub|freed): " "the hint is still shown 3 s later"
-# The navigation bar above the band's row while the hint shows.
-CARDS=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
-grep -q "; messageBandCard " <<< "$CARDS" || ui_fail "the band is not among the cards: '$CARDS'"
-read -r NY1 NH1 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$CARDS")"
-[ -n "$NH1" ] || ui_fail "the navigation bar is not in '$CARDS'"
-ui_mark
-expect_line "^Message band freed: hint Command canceled\. \(faded\)$" "the hint faded and left no stub" 12
-FADED=$((SECONDS - SHOWN))
-[ "$FADED" -ge 4 ] && [ "$FADED" -le 10 ] || ui_fail "the hint faded after $FADED s, not about 6 s"
-echo "ok   faded after about $FADED s"
-not_since "^Message band stub: " "no stub of the hint"
-# The band's card and its row gone (the cards placed again without them);
-# the navigation bar down in their room, still above the timeline.
-for _ in $(seq 1 30); do
-  LINE=$(grep "^Floating cards: " "$UI_LOG" | tail -1)
-  grep -qF "; messageBandCard " <<< "$LINE" || break
-  sleep 0.2
-done
-if grep -qE "; messageBand(Card|Row) " <<< "$LINE"; then
-  ui_fail "the band still keeps its row: '$LINE'"
-fi
-echo "ok   the band's card and row are gone"
-read -r NY2 NH2 <<< "$(sed -nE 's/.*; navigationBar [0-9-]+,([0-9-]+) [0-9]+x([0-9]+).*/\1 \2/p' <<< "$LINE")"
-[ -n "$NH2" ] || ui_fail "the navigation bar is not in '$LINE'"
-[ "$NY2" -gt "$NY1" ] || ui_fail "the navigation bar did not move down: $NY1 -> $NY2"
-[ $((NY2 + NH2)) -le "$TY" ] || ui_fail "the navigation bar reaches into the timeline: $NY2 + $NH2 > $TY"
-echo "ok   the navigation bar moved down by $((NY2 - NY1)) px into the band's row"
-
-echo "--- The history from View > Message History: newest first; a feature's row selects it"
-ui_mark
-ui_step "Message History (search)"         ui_command "Message History"
-ui_expect_new "Message history opened from the menu" "the history opened without the band"
-expect_line "^Message history row 1: hint Command canceled\. at " "the newest message is row 1"
-expect_line "^Message history row [0-9]+: error Fillet2: " "Fillet2's error is in it"
-[ "$(row_number "error Fillet2: ")" -gt 1 ] || ui_fail "the error is not below the newer hint"
-echo "ok   the error below the newer hint"
-select_from_history "Floating"
-ui_mark
-ui_step "Message History (search)"         ui_command "Message History"
-ui_expect_new "Message history: " "the history opened again"
-ui_step "close it (Esc)"                   ui_key Escape
-ui_expect_new "Message history: closed" "Esc closed it"
-
-echo "--- Another design clears the band (mitcad#1174)"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-expect_line "^Message band full: error Fillet2: " "the error shown again"
-ui_mark
-ui_step "new design (Ctrl+N)"              ui_key ctrl+n
-ui_expect_new "New document" "a new design"
-expect_line "^Message band cleared \(another design\)$" "New cleared the band"
-expect_line "^Message band full: hint Create a sketch to start modeling" "the new design's own hint only"
-not_since "^Message band (full|stub): error " "no error of the previous design"
-ui_mark
-ui_step "open (Ctrl+O)"                    ui_key ctrl+o
-ui_type_path "Open" "$FILE"
-ui_focus_main
-ui_expect_new "Opened $FILE" "the block opened through the dialog" 20
-ui_expect_new "Failures button at" "the failures summary is placed"
-ui_mark
-ui_step "click the failures summary"       ui_click_logged "Failures button"
-expect_line "^Message band full: error Fillet2: " "the block's error in the band"
-ui_mark
-ui_step "open (Ctrl+O)"                    ui_key ctrl+o
-ui_type_path "Open" "$GOOD"
-ui_focus_main
-ui_expect_new "Opened $GOOD" "a design without failures opened" 20
-expect_line "^Message band cleared \(another design\)$" "Open cleared the band"
-ui_sync
-not_since "^Message band (full|stub): " "the band empty: no message, no stub"
-ui_stop_app
 
 echo "--- Docked: the status bar's history button"
 if ui_layout_part docked; then
@@ -324,7 +327,7 @@ if ui_layout_part docked; then
   not_since "^Status error: " "no error on the status line"
 fi
 
-if [ -n "$SHOTS" ]; then
+if [ -n "$SHOTS" ] && ui_layout_pass floating; then
   echo "--- The error row in the dark theme (mitcad#2182, the pictures)"
   ui_stop_app
   # The settings of the first start again, with the Theme preference Dark:

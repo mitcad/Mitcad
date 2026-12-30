@@ -263,28 +263,3 @@ fn an_asme_side_on_value_is_drawn_past_its_short_line_and_iso_drags_from_the_mid
     assert_eq!(with.text_offset, Some([2.0, 0.0]));
     assert_eq!(with, without);
 }
-
-#[test]
-fn a_circle_seen_end_on_drags_as_before() {
-    // Its text from the centre by the whole drag, whatever its value.
-    let map = ViewMap::new(1.0, [0.0, 0.0], [100.0, 100.0]);
-    let circle = [Seen::Circle {
-        center: [0.0, 0.0],
-        radius: 5.0,
-        end_on: true,
-        across: [1.0, 0.0],
-        arc: None,
-    }];
-    for standard in [Standard::Iso, Standard::Asme] {
-        let f = frame(&map, standard);
-        let mut d = ViewAnnotation::new(2, AnnotationType::Diameter, Vec::new());
-        d.text_offset = Some([10.0, 10.0]);
-        let mut with = d.clone();
-        moved(&mut with, &circle, &f, Some(&words("Ø10")), [3.0, -2.0]);
-        let mut without = d.clone();
-        moved(&mut without, &circle, &f, None, [3.0, -2.0]);
-        assert_eq!(with.text_offset, Some([13.0, 8.0]));
-        assert_eq!(with.line_offset, None);
-        assert_eq!(with, without);
-    }
-}

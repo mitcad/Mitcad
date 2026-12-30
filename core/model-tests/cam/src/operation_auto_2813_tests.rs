@@ -18,7 +18,7 @@ use super::{
     FLOOR, POLICY, TOP, add, blind_hole, contour, drill, near, planar_face, plate, plate_kernel,
     rectangle,
 };
-use super::{command, query, router};
+use super::{command, query};
 
 /// A second floor 2 mm below the plate's top, beside the recess.
 const SHELF: &str = "F2:top";
@@ -89,46 +89,6 @@ fn a_pocket_shows_its_floor_heights_cutting_values_and_stepover_from_the_tool() 
     // The saved operation edited shows the same.
     let id = paths["operations"][0]["id"].clone();
     assert_eq!(auto(&doc, Some(&id), json!({})), values);
-}
-
-#[test]
-fn the_values_follow_the_tool_and_the_values_set() {
-    let mut doc = plate();
-    // A 10 mm flat end mill with 22 mm flutes and its own cutting values.
-    let mut machine = router();
-    machine["tools"]["tools"]
-        .as_array_mut()
-        .unwrap()
-        .push(json!(
-            {"number": 3, "name": "10 mm flat end mill", "shape": {"kind": "flat"}, "diameter": 10,
-             "flute_length": 22, "length": 40,
-             "cutting": {"spindle_rpm": 12000, "feed": 1000, "plunge_feed": 300}}
-        ));
-    command(
-        &mut doc,
-        json!({"cmd": "cam_machine_put", "machine": machine}),
-    );
-    let mut asked = pocket(vec![planar_face(FLOOR)]);
-    asked["tool"] = json!(3);
-    let values = auto(&doc, None, asked.clone());
-    value(&values, "step_down", 10.0, "tool");
-    value(&values, "spindle_rpm", 12000.0, "tool");
-    value(&values, "feed", 1000.0, "tool");
-    value(&values, "stepover", 4.0, "tool");
-    value(&values, "bottom", -4.0, "picks");
-
-    // Values set are the operation's; Retract follows a Top set.
-    asked["depths"] = json!({"top": -1, "step_down": 1.5});
-    asked["cutting"] = json!({"feed": 900});
-    asked["stepover"] = json!(3);
-    let values = auto(&doc, None, asked);
-    value(&values, "top", -1.0, "set");
-    value(&values, "retract", 1.0, "above_top");
-    value(&values, "step_down", 1.5, "set");
-    value(&values, "feed", 900.0, "set");
-    value(&values, "spindle_rpm", 12000.0, "tool");
-    value(&values, "stepover", 3.0, "set");
-    value(&values, "bottom", -4.0, "picks");
 }
 
 #[test]

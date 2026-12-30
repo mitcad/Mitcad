@@ -5,13 +5,15 @@
 
 use std::f64::consts::FRAC_PI_2;
 
+use mitcad_wing::lightening::LighteningSpec;
 use mitcad_wing::spars::Allowances;
 use mitcad_wing::{
-    Along, Cutout, CutoutKind, Distribution, ExtraRib, Orientation, Refusal, RibGroup, RibMode,
-    RibRef, RibShape, Side, SparEnd, SparPath, SparSection, SparSpec, VerticalReference,
+    Along, Cutout, CutoutKind, Distribution, ExtraRib, Orientation, Refusal, RibGroup, RibKey,
+    RibMode, RibRef, RibShape, Side, SparEnd, SparPath, SparSection, SparSpec, VerticalReference,
 };
 
 use super::WingStructureDef;
+use super::built_settings::{Built, Outlines};
 use super::ids;
 use super::parts::{
     CutoutOverride, CutoutType, RibDistribution, RibGroupDef, RibModeDef, RibOrientation,
@@ -37,6 +39,8 @@ pub struct Settings {
     /// The structure's own, for the members.
     pub skin: Allowances,
     pub minimum_material: f64,
+    /// Edge stock, skins, openings, joints and control surfaces.
+    pub built: Built,
 }
 
 /// One rib's own values.
@@ -57,6 +61,7 @@ impl Settings {
         def: &WingStructureDef<f64>,
         source: &[u32],
         points: PathPoints<'_>,
+        outlines: Outlines<'_>,
     ) -> Result<Self, Refusal> {
         ids::check(def, source)?;
         let panels = ids::chosen_panels(def, source)?;
@@ -92,6 +97,27 @@ impl Settings {
                 Ok::<_, Refusal>(one)
             })
             .collect::<Result<_, _>>()?;
+        for one in &def.overrides {
+            let refused = |why: String| match ids::overridden(one) {
+                Ok(rib) => Refusal::rib(why, rib.key),
+                Err(_) => why.into(),
+            };
+            for own in &one.lightening {
+                let sizes = [
+                    own.edge_width,
+                    own.web_width,
+                    own.maximum_width,
+                    own.maximum_height,
+                ];
+                for size in sizes.into_iter().flatten() {
+                    above_zero(size, || {
+                        "a rib's own limits for its lightening openings must be greater than zero"
+                            .to_owned()
+                    })
+                    .map_err(refused)?;
+                }
+            }
+        }
         let mut spars = Vec::with_capacity(def.spars.len());
         for spar in &def.spars {
             let number = ids::spar_number(&spar.id)?;
@@ -99,6 +125,7 @@ impl Settings {
             spars.push(made.map_err(|why| Refusal::spar(why, number))?);
         }
         Ok(Self {
+            built: Built::new(def, &panels, outlines)?,
             panels,
             groups,
             overrides,
@@ -132,6 +159,30 @@ impl Settings {
             }
         }
         cutout
+    }
+
+    /// The lightening openings of the rib `key` with these overrides.
+    pub fn lightening(&self, key: &RibKey, overrides: &[&Override]) -> Vec<LighteningSpec> {
+        self.built
+            .lightening
+            .iter()
+            .filter(|one| one.groups.is_empty() || one.groups.contains(&key.group))
+            .filter(|one| !one.exclude.iter().any(|left_out| left_out.covers(key)))
+            .map(|one| {
+                let mut spec = one.spec.clone();
+                let own = overrides
+                    .iter()
+                    .flat_map(|over| &over.def.lightening)
+                    .filter(|own| ids::part_number(&own.lightening, 'l') == Ok(spec.number));
+                for own in own {
+                    spec.edge = own.edge_width.unwrap_or(spec.edge);
+                    spec.web = own.web_width.unwrap_or(spec.web);
+                    spec.largest[0] = own.maximum_width.or(spec.largest[0]);
+                    spec.largest[1] = own.maximum_height.or(spec.largest[1]);
+                }
+                spec
+            })
+            .collect()
     }
 }
 
@@ -183,7 +234,7 @@ impl Override {
     }
 }
 
-fn above_zero(value: f64, message: impl FnOnce() -> String) -> Result<f64, String> {
+pub(super) fn above_zero(value: f64, message: impl FnOnce() -> String) -> Result<f64, String> {
     if value.is_finite() && value > 0.0 {
         Ok(value)
     } else {
@@ -191,7 +242,7 @@ fn above_zero(value: f64, message: impl FnOnce() -> String) -> Result<f64, Strin
     }
 }
 
-fn not_negative(
+pub(super) fn not_negative(
     value: Option<f64>,
     default: f64,
     message: impl FnOnce() -> String,
@@ -204,7 +255,7 @@ fn not_negative(
     }
 }
 
-fn finite(value: Option<f64>, message: impl FnOnce() -> String) -> Result<f64, String> {
+pub(super) fn finite(value: Option<f64>, message: impl FnOnce() -> String) -> Result<f64, String> {
     let value = value.unwrap_or(0.0);
     if value.is_finite() {
         Ok(value)
@@ -221,7 +272,7 @@ fn allowance(own: Option<f64>, other: Option<f64>) -> Result<f64, String> {
 }
 
 /// A place given by a distance or by a ratio, one of them ([`ids::check`]).
-fn along(
+pub(super) fn along(
     distance: Option<f64>,
     ratio: Option<f64>,
     message: impl FnOnce() -> String,
@@ -415,7 +466,17 @@ fn clearance(value: Option<f64>, name: &str) -> Result<f64, String> {
     })
 }
 
-fn section(value: &SparSectionDef<f64>, name: &str) -> Result<SparSection, String> {
+pub(super) fn vertical_reference(value: VerticalFrom) -> VerticalReference {
+    match value {
+        VerticalFrom::Chord => VerticalReference::Chord,
+        VerticalFrom::Camber => VerticalReference::Camber,
+        VerticalFrom::Middle => VerticalReference::Middle,
+        VerticalFrom::Upper => VerticalReference::Upper,
+        VerticalFrom::Lower => VerticalReference::Lower,
+    }
+}
+
+pub(super) fn section(value: &SparSectionDef<f64>, name: &str) -> Result<SparSection, String> {
     let size = |value: f64| {
         above_zero(value, || {
             format!("the sizes of the section of {name} must be greater than zero")
@@ -510,16 +571,11 @@ fn spar_spec(
         section: section(&spar.section, name)?,
         start: spar_end(&spar.start, name, panels)?,
         end: spar_end(&spar.end, name, panels)?,
-        reference: match vertical
-            .map(|vertical| vertical.reference)
-            .unwrap_or_default()
-        {
-            VerticalFrom::Chord => VerticalReference::Chord,
-            VerticalFrom::Camber => VerticalReference::Camber,
-            VerticalFrom::Middle => VerticalReference::Middle,
-            VerticalFrom::Upper => VerticalReference::Upper,
-            VerticalFrom::Lower => VerticalReference::Lower,
-        },
+        reference: vertical_reference(
+            vertical
+                .map(|vertical| vertical.reference)
+                .unwrap_or_default(),
+        ),
         offset: finite(vertical.and_then(|vertical| vertical.offset), || {
             format!("the vertical offset of {name} is not a finite distance")
         })?,

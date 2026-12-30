@@ -858,6 +858,30 @@
     ]
   },
   {
+    "id": "quick-connector-b6",
+    "name": "Quick connector B-type slot 6, universal",
+    "category": "connectors",
+    "source": "slot-profile-accessories/Quick-Connector-B-Type-slot-6-universal/Motedis_S6BQCUNI/Motedis S6BQCUNI.STEP",
+    "make": "solid",
+    "supplier": "Motedis",
+    "part_number": "S6BQCUNI",
+    "supplier_url": "https://www.motedis.com/en/Central-connector-B-type-slot-6",
+    "designation": "Quick connector B-type slot 6, universal",
+    "rows": [],
+    "build": {
+      "role": "connector",
+      "systems": [{"type":"B","slot":6,"grid":20}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"mount_b_90","kind":"slot"},{"name":"seat","kind":"face"}],
+      "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}]}
+    },
+    "frames": [
+      {"name":"mount_a","origin":[17.5,5,9.6],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
+      {"name":"mount_b","origin":[17.5,5,9.6],"z":[1,0,0],"x":[0,0,1],"kind":"slot"},
+      {"name":"mount_b_90","origin":[17.5,5,9.6],"z":[1,0,0],"x":[0,1,0],"kind":"slot"},
+      {"name":"seat","origin":[19,5,9.6],"z":[1,0,0],"x":[0,0,1],"kind":"face"}
+    ]
+  },
+  {
     "id": "quick-connector-b8-0",
     "name": "Quick connector B-type slot 8, 0°",
     "category": "connectors",
@@ -871,12 +895,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":8,"grid":30}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[0,6,0],"z":[0,-1,0],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,6,0],"z":[0,1,0],"x":[0,0,1],"kind":"slot"}
+      {"name":"mount_a","origin":[11.093,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
+      {"name":"mount_b","origin":[11.093,-14.43,4],"z":[1,0,0],"x":[0,0,1],"kind":"slot"},
+      {"name":"seat","origin":[13.293,-14.43,4],"z":[1,0,0],"x":[0,0,1],"kind":"face"}
     ]
   },
   {
@@ -893,12 +918,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":8,"grid":30}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[0,6,0],"z":[0,-1,0],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,6,0],"z":[0,1,0],"x":[1,0,0],"kind":"slot"}
+      {"name":"mount_a","origin":[11.093,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
+      {"name":"mount_b","origin":[11.093,-14.43,4],"z":[1,0,0],"x":[0,1,0],"kind":"slot"},
+      {"name":"seat","origin":[13.293,-14.43,4],"z":[1,0,0],"x":[0,1,0],"kind":"face"}
     ]
   },
   {
@@ -907,6 +933,7 @@
     "category": "connectors",
     "source": "slot-profile-accessories/Quick-Connector-B-Type-slot-10-D17-0G/Motedis_S10BQC0.stp",
     "make": "solid",
+    "move_bodies": [{"at":[24,-14.43,4],"by":[-0.5,0,0]}],
     "supplier": "Motedis",
     "part_number": "S10BQC0",
     "supplier_url": "https://www.motedis.com/en/Quick-Connector-B-Type-slot-10-D17-0G",
@@ -915,12 +942,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":10}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[-5.21,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
-      {"name":"mount_b","origin":[-5.21,-14.43,4],"z":[1,0,0],"x":[0,0,1],"kind":"slot"}
+      {"name":"mount_a","origin":[16.79,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
+      {"name":"mount_b","origin":[16.79,-14.43,4],"z":[1,0,0],"x":[0,0,1],"kind":"slot"},
+      {"name":"seat","origin":[21.29,-14.43,4],"z":[1,0,0],"x":[0,0,1],"kind":"face"}
     ]
   },
   {
@@ -937,12 +965,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"B","slot":10}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[-5.21,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
-      {"name":"mount_b","origin":[-5.21,-14.43,4],"z":[1,0,0],"x":[0,1,0],"kind":"slot"}
+      {"name":"mount_a","origin":[16.79,-14.43,4],"z":[-1,0,0],"x":[0,1,0],"kind":"end"},
+      {"name":"mount_b","origin":[16.79,-14.43,4],"z":[1,0,0],"x":[0,1,0],"kind":"slot"},
+      {"name":"seat","origin":[21.29,-14.43,4],"z":[1,0,0],"x":[0,1,0],"kind":"face"}
     ]
   },
   {
@@ -981,12 +1010,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":5,"grid":20}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"4.2 mm","depth":"15 mm","thread":"M5"}}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[0,0,4.2],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,0,4.2],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"}
+      {"name":"mount_a","origin":[0,0,2.8],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
+      {"name":"mount_b","origin":[0,0,2.8],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"},
+      {"name":"seat","origin":[0,0,1.0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
     ]
   },
   {
@@ -1003,12 +1033,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":6,"grid":30}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"5 mm","depth":"15 mm","thread":"M6"}}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[0,0,7.15],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,0,7.15],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"}
+      {"name":"mount_a","origin":[0,0,4.9],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
+      {"name":"mount_b","origin":[0,0,4.9],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"},
+      {"name":"seat","origin":[0,0,2.0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
     ]
   },
   {
@@ -1025,12 +1056,13 @@
     "build": {
       "role": "connector",
       "systems": [{"type":"I","slot":8,"grid":40}],
-      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"}],
+      "frames": [{"name":"mount_a","kind":"end"},{"name":"mount_b","kind":"slot"},{"name":"seat","kind":"face"}],
       "connector": {"junctions":["T","L"],"space":"end","mates":[{"frame":"mount_a","to":"end"},{"frame":"mount_b","to":"slot"}],"machining":[{"on":"a","frame":"end","hole":{"diameter":"6.8 mm","depth":"20 mm","thread":"M8"}}]}
     },
     "frames": [
-      {"name":"mount_a","origin":[0,0,9.38],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
-      {"name":"mount_b","origin":[0,0,9.38],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"}
+      {"name":"mount_a","origin":[0,0,6.5],"z":[0,0,1],"x":[1,0,0],"kind":"end"},
+      {"name":"mount_b","origin":[0,0,6.5],"z":[0,0,-1],"x":[1,0,0],"kind":"slot"},
+      {"name":"seat","origin":[0,0,2.0],"z":[0,0,-1],"x":[1,0,0],"kind":"face"}
     ]
   },
   {

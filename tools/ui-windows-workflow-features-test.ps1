@@ -68,7 +68,8 @@ Ui-ExpectNew 'Command Helix started' 'Helix started'
 Ui-ExpectNew 'Helix Profiles: 1 profile [profile r{c1[c4,c2],c2[c1,c3],c3[c2,c4],c4[c3,c1]} of F6]' 'the square taken'
 # The origin's axes in the view as its light bulb shows them (mitcad#1030).
 Ui-ShowOrigin
-Ui-Step 'pick the Z axis'                { Ui-ClickLogged 'Datum z' }
+# By its Browser row: a block's edge covers the axis in the view, and is picked there (mitcad#7716).
+Ui-PickOriginRow 'Z'
 Ui-ExpectNew 'Helix Axis: 1 axis [axis z]' 'Z picked'
 Ui-Step 'pitch 5'                        { Ui-TypeIn 'Panel Helix input pitch' '5' }
 Ui-ExpectNew 'Helix Pitch: 5 = 5 mm' 'the pitch typed'

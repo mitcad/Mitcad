@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: MIT
-//! A coil's flat ends (mitcad#3361), with the mock kernel: Flat Start,
-//! Start Transition, End Transition and Flat End reach the kernel as a
-//! helix's `ends` (the start's flat part and transition, the end's
-//! transition and flat part, radians) for a start only, an end only and
-//! both, also on a clockwise, tapered coil of a square section placed on a
-//! rotated plane; they are kept by an edit and by saving and opening; a
-//! coil without them reaches the kernel as before; a spiral, a negative
-//! angle and a flat part of a full turn are refused.
+//! A coil's flat ends (mitcad#3361), with the mock kernel: Flat Start, Start
+//! Transition, End Transition and Flat End reach the kernel as a helix's
+//! `ends` (the start's flat part and transition, the end's transition and
+//! flat part, radians) for a start only, an end only and both, also on a
+//! clockwise, tapered coil of a square section placed on a rotated plane;
+//! they are kept by an edit and by saving and opening; a coil without them
+//! reaches the kernel as before. Each of a coil's values out of its range
+//! is refused with a whole message of its own (mitcad#7834).
 
 use std::f64::consts::{FRAC_PI_2, PI};
 
@@ -173,53 +173,51 @@ fn a_coils_flat_ends_reach_the_kernel_and_are_kept() {
 }
 
 #[test]
-fn a_coils_flat_ends_are_checked() {
+fn a_coils_values_out_of_range_are_refused_each_with_its_message() {
     let mut b = block();
-    // A spiral has none.
-    let message = add(
-        &mut b.doc,
-        coil(
-            json!({"helix": {"type": "spiral", "revolutions": 2, "pitch": 6},
-                    "end": {"flat_angle": "90 deg", "transition_angle": 0}}),
+    let positive = |name: &str| format!("the coil's {name} must be greater than zero, got 0");
+    let angle = |name: &str| format!("the coil's {name} must be an angle of zero or more");
+    let turn = |name: &str| {
+        format!("the coil's {name} must be less than a full turn, or the coil lies on itself")
+    };
+    let ends = |flat: Value, transition: Value| json!({"flat_angle": flat, "transition_angle": transition});
+    for (extra, expected) in [
+        (
+            json!({"helix": {"type": "revolutions_and_pitch", "revolutions": 0, "pitch": 10}}),
+            positive("revolutions"),
         ),
-    )
-    .unwrap_err();
-    assert!(
-        message.contains("a spiral coil has no flat ends"),
-        "{message}"
-    );
-    // Angles of zero or more.
-    let message = add(
-        &mut b.doc,
-        coil(json!({"start": {"flat_angle": "-10 deg", "transition_angle": 0}})),
-    )
-    .unwrap_err();
-    assert!(
-        message.contains("the coil's flat start must be an angle of zero or more"),
-        "{message}"
-    );
-    let message = add(
-        &mut b.doc,
-        coil(json!({"end": {"flat_angle": 0, "transition_angle": "-1 deg"}})),
-    )
-    .unwrap_err();
-    assert!(message.contains("end transition"), "{message}");
-    // A flat part of a full turn lies on itself.
-    let message = add(
-        &mut b.doc,
-        coil(json!({"end": {"flat_angle": "360 deg", "transition_angle": "90 deg"}})),
-    )
-    .unwrap_err();
-    assert!(
-        message.contains("the coil's flat end must be less than a full turn"),
-        "{message}"
-    );
-    // A transition longer than a turn is fine.
-    let uid = add(
-        &mut b.doc,
-        coil(json!({"start": {"flat_angle": 0, "transition_angle": "540 deg"}})),
-    )
-    .unwrap();
-    assert_eq!(b.doc.status(uid), Some(&FeatureStatus::Ok));
-    assert_ends(&b.doc, [0.0, 3.0 * PI, 0.0, 0.0]);
+        (
+            json!({"helix": {"type": "revolutions_and_pitch", "revolutions": 3, "pitch": 0}}),
+            positive("pitch"),
+        ),
+        (
+            json!({"helix": {"type": "revolutions_and_height", "revolutions": 3, "height": 0}}),
+            positive("height"),
+        ),
+        (json!({"diameter": 0}), positive("diameter")),
+        (json!({"section_size": 0}), positive("section size")),
+        (
+            json!({"start": ends(json!(-1), json!(0))}),
+            angle("flat start"),
+        ),
+        (
+            json!({"start": ends(json!(0), json!(-1))}),
+            angle("start transition"),
+        ),
+        (
+            json!({"end": ends(json!(0), json!(-1))}),
+            angle("end transition"),
+        ),
+        (json!({"end": ends(json!(-1), json!(0))}), angle("flat end")),
+        (
+            json!({"start": ends(json!("360 deg"), json!(0))}),
+            turn("flat start"),
+        ),
+        (
+            json!({"end": ends(json!("360 deg"), json!(0))}),
+            turn("flat end"),
+        ),
+    ] {
+        assert_eq!(add(&mut b.doc, coil(extra)), Err(expected));
+    }
 }

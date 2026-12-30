@@ -83,7 +83,13 @@ namespace mitcad::geometry::detail {
 //     (its offset lies past the removed face, outside the body);
 //   - when the offset fails on them, convex roundings tighter than the wall
 //     (and the curved faces round them that go with them): the inside of
-//     the wall runs past them.
+//     the wall runs past them;
+//   - where every other way fails, the parts of the faces narrower than the
+//     wall beside a concave edge (narrow_beside_concave_edges, mitcad#5367):
+//     with sharp joins first only those of the faces the inside of the wall
+//     runs past whole (passed_by_sharp_wall, mitcad#6807), on the body as
+//     it was before any offset, where the cavity then keeps the wall from
+//     the others; else all of them.
 // Where the cavity comes nearer than the wall to a face it leaves out, the
 // faces its nearest part is offset from go deeper by the difference.
 // Where the offset's faces cross each other (the tubes of wall round holes
@@ -470,6 +476,8 @@ std::string thinning_amounts(double thinnest, double shortfall);
 // of extrusion, notched at its removed top, came back valid with the top
 // rebuilt across the opening and no inside wall along the notch. The points:
 // a grid over each removed face, a quarter of the thickness inside the body.
+// A point the kernel's classifier puts in the wall where no face of the wall
+// lies near the opening over it is misjudged and does not count (mitcad#7190).
 // Empty where no such point is found. The message is kClosedOverOpening, with
 // the removed face painted (mitcad#6761).
 inline constexpr const char* kClosedOverOpening =
@@ -498,6 +506,18 @@ std::string wall_through_faces_error(const std::string& feature, const Shape& bo
 // the part of such a face solid (with either join), and the Rounded shell's
 // refusal paints them.
 std::vector<int> narrow_beside_concave_edges(const Shape& body, const std::set<int>& removed, double thickness);
+
+// (mitcad#6807) Those of `faces` (kept faces of `body`, by index) that the
+// inside of a wall `thickness` with sharp joins runs past whole. Along an edge
+// where a face turns away from another kept one by the angle a, its inside
+// ends the wall times tan(a / 2) in from the edge: a face all of whose points
+// lie within that of such an edge has no inside under it (a sliver of a
+// loft's end round the ball standing on it). Along a concave edge the inside
+// runs on past the edge into the corner, and along a removed face on through
+// the opening: a plate's side between a loft leaning out over it and the
+// removed bottom keeps its inside, however low the plate is.
+std::vector<int> passed_by_sharp_wall(const Shape& body, const std::set<int>& removed,
+                                      const std::vector<int>& faces, double thickness);
 
 // (mitcad#5367) The body with the parts of the faces
 // narrow_beside_concave_edges finds taken away (grown from them as the thin
@@ -534,5 +554,17 @@ bool narrow_parts_gone(const Shape& body, const NarrowParts& narrow);
 // offset faces do not close up; a Rounded wall refused so without a place
 // paints them. Empty where there are none, or every kept face is so.
 std::vector<int> vanishing_in_wall(const Shape& body, const std::set<int>& removed, double thickness);
+
+// (mitcad#7190) Whether every kept face of `body` (not `removed`) is a
+// rounding that closes up under an inside wall of `thickness`: it curves away
+// from the outside no wider than the wall all over, and its inside shrinks to
+// nothing. Such a wall has no inside at all: no way of the shell builds it.
+// Ends at the first face that has one. False where no face is kept.
+bool every_inside_vanishes(const Shape& body, const std::set<int>& removed, double thickness);
+
+// (mitcad#7190) The kept faces of `body` (by index) that curve away from the
+// outside more tightly than the wall `thickness` somewhere: the roundings the
+// cavity takes away where its offset fails with them.
+std::vector<int> roundings_tighter_than_wall(const Shape& body, const std::set<int>& removed, double thickness);
 
 } // namespace mitcad::geometry::detail

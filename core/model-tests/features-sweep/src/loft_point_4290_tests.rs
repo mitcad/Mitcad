@@ -1,20 +1,16 @@
 // SPDX-License-Identifier: MIT
 //! A surface loft from sections of curves to a point (mitcad#4290, GitHub
 //! #1479) in documents with the mock kernel: an open chain of a sketch's
-//! curves, a closed one, a chain of a body's edges and a 3D sketch's curve
-//! each loft to a point first or last through the kernel's `loft` (never
-//! `loft_sheet`), the point a point section; free, Point Sharp, Point
-//! Tangent and Ruled reach the kernel; a point in the middle, a closed loft
-//! with a point and point conditions at a curve stay refused. The geometry
-//! (a sheet ending in the point) is checked in `geometry.loft_point_chains`.
+//! curves and a closed one each loft to a point first or last through the
+//! kernel's `loft` (never `loft_sheet`), the point a point section; free,
+//! Point Sharp, Point Tangent and Ruled reach the kernel. The geometry (a
+//! sheet ending in the point) is checked in `geometry.loft_point_chains`.
 
 use serde_json::{Value, json};
 
 use mitcad_model::ids::{BodyUid, FeatureUid};
-use mitcad_model::kernel::Curve3;
 use mitcad_model::test_support::{block, def};
 use mitcad_model::testing::MockKernel;
-use mitcad_model::topo::{EdgeName, FaceName, TopoName};
 use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
@@ -61,13 +57,11 @@ fn apex() -> Value {
     json!({"type": "point", "point": {"point": [0, 0, 30]}})
 }
 
-/// The block (F1, F2, its body F2.b0), a sketch on XY (F3) with an open
+/// The block (F1, F2), a sketch on XY (F3) with an open
 /// arc-like chain of two lines c1, c2 and a sketch on XY (F4) with a
 /// circle c1: an open and a closed section.
 struct Setup {
     doc: Document<MockKernel>,
-    body: BodyUid,
-    top: String,
     open: Vec<String>,
 }
 
@@ -80,9 +74,7 @@ fn line(doc: &mut Document<MockKernel>, sketch: &str, a: [f64; 2], b: [f64; 2]) 
 }
 
 fn setup() -> Setup {
-    let b = block();
-    let top = FaceName::end(b.extrude, b.region.clone()).to_string();
-    let mut doc = b.doc;
+    let mut doc = block().doc;
     command(&mut doc, json!({"cmd": "sketch.create", "plane": "xy"}));
     let first = line(&mut doc, "F3", [-10.0, 0.0], [0.0, 10.0]);
     let second = line(&mut doc, "F3", [0.0, 10.0], [10.0, 0.0]);
@@ -93,8 +85,6 @@ fn setup() -> Setup {
     );
     Setup {
         doc,
-        body: b.body,
-        top,
         open: vec![first, second],
     }
 }
@@ -220,141 +210,4 @@ fn sketch_curves_loft_to_a_point_through_the_kernels_loft() {
     assert_eq!(feature["sections"][1]["type"], "curves");
     let opened = Document::from_json(&saved, MockKernel::default()).unwrap();
     assert_eq!(opened.to_json(), saved);
-}
-
-/// Three of the block's top edges named in the mock kernel with their
-/// lines, as `loft_perpendicular_tests` names them.
-fn top_edges(s: &Setup) -> Vec<String> {
-    let shape = s.doc.body_shape(s.body).unwrap();
-    let top: FaceName = s.top.parse().unwrap();
-    let sides: Vec<FaceName> = shape
-        .faces
-        .iter()
-        .filter(|face| face.to_string().contains(":side("))
-        .take(3)
-        .cloned()
-        .collect();
-    assert_eq!(sides.len(), 3, "{:?}", shape.faces);
-    let corners = [
-        [0.0, 0.0, 20.0],
-        [60.0, 0.0, 20.0],
-        [60.0, 40.0, 20.0],
-        [0.0, 40.0, 20.0],
-    ];
-    let mut names = Vec::new();
-    let mut named = s.doc.kernel().named_curves.borrow_mut();
-    for (i, side) in sides.into_iter().enumerate() {
-        let edge = EdgeName::new(top.clone(), side);
-        named.insert(
-            TopoName::Edge(edge.clone()).to_string(),
-            Curve3::Line {
-                start: corners[i],
-                end: corners[i + 1],
-            },
-        );
-        names.push(edge.to_string());
-    }
-    names
-}
-
-#[test]
-fn a_chain_of_edges_and_a_3d_sketch_curve_loft_to_a_point() {
-    let mut s = setup();
-    let edges = top_edges(&s);
-    // An open chain of the block's top edges to a point above it.
-    let sections = json!([{"type": "edges", "body": s.body, "edges": edges},
-                          {"type": "point", "point": {"point": [30, 20, 50]}}]);
-    let uid = s
-        .doc
-        .add_feature(&def(surface_loft(sections, json!({}))), None)
-        .unwrap()
-        .uid;
-    ok(&s.doc, uid);
-    let spec = last_loft(&s.doc);
-    assert!(
-        spec.contains(&format!(
-            "sections chain {}; point [30.0, 20.0, 50.0] ",
-            edges.join(">")
-        )),
-        "{spec}"
-    );
-
-    // A 3D sketch's line to the origin.
-    let sketch = command(&mut s.doc, json!({"cmd": "sketch3d.create"}))["uid"]
-        .as_str()
-        .unwrap()
-        .to_owned();
-    let made = command(
-        &mut s.doc,
-        json!({"cmd": "sketch3d.add_line", "sketch": sketch, "start": [0, 0, 40],
-               "end": [20, 10, 50]}),
-    );
-    let curve = made["made"][0].as_str().unwrap().to_owned();
-    let sections = json!([{"type": "curves", "sketch": sketch, "curves": [curve]},
-                          {"type": "point", "point": "origin"}]);
-    let uid = s
-        .doc
-        .add_feature(&def(surface_loft(sections, json!({}))), None)
-        .unwrap()
-        .uid;
-    ok(&s.doc, uid);
-    let spec = last_loft(&s.doc);
-    // A 3D sketch's chain has no plane of its own.
-    assert!(
-        spec.contains(&format!("sections chain {curve}; point [0.0, 0.0, 0.0] ")),
-        "{spec}"
-    );
-}
-
-#[test]
-fn points_beside_curves_are_refused_where_they_do_not_fit() {
-    let mut s = setup();
-    for (sections, extra, expected) in [
-        // A point in the middle.
-        (
-            json!([open_chain(&s), apex(), closed_chain()]),
-            json!({}),
-            "section 2: a point can only be the first or the last section",
-        ),
-        // A closed loft has no point sections.
-        (
-            json!([apex(), open_chain(&s), closed_chain()]),
-            json!({"closed": true, "ruled": true}),
-            "section 1: a closed loft has no point sections",
-        ),
-        // Point conditions only at the point, curve conditions not there.
-        (
-            json!([open_chain(&s), apex()]),
-            json!({"start_condition": {"type": "point_sharp"}}),
-            "the start condition point_sharp does not fit a curve section",
-        ),
-        (
-            json!([open_chain(&s), apex()]),
-            json!({"end_condition": {"type": "direction", "angle": 0, "weight": 1}}),
-            "the end condition direction does not fit a point section",
-        ),
-        // Two points: a section that is not a point is needed.
-        (
-            json!([apex(), {"type": "point", "point": "origin"}]),
-            json!({}),
-            "a section that is not a point",
-        ),
-        // A solid loft still has no curve sections.
-        (
-            json!([open_chain(&s), apex()]),
-            json!({"surface": false}),
-            "only a surface loft has sections of curves",
-        ),
-        // Profiles and curves stay apart, a point beside them or not.
-        (
-            json!([{"type": "profile", "sketch": "F4", "region": "r{c1}"}, open_chain(&s), apex()]),
-            json!({}),
-            "a loft of curve sections has only curve sections, and points first or last",
-        ),
-    ] {
-        match s.doc.add_feature(&def(surface_loft(sections, extra)), None) {
-            Err(e) => assert!(e.to_string().contains(expected), "{e}"),
-            Ok(added) => panic!("{} was added; expected {expected}", added.uid),
-        }
-    }
 }

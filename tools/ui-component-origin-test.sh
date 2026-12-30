@@ -7,20 +7,17 @@
 # check-all sources: tools/ui-scripts/component-origin-eye-reopen.mitcad-ui tools/ui-scripts/component-origin-eye-check.json
 # check-all sources: app/browser/BrowserController.cpp app/browser/BrowserEyeSwipe.cpp app/browser/DocumentSnapshot.cpp
 # The active component's origin (mitcad#3322) through the real UI, the
-# shared input script tools/ui-scripts/component-origin.mitcad-ui (also run
-# by tools/ui-macos-component-origin-test.sh and
-# tools/ui-windows-component-origin-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/component-origin.json: A:1 turned 45 degrees about
-# Z and moved 4 mm up, A active), in the Floating and the Docked layout:
-# Create Sketch draws A's origin where A:1 places it, the root's pale, and
-# a click on XZ gives a sketch in the plane drawn, the view along its
+# shared input script tools/ui-scripts/component-origin.mitcad-ui on a design
+# that mitcad-cli makes (tools/ui-scripts/component-origin.json: A:1 turned 45
+# degrees about Z and moved 4 mm up, A active), in the Floating and the Docked
+# layout: Create Sketch draws A's origin where A:1 places it, the root's pale,
+# and a click on XZ gives a sketch in the plane drawn, the view along its
 # normal; Offset Plane on that XZ lies where its preview drew it; with Root
-# active the design's origin as before; A:1's own Origin folder in the
-# Browser picks A's XZ. With Root active, A:1's Origin folder's eye
-# (mitcad#6001) draws A's origin pale where A:1 places it, a click there
-# picks what lies behind it, each click one undo step; the design saved
-# keeps the eye (mitcad-cli checks the file,
-# tools/ui-scripts/component-origin-eye-check.json) and, opened again
+# active the design's origin as before; A:1's own Origin folder in the Browser
+# picks A's XZ. With Root active, A:1's Origin folder's eye (mitcad#6001) draws
+# A's origin pale where A:1 places it, a click there picks what lies behind it,
+# each click one undo step; the design saved keeps the eye (mitcad-cli checks
+# the file, tools/ui-scripts/component-origin-eye-check.json) and, opened again
 # (component-origin-eye-reopen.mitcad-ui), draws A's origin at once.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
@@ -31,7 +28,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-component-origin.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-component-origin.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_LOG_PICKS=1
 export MITCAD_TEST_INPUT=$here/ui-scripts/component-origin.mitcad-ui

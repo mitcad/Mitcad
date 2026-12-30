@@ -5,7 +5,9 @@
 # indentation of its own.
 add_executable(mitcad-check-tree-indentation check-tree-indentation.cpp)
 mitcad_utf8_code_page(mitcad-check-tree-indentation)
-target_link_libraries(mitcad-check-tree-indentation PRIVATE mitcad_warnings)
+# It reads a dozen files at a time (mitcad#7692).
+find_package(Threads REQUIRED)
+target_link_libraries(mitcad-check-tree-indentation PRIVATE mitcad_warnings Threads::Threads)
 # Optimized in a Debug build too: it reads every source of the app, and the light checks run the
 # same program (unoptimized the four text checkers took up to 107 s each).
 target_compile_options(mitcad-check-tree-indentation PRIVATE

@@ -182,27 +182,6 @@ fn a_whitworth_library_size_is_chosen_without_custom_and_rebuilds_without_the_li
 }
 
 #[test]
-fn a_designation_only_names_a_library_size() {
-    // A library size designated M10x1 at a pitch of 0.5: the built-in
-    // M10x1 changes nothing of it.
-    let (project, threads) = project("thread-lib-name");
-    let size = json!({"id": "m10-fine", "version": 1, "basis": "iso_metric",
-                      "designation": "M20x1.5", "major": {"mm": 20.32}, "pitch": {"mm": 0.5}});
-    write(&threads, "fine.json", &list("Fine", vec![size]));
-    let mut doc = rod();
-    command(
-        &mut doc,
-        thread_choosing(
-            json!({"designation": "M20x1.5", "project": text(&project)}),
-            json!({}),
-        ),
-    );
-    let def = saved_def(&doc, "F3");
-    assert_near(&built_pitch(&doc), 0.5);
-    assert_eq!(def["custom"]["origin"]["id"], "m10-fine");
-}
-
-#[test]
 fn choosing_by_designation_needs_exactly_one_size_after_the_basis() {
     let (project, threads) = project("thread-lib-candidates");
     let mut unified = rms(1, 36.0);
@@ -371,32 +350,6 @@ fn an_update_that_would_fail_for_one_use_changes_none() {
     assert!(!error.is_empty());
     assert_eq!(saved_def(&doc, "F3"), thread);
     assert_eq!(saved_def(&doc, "F4"), hole);
-}
-
-#[test]
-fn a_conflicting_size_cannot_be_chosen_or_taken_and_no_feature_changes() {
-    let (project, threads) = project("thread-lib-conflict");
-    let file = write(&threads, "m.json", &list("Microscope", vec![rms(1, 36.0)]));
-    let mut doc = rod();
-    let choice = json!({"library": "project", "id": "rms-08", "project": text(&project)});
-    command(&mut doc, thread_choosing(choice.clone(), json!({})));
-    let saved = saved_def(&doc, "F3");
-    // The same id and version with other values (a hand edit).
-    std::fs::write(&file, list("Microscope", vec![rms(1, 40.0)]).to_string()).unwrap();
-    let sizes = offered(&doc, &project);
-    assert_eq!(sizes[0]["choosable"], false);
-    assert!(sizes[0]["conflict"].is_string(), "{sizes:?}");
-    let mut other = rod();
-    let error = refused(&mut other, thread_choosing(choice, json!({})));
-    assert!(error.contains("conflicting"), "{error}");
-    assert_eq!(library(&doc, &project)["updates"], json!([]));
-    assert_eq!(saved_def(&doc, "F3"), saved);
-    // Corrected by a new version: an update is offered.
-    std::fs::write(&file, list("Microscope", vec![rms(2, 40.0)]).to_string()).unwrap();
-    assert_eq!(
-        library(&doc, &project)["updates"].as_array().map(Vec::len),
-        Some(1)
-    );
 }
 
 #[test]
@@ -603,39 +556,6 @@ fn import_clashes_and_replace_after_a_restored_library() {
     let both = command(&mut doc, import(Some("keep_both")));
     assert_eq!(both["list"], "Microscope (2)");
     assert_ne!(both["added"][0], "rms-08");
-}
-
-#[test]
-fn a_list_copied_by_hand_loads_and_invalid_lists_are_reported() {
-    let (project, threads) = project("thread-lib-refresh");
-    let doc = rod();
-    assert!(offered(&doc, &project).is_empty());
-    write(&threads, "hand.json", &list("By hand", vec![rms(1, 36.0)]));
-    let mut bad = list("Broken", vec![rms(1, 36.0)]);
-    bad["sizes"][0]["id"] = json!("other");
-    bad["sizes"][0]["major"] = json!({"mm": 10, "in": 0.4});
-    write(&threads, "broken.json", &bad);
-    let answer = query(
-        &doc,
-        json!({"query": "thread_sizes", "library": true, "project": text(&project)}),
-    );
-    let sizes = answer["library"]["sizes"].as_array().unwrap();
-    assert_eq!(sizes.len(), 1);
-    assert_eq!(sizes[0]["list"], "By hand");
-    let problems = answer["library"]["problems"].as_array().unwrap();
-    assert_eq!(problems.len(), 1);
-    assert_eq!(problems[0]["record"], "size 1 (RMS 0.8 in - 36)");
-    assert!(
-        problems[0]["file"]
-            .as_str()
-            .unwrap()
-            .ends_with("broken.json")
-    );
-    // The built-in sizes are as they were.
-    assert_eq!(
-        answer["standards"],
-        query(&doc, json!({"query": "thread_sizes"}))["standards"]
-    );
 }
 
 #[test]

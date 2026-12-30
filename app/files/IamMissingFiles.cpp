@@ -40,6 +40,26 @@ QVector<IamMissingFile> iamMissingFiles(const QJsonObject& listing) {
   return out;
 }
 
+QStringList missingFilePaths(const QJsonObject& result, const QString& folder) {
+  // Absolute on the system that saved it, whatever this one is: a drive, a
+  // share or a root.
+  static const QRegularExpression absolute(QStringLiteral("^(?:[A-Za-z]:[\\\\/]|[\\\\/])"));
+  QStringList paths;
+  for (const IamMissingFile& file : iamMissingFiles(result)) {
+    if (file.saved.isEmpty()) {
+      continue;
+    }
+    QString path = file.saved;
+    if (!absolute.match(path).hasMatch()) {
+      path = QDir::cleanPath(QDir(folder).absoluteFilePath(path.replace(QLatin1Char('\\'), QLatin1Char('/'))));
+    }
+    if (!paths.contains(path)) {
+      paths << path;
+    }
+  }
+  return paths;
+}
+
 QStringList iamSearchFolders(const QSettings& settings) {
   QStringList folders;
   for (const QString& folder : settings.value(kSearchFolders).toStringList()) {
@@ -76,12 +96,12 @@ void rememberIamSearchFolder(QSettings& settings, const QString& folder) {
   saveIamSearchFolders(settings, folders);
 }
 
-QHash<QString, QString> findFilesByName(const QString& folder, const QStringList& names) {
+QHash<QString, QStringList> filesByName(const QString& folder, const QStringList& names) {
   QSet<QString> wanted;
   for (const QString& name : names) {
     wanted.insert(name.toLower());
   }
-  QHash<QString, QString> found;
+  QHash<QString, QStringList> found;
   if (wanted.isEmpty() || folder.isEmpty()) {
     return found;
   }
@@ -101,12 +121,20 @@ QHash<QString, QString> findFilesByName(const QString& folder, const QStringList
     if (relative.startsWith(QLatin1Char('.')) || relative.contains(QStringLiteral("/."))) {
       continue;
     }
-    // The first in the order of the paths, whatever order the system
-    // lists them in.
-    const auto known = found.constFind(name);
-    if (known == found.constEnd() || path < *known) {
-      found.insert(name, path);
-    }
+    found[name] << path;
+  }
+  // Whatever order the system lists them in.
+  for (QStringList& paths : found) {
+    paths.sort();
+  }
+  return found;
+}
+
+QHash<QString, QString> findFilesByName(const QString& folder, const QStringList& names) {
+  const QHash<QString, QStringList> all = filesByName(folder, names);
+  QHash<QString, QString> found;
+  for (auto it = all.constBegin(); it != all.constEnd(); ++it) {
+    found.insert(it.key(), it.value().first());
   }
   return found;
 }

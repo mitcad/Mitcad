@@ -491,6 +491,8 @@ void resolveTests() {
 // Design, then one that turns the design, leaves no error in the band,
 // neither in full nor as the stub; the history keeps it, resolved. Another
 // command's success, or the same command's on another target, leaves it.
+// One the model could not read goes with the same command's next success on
+// any target (mitcad#7729).
 void commandSubjectTests() {
   const auto command = [](const char* name, std::initializer_list<QPair<QString, QJsonValue>> fields = {}) {
     QJsonObject out{{QStringLiteral("cmd"), QString::fromLatin1(name)}};
@@ -555,6 +557,40 @@ void commandSubjectTests() {
   CHECK(log.shown() == MessageLog::Shown::Stub);
   CHECK(log.resolve(editF4));
   CHECK(log.shown() == MessageLog::Shown::None);
+
+  // A command the model could not read (mitcad#7729: `uid` for
+  // `component`) is about no target: its next success on any puts it
+  // right, another command's does not.
+  const auto succeeds = [&log](const QJsonObject& done) {
+    bool changed = false;
+    for (const QString& subject : MessageLog::subjectsPutRight(done)) {
+      changed = log.resolve(subject) || changed;
+    }
+    return changed;
+  };
+  const auto activate = [&command](const char* field, const char* uid) {
+    return command("activate_component", {{QString::fromLatin1(field), QString::fromLatin1(uid)}});
+  };
+  const QString unread = QStringLiteral("invalid command: unknown field `uid`, expected `component` or `opening`");
+  int second = 3;
+  for (const char* corrected : {"C1", "C2"}) {
+    CHECK(log.add(unread, NoticeLevel::Error, QString(), at(second++), QString(), QString(),
+                  MessageLog::refusalSubject(activate("uid", "C1"), unread)));
+    CHECK(!succeeds(command("rename_component", {{QStringLiteral("component"), QStringLiteral("C1")}})));
+    CHECK(log.shown() == MessageLog::Shown::Full);
+    CHECK(succeeds(activate("component", corrected)));
+    CHECK(log.shown() == MessageLog::Shown::None && log.entries().front().resolved);
+  }
+  // One that was read and refused stays about its target.
+  const QString readable = QStringLiteral("a component does not exist");
+  CHECK(log.add(readable, NoticeLevel::Error, QString(), at(second), QString(), QString(),
+                MessageLog::refusalSubject(activate("component", "C1"), readable)));
+  CHECK(!succeeds(activate("component", "C2")));
+  CHECK(log.shown() == MessageLog::Shown::Full);
+  CHECK(succeeds(activate("component", "C1")));
+  // A sketch's commands are refused in words of their own.
+  CHECK(MessageLog::commandUnreadable(QStringLiteral("invalid sketch command: missing field `end`")));
+  CHECK(MessageLog::commandUnreadable(QStringLiteral("invalid 3D sketch command: missing field `end`")));
 }
 
 void detailsTests() {

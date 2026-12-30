@@ -45,8 +45,11 @@ bool inGroup(const QList<PartGroupPath>& groups, const QString& key);
 struct PartGroupMore {
   PartGroupPath group;
   int count = 0;
+  // How many of them the Units and Standards filters show (mitcad#7833), -1
+  // while nobody knows.
+  int shown = -1;
   bool operator==(const PartGroupMore& other) const {
-    return count == other.count && group.names == other.group.names;
+    return count == other.count && shown == other.shown && group.names == other.group.names;
   }
 };
 

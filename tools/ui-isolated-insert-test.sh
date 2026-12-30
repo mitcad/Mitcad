@@ -7,15 +7,14 @@
 # check-all sources: tools/ui-scripts/isolated-insert.mitcad-ui tools/ui-scripts/isolated-insert-part.json
 # check-all sources: tools/ui-scripts/hidden-parent-insert.json
 # Content added while Isolate is on (mitcad#4050, Cloud #1527) through the
-# real UI, the shared input script tools/ui-scripts/isolated-insert.mitcad-ui
-# (also run by tools/ui-windows-isolated-insert-test.ps1 and
-# tools/ui-macos-isolated-insert-test.sh). mitcad-cli writes the design the
-# app opens (Fairlead:1 with a body, Post:1 in it) and the download, a STEP
-# box. Fairlead:1 isolated and the root active, Component from Web's test
-# command brings the download in as a new component of the root: it joins
-# the isolation in the insert's undo step and the status bar says so; after
-# OK in Move/Copy the note is said again and the new component is drawn,
-# placed as its own placement in the insert's undo step (mitcad#5477).
+# real UI, the shared input script tools/ui-scripts/isolated-insert.mitcad-ui.
+# mitcad-cli writes the design the app opens (Fairlead:1 with a body, Post:1 in
+# it) and the download, a STEP box. Fairlead:1 isolated and the root active,
+# Component from Web's test command brings the download in as a new component
+# of the root: it joins the isolation in the insert's undo step and the status
+# bar says so; after OK in Move/Copy the note is said again and the new
+# component is drawn, placed as its own placement in the insert's undo step
+# (mitcad#5477).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-isolated-insert-test.sh
@@ -25,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-isolated-insert.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-isolated-insert.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 # The download, exported to the work folder.
 sed "s|@STEP@|$work/PB300_mount.step|" "$here/ui-scripts/isolated-insert-part.json" > "$work/part.json"

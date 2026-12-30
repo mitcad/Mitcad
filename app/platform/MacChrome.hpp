@@ -138,7 +138,17 @@ void followActiveSpace(QObject* context, std::function<void()> changed);
 // whose title matches the regular expression `title`, chosen as a click on
 // it chooses it.
 bool chooseSystemMenuItem(const QString& title, QString& error);
+// Command-click on an item of the system's menu bar (mitcad#7828,
+// framework/ShortcutClick.hpp): AppKit tracks that menu itself, so Qt has no
+// event of the click, only the item's action. watchMenuClicks() notes each
+// item chosen from now on (once for the application); takeCommandMenuClick():
+// whether the last one was clicked with Command alone held just now, told
+// once. An item's key (Command+S) is no click.
+void watchMenuClicks();
+bool takeCommandMenuClick();
 #else
+inline void watchMenuClicks() {}
+inline bool takeCommandMenuClick() { return false; }
 inline QString urlSchemeHandler(const QString&) { return QString(); }
 inline SchemeHandlerResult setUrlSchemeHandler(const QString&, int) { return SchemeHandlerResult::TooOld; }
 inline void setThreadQuality(ThreadQuality) {}

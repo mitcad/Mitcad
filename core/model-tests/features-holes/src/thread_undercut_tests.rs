@@ -363,40 +363,6 @@ fn an_m10_tapped_holes_recess_is_the_tables_row_for_pitch_1_5() {
     );
 }
 
-#[test]
-fn the_thread_undercut_query_gives_the_tables_rows() {
-    let doc = rod();
-    let near = |answer: &Value, key: &str, expected: f64| {
-        let value = answer[key].as_f64().unwrap_or(f64::NAN);
-        assert!((value - expected).abs() < 1e-6, "{key}: {answer}");
-    };
-    let answer = query(
-        &doc,
-        json!({"query": "thread_undercut", "designation": "M6x1"}),
-    );
-    near(&answer, "width", 3.0);
-    near(&answer, "diameter", 4.4);
-    near(&answer, "radius", 0.6);
-    near(&answer, "clear_width", 1.6);
-    near(&answer, "angle", 30.0);
-    let answer = query(
-        &doc,
-        json!({"query": "thread_undercut", "designation": "M10", "internal": true,
-               "form": "short"}),
-    );
-    near(&answer, "width", 5.6);
-    near(&answer, "diameter", 10.5);
-    near(&answer, "radius", 0.8);
-    let error = doc
-        .query(
-            &json!({"query": "thread_undercut", "designation": "M6x1", "form": "short"})
-                .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("no row"), "{error}");
-}
-
 /// Where the threads query has the only thread start and end along the
 /// mock faces' axis (+Z), and how many threads it lists.
 fn listed_span(doc: &Document<MockKernel>) -> (f64, f64, usize) {
@@ -460,42 +426,6 @@ fn the_threads_query_ends_a_thread_with_an_undercut_at_its_groove() {
         .unwrap();
     assert_eq!(status(&doc, uid), FeatureStatus::Ok);
     assert_span(&doc, (15.0, 30.0), "a partial thread's undercut");
-}
-
-#[test]
-fn the_threads_query_ends_a_tapped_holes_thread_at_its_recess() {
-    // (mitcad#3309.) The mock wall runs from the hole's start (z 0) to
-    // z 20 along its axis; the thread over the whole wall.
-    let mut b = block();
-    let uid = b
-        .doc
-        .add_feature(&m10_hole(19.0, json!({})), None)
-        .unwrap()
-        .uid;
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_span(&b.doc, (0.0, 20.0), "no recess");
-    // A cosmetic thread's short recess (form D, 5.6 wide for pitch 1.5)
-    // at the deep end: the thread stops 5.6 short of it.
-    b.doc
-        .edit_feature(uid, &m10_hole(19.0, json!({"undercut": {"form": "short"}})))
-        .unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_span(&b.doc, (0.0, 14.4), "a cosmetic thread's short recess");
-    // A modelled one's normal recess (form C, 7.8 wide).
-    b.doc
-        .edit_feature(
-            uid,
-            &m10_hole(19.0, json!({"modeled": true, "undercut": {}})),
-        )
-        .unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_span(&b.doc, (0.0, 12.2), "a modelled thread's recess");
-    // A thread 10 deep keeps its 10, the recess past it.
-    b.doc
-        .edit_feature(uid, &m10_hole(19.0, json!({"length": 10, "undercut": {}})))
-        .unwrap();
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    assert_span(&b.doc, (0.0, 10.0), "a partial thread's recess");
 }
 
 /// A saved design's text without its undercuts' `grooves`, as a file

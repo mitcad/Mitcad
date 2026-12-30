@@ -49,7 +49,7 @@ use crate::ids::BodyUid;
 use crate::topo::FaceName;
 use crate::transform::Transform;
 use mitcad_fea::store::StoredResults;
-use mitcad_fea::topology::iso::{IsoSurface, iso_surface};
+use mitcad_fea::topology::iso::{IsoSurface, iso_surface, iso_surface_within};
 use mitcad_fea::topology::lightest::{Found, LightestEnd, Wanted};
 use mitcad_fea::topology::lightest_shape::{AnalysedShape, optimise_lightest};
 use mitcad_fea::topology::{Surface, VoxelGrid};
@@ -704,6 +704,8 @@ pub struct TriedBody {
     pub found: Result<Found, String>,
     /// Per load case how the loaded node moves that moves the farthest, mm.
     pub moved: Vec<Vec3>,
+    /// Where it is the weakest ([`lightest::weakest_of`]).
+    pub weakest: Option<lightest::Weakest>,
 }
 
 impl std::fmt::Display for TriedBody {
@@ -722,6 +724,12 @@ impl std::fmt::Display for TriedBody {
         }
         for [x, y, z] in &self.moved {
             write!(f, ", moved ({x:.5}, {y:.5}, {z:.5})")?;
+        }
+        if let Some(weakest) = &self.weakest {
+            let ([x, y, z], [low, high]) = (weakest.place, weakest.stresses);
+            write!(f, ", weakest ({x:.1}, {y:.1}, {z:.1})")?;
+            write!(f, ", share {:.3}, {:.2} deep", weakest.share, weakest.deep)?;
+            write!(f, " ({low:.0}..{high:.0} MPa)")?;
         }
         Ok(())
     }
@@ -767,19 +775,39 @@ pub struct TopologyInputs {
 /// Only the load path makes the shape: material above the threshold that
 /// does not reach the supports floats and is left out
 /// ([`TopologyResult::load_path`]).
+///
+/// A lightest shape is flush with its design space's faces
+/// ([`iso_surface_within`], mitcad#7197): its members are a few voxels thick, and
+/// pulled inwards at the faces they would be the thinnest at their edges, where a
+/// bent one has its highest stress, and uneven along their length.
 pub fn shape_of(result: &TopologyResult, threshold: f64, smoothing: usize) -> IsoSurface {
-    let raw = iso_surface(
-        &result.grid,
-        &result.load_path(threshold),
-        threshold,
-        smoothing,
-    );
-    coarsened(raw, result.grid.size / 20.0)
+    let density = result.load_path(threshold);
+    let tolerance = result.grid.size / 20.0;
+    if result.is_lightest() {
+        let space: Vec<bool> = result
+            .roles
+            .iter()
+            .map(|role| *role != mitcad_fea::topology::Role::Void)
+            .collect();
+        let raw = iso_surface_within(&result.grid, &density, threshold, smoothing, &space);
+        // The edges along the design space's faces stay where they are.
+        coarsened_to(raw, tolerance, std::f64::consts::FRAC_PI_4)
+    } else {
+        coarsened(
+            iso_surface(&result.grid, &density, threshold, smoothing),
+            tolerance,
+        )
+    }
 }
 
 /// `shape` with its triangles collapsed within `tolerance`; as it is when
 /// the decimation refuses it.
 pub(crate) fn coarsened(shape: IsoSurface, tolerance: f64) -> IsoSurface {
+    coarsened_to(shape, tolerance, std::f64::consts::FRAC_PI_2)
+}
+
+/// The same, the edges kept whose triangles meet at more than `sharp_angle`.
+fn coarsened_to(shape: IsoSurface, tolerance: f64, sharp_angle: f64) -> IsoSurface {
     use crate::mesh_tools::decimate::{DecimateOptions, decimate};
     if shape.triangles.is_empty() {
         return shape;
@@ -791,7 +819,7 @@ pub(crate) fn coarsened(shape: IsoSurface, tolerance: f64) -> IsoSurface {
     let options = DecimateOptions {
         triangles: None,
         tolerance: Some(tolerance),
-        sharp_angle: std::f64::consts::FRAC_PI_2,
+        sharp_angle,
     };
     match decimate(&mesh, &options) {
         Ok(done) if !done.mesh.triangles.is_empty() => IsoSurface {
@@ -954,6 +982,9 @@ pub fn solve_topology(
                     let (found, factors) = lightest::found_of(&checked.0, &model, volume);
                     (checked, found, factors)
                 });
+                let weakest = checked.as_ref().ok().and_then(|(checked, _, factors)| {
+                    lightest::weakest_of(&checked.0, &model, factors)
+                });
                 let body = TriedBody {
                     seconds: began.elapsed().as_secs_f64(),
                     found: checked
@@ -964,6 +995,7 @@ pub fn solve_topology(
                         .as_ref()
                         .map(|(checked, _, _)| checked.0.moved.clone())
                         .unwrap_or_default(),
+                    weakest,
                 };
                 stage_times::body(tried.borrow().len() + 1, &body);
                 if let Some(live) = lock().as_mut() {
@@ -1121,6 +1153,67 @@ impl ToCheck<'_> {
     }
 }
 
+/// The faces a shape's body is meshed with: each plane between two layers of the voxels
+/// that triangles of it lie in is one, the rest of it the first. So the mesh keeps the
+/// sharp edges a lightest shape has along its design space's faces, where one without
+/// faces has its nodes to either side of them.
+fn plane_faces(shape: &IsoSurface, grid: &VoxelGrid) -> (Vec<u32>, Vec<FaceSurface>) {
+    let mut surfaces = vec![FaceSurface::Other];
+    let mut numbers = HashMap::new();
+    let faces = shape
+        .triangles
+        .iter()
+        .map(|triangle| {
+            let corners = triangle.map(|i| shape.points[i as usize]);
+            for d in 0..3 {
+                let [a, b, c] = corners.map(|p| (p[d] - grid.origin[d]) / grid.size);
+                let layer = a.round();
+                if [a, b, c].iter().any(|at| (at - layer).abs() > 1e-9) {
+                    continue;
+                }
+                let normal = v3::cross(
+                    v3::sub(corners[1], corners[0]),
+                    v3::sub(corners[2], corners[0]),
+                );
+                let up = normal[d] > 0.0;
+                return *numbers.entry((d, layer as i64, up)).or_insert_with(|| {
+                    let mut outward = [0.0; 3];
+                    outward[d] = if up { 1.0 } else { -1.0 };
+                    surfaces.push(FaceSurface::Plane {
+                        point: corners[0],
+                        normal: outward,
+                    });
+                    surfaces.len() as u32 - 1
+                });
+            }
+            0
+        })
+        .collect();
+    (faces, surfaces)
+}
+
+/// The surface the body of a result's `shape` is meshed from: a lightest shape with its
+/// [`plane_faces`], the shape of another target as one free-form face, also where it
+/// has flat sides (mitcad#7836).
+pub(super) fn body_surface(shape: &IsoSurface, result: &TopologyResult) -> SurfaceMesh {
+    let (faces, surfaces) = if result.is_lightest() {
+        plane_faces(shape, &result.grid)
+    } else {
+        (vec![0; shape.triangles.len()], vec![FaceSurface::Other])
+    };
+    let triangulation = Triangulation {
+        points: shape.points.clone(),
+        triangles: shape.triangles.clone(),
+        faces,
+    };
+    SurfaceMesh {
+        triangulation: triangulation.clone(),
+        surfaces,
+        reference: Some(triangulation),
+        volume: Some(shape.volume()),
+    }
+}
+
 /// The share of the design space's voxels that weighs `mass` (kg). The
 /// optimisation keeps a share of its voxels, whose volume is not quite the
 /// bodies' and leaves out the obstacles'.
@@ -1238,17 +1331,7 @@ pub fn verify(
         );
     }
     let h = result.grid.size;
-    let triangulation = Triangulation {
-        points: shape.points.clone(),
-        triangles: shape.triangles.clone(),
-        faces: vec![0; shape.triangles.len()],
-    };
-    let surface = SurfaceMesh {
-        triangulation: triangulation.clone(),
-        surfaces: vec![FaceSurface::Other],
-        reference: Some(triangulation),
-        volume: Some(shape.volume()),
-    };
+    let surface = body_surface(shape, result);
     // Elements of one to one and a half voxels: the shape has no detail
     // below a voxel, and its facets' angles are the voxels' steps smoothed,
     // not a curvature to follow (with the default curvature sizing and a

@@ -21,6 +21,7 @@
 //   `insert_component` with the values as `parameters` and the row they
 //   match as `library.config`.
 
+#include <functional>
 #include <optional>
 
 #include <QHash>
@@ -145,7 +146,8 @@ int wholeRowsHeight(QList<int> bottoms, int rows, int formHeight, int margin, in
 // shown.
 struct LibraryEdit {
   // insert_component's `library` without `config`: {"id", "rev",
-  // "component"} (and `url`, which the form query leaves out).
+  // "component"} (and `url`, which the form query leaves out), and the
+  // "standard" askForm names the size by.
   QJsonObject library;
   QString config;     // the row chosen on the form; empty: the default
   QJsonObject values; // the values tried, as `configure` takes them
@@ -158,6 +160,12 @@ struct LibraryEdit {
 // read `double` as a parameter's name (mitcad#2778). Without it (the first
 // query, before a form is known) they go as they are.
 QJsonObject libraryFormQuery(const LibraryEdit& edit, const forms::Form* form = nullptr);
+// libraryFormQuery's answer by `query`, its size named by the standard that
+// `standardOf` gives for the row the values come to (mitcad#7833; empty: the
+// row's first): asked again when that is another one than before.
+QJsonObject askForm(LibraryEdit& edit, const forms::Form* form,
+                    const std::function<QJsonObject(const QJsonObject&)>& query,
+                    const std::function<QString(const QString& row)>& standardOf);
 // `configure` (a value, null drops it) and `apply_configuration` (the row,
 // its values: the values tried go). False for any other command.
 bool take(LibraryEdit& edit, const QJsonObject& command);

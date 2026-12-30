@@ -1,0 +1,61 @@
+MitCad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+IntWalk_PWalking::Perform: a line whose first half ended at a border is walked
+the other way too, also when the point put on the border lies on another line
+(mitcad#7122).
+
+The case: a pipe and its wrapped copy cross in a circle and in two short lines
+along them. The walk started 0.5 mm from the crossing, went to the pipe's
+seam and stopped: the 0.5 mm between its start and the crossing were in no
+line, the faces were not split, and the two pieces were not joined.
+
+The cause: a walk goes one way to its end, then back to its first point and
+the other way (RepartirOuDiviser). When a step leaves a surface, its point is
+put on the border and solved again. On the pipe's circle, which is nearly
+level along the pipe where the seam runs, that solution can lie on another
+line, a quarter turn away. The walk sees that the point lies behind the last
+one and rightly does not take it, but then it left the loop altogether, and
+the other half was never walked.
+
+Now it goes on with the other half there, as it does from every other border,
+when the last point was inside both surfaces and the step went out of one: the
+line has come to its border. Where the point turns back without that, near a
+crossing of two lines, the walk ends as before; the lines beyond are found
+from their own starting points, and walking on would find them twice.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7122.
+
+diff --git a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+index d15b1f27..87d7da95 100644
+--- a/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
++++ b/src/ModelingAlgorithms/TKGeomAlgo/IntWalk/IntWalk_PWalking.cxx
+@@ -1684,6 +1684,27 @@ void IntWalk_PWalking::Perform(const NCollection_Array1<double>& ParDep,
+                           if ((aDot1 < 0.0) || (aDot2 < 0.0))
+                           {
+                             Arrive = true;
++                            // mitcad#7122: Where the step went from inside
++                            // the surfaces to outside one, the line has come
++                            // to its border, and only the solution lies on
++                            // another line. Its other half is still to be
++                            // walked, as from any other border.
++                            const double aMin[4]   = {Um1, Vm1, Um2, Vm2};
++                            const double aMax[4]   = {UM1, VM1, UM2, VM2};
++                            const double aLast[4]  = {pU1, pV1, pU2, pV2};
++                            bool         isInside  = true;
++                            bool         isStepOut = false;
++                            for (int i = 0; i < 4; ++i)
++                            {
++                              isInside  = isInside && aLast[i] >= aMin[i] && aLast[i] <= aMax[i];
++                              isStepOut = isStepOut || SvParam[i] < aMin[i] || SvParam[i] > aMax[i];
++                            }
++                            if (isInside && isStepOut && !DejaReparti)
++                            {
++                              RepartirOuDiviser(DejaReparti, ChoixIso, Arrive);
++                              LevelOfIterWithoutAppend = 0;
++                              continue;
++                            }
+                             break;
+                           }
+                         }

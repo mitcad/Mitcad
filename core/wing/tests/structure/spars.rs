@@ -332,3 +332,39 @@ fn caps_and_webs_lie_against_the_envelope() {
         near(away(&section, flat(*p)), depth, 0.002);
     }
 }
+
+#[test]
+fn a_web_deeper_than_the_noses_radius_at_a_bend() {
+    // The nose of 2412 on 240 mm has a radius of 3.8 mm. 5 mm inside the
+    // surface the curves of two panels that meet at an angle run back there
+    // and cross themselves, far in front of the web.
+    let wing = wing(
+        "2412",
+        TrailingEdge::Standard,
+        300.0,
+        &[[400.0, 0.0, 2.0, 240.0], [300.0, 0.0, 8.0, 180.0]],
+    );
+    let web = SparSection::Web {
+        thickness: 1.5,
+        lower_margin: 4.0,
+        upper_margin: 4.0,
+    };
+    let skin = Allowances {
+        upper: 1.0,
+        lower: 1.0,
+    };
+    let mut spec = spar(3, web, [0.5, 0.5], 2);
+    spec.path = SparPath::PerPanel;
+    let found = made(&wing, &spec, skin);
+    assert_eq!(found.len(), 2);
+    // At the station, over the chord there: the airfoil's own formula with
+    // each point 5 mm in along its normal.
+    let chord = 400.0 * 2f64.to_radians().tan();
+    for corners in [corners(&found[0])[1], corners(&found[1])[0]] {
+        for (p, height) in corners.iter().zip([12.37, 12.37, -3.02, -3.02]) {
+            near(p[2], 400.0, 1e-9);
+            near(p[0], 60.0, 0.76);
+            near(p[1] - chord, height, 0.2);
+        }
+    }
+}

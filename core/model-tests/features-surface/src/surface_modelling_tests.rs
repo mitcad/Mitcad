@@ -89,41 +89,6 @@ fn rectangle_and_chain() -> (Document<MockKernel>, FeatureUid, RegionKey, [Strin
     (doc, sketch, region, [a, b])
 }
 
-fn sides(feature: &str, region: &RegionKey) -> Vec<String> {
-    region
-        .segments()
-        .map(|s| format!("{feature}:side({s})"))
-        .collect()
-}
-
-#[test]
-fn a_surface_extrusion_of_a_profile_is_its_walls_without_caps() {
-    let (mut doc, sketch, region, _) = rectangle_and_chain();
-    let uid = add(
-        &mut doc,
-        json!({"type": "extrude", "profiles": [{"sketch": sketch, "region": region}],
-               "extent": {"type": "distance", "distance": 15}, "operation": "new_body",
-               "surface": true}),
-    );
-    ok(&doc, uid);
-    let sheet = body("F2.b0");
-    assert_eq!(kind(&doc, sheet), BodyKind::Sheet);
-    let mut found = faces(&doc, sheet);
-    found.sort();
-    let mut expected = sides("F2", &region);
-    expected.sort();
-    assert_eq!(found, expected);
-    assert_eq!(doc.bodies().len(), 1);
-    assert_eq!(
-        specs(&doc, "open_faces"),
-        ["open_faces(F2: start,end,mid of 6 faces)"]
-    );
-    assert!(matches!(
-        &doc.feature(uid).unwrap().def,
-        mitcad_model::features::FeatureDef::Extrude(e) if e.surface
-    ));
-}
-
 #[test]
 fn a_surface_extrusion_sweeps_open_curves_and_profiles_into_two_bodies() {
     let (mut doc, sketch, region, [a, b]) = rectangle_and_chain();

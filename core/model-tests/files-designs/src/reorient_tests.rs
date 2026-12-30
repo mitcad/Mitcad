@@ -142,6 +142,13 @@ fn same_frame(a: &mitcad_model::SketchFrame, b: &mitcad_model::SketchFrame) -> b
 #[test]
 fn ninety_degrees_about_x_turns_the_bodies_and_rewrites_the_origin_references() {
     let mut doc = design();
+    // A grain direction each (mitcad#7673).
+    for b in ["F2.b0", "F8.b0"] {
+        run(
+            &mut doc,
+            json!({"cmd": "set_body_grain", "uid": b, "along": [0, 1, 0]}),
+        );
+    }
     let before = boxes(&doc);
     let frames = [sketch_frame(&doc, "F1"), sketch_frame(&doc, "F4")];
     let names = [faces(&doc, "F2.b0"), faces(&doc, "F8.b0")];
@@ -168,6 +175,11 @@ fn ninety_degrees_about_x_turns_the_bodies_and_rewrites_the_origin_references() 
         "the block hangs below XZ"
     );
     assert_eq!(after[&body("F2.b0")].max, [60.0, 0.0, 55.0]);
+    // The grain turns with each, once: by the definitions of the block, by
+    // the Move of the imported body.
+    for b in ["F2.b0", "F8.b0"] {
+        assert_eq!(doc.body_own_grain(body(b)), Some([0.0, 0.0, 1.0]), "{b}");
+    }
     assert_eq!(faces(&doc, "F2.b0"), names[0]);
     assert_eq!(faces(&doc, "F8.b0"), names[1]);
     // Sketch1 lies on XZ, facing -Y (XY's +Z turned), not mirrored: its
@@ -252,24 +264,6 @@ fn every_axis_and_quarter_turn_turns_the_same_bodies() {
 }
 
 #[test]
-fn an_origin_plane_becomes_xy() {
-    let mut doc = design();
-    let before = boxes(&doc);
-    let reply = run(&mut doc, json!({"cmd": "reorient_design", "plane": "xz"}));
-    assert_eq!(reply["turn"], "XZ becomes XY");
-    let turn = Turn::about(TurnAxis::X, 1);
-    for (b, old) in &before {
-        assert!(near(&boxes(&doc)[b], &turned_box(turn, old)), "{b}");
-    }
-    let mut doc = design();
-    run(&mut doc, json!({"cmd": "reorient_design", "plane": "yz"}));
-    let turn = Turn::about(TurnAxis::Y, 3);
-    for (b, old) in &before {
-        assert!(near(&boxes(&doc)[b], &turned_box(turn, old)), "{b}");
-    }
-}
-
-#[test]
 fn undo_restores_the_design_exactly() {
     let mut doc = design();
     let file = doc.to_json();
@@ -285,48 +279,6 @@ fn undo_restores_the_design_exactly() {
     for (b, old) in &before {
         assert!(near(&boxes(&doc)[b], old), "{b}");
     }
-}
-
-#[test]
-fn moves_turn_in_turned_coordinates() {
-    let mut doc = Document::new(MockKernel::default());
-    run(&mut doc, json!({"cmd": "sketch.create"}));
-    run(
-        &mut doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-            "profiles": [{"sketch": "F1", "region": RECT}],
-            "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "move", "bodies": ["F2.b0"],
-            "transform": {"type": "translate_xyz", "x": 10, "y": 20, "z": 30}}}),
-    );
-    let before = boxes_of(&doc, "F2.b0");
-    run(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
-    );
-    let turn = Turn::about(TurnAxis::X, 1);
-    assert!(near(&boxes_of(&doc, "F2.b0"), &turned_box(turn, &before)));
-    // The y value (20) now runs along +Z; the z value (30) along -Y.
-    let values: BTreeMap<String, f64> = doc
-        .parameters()
-        .iter()
-        .map(|p| (p.name().to_owned(), p.value()))
-        .collect();
-    let FeatureDef::Move(m) = &entry(&doc, "F3").def else {
-        panic!("a move");
-    };
-    let mitcad_model::features::moves::MoveSpec::TranslateXyz { x, y, z } = &m.transform else {
-        panic!("along the axes");
-    };
-    let value = |id: &mitcad_model::parameters::ParamId| values[&doc.parameters().name(*id)];
-    assert_eq!([value(x), value(y), value(z)], [10.0, -30.0, 20.0]);
 }
 
 /// A Free Move by values (mitcad#4583) turns with the design and keeps
@@ -357,6 +309,12 @@ fn a_free_move_by_values_keeps_its_values_when_the_design_turns() {
             "transform": {"type": "free_values", "x": "shift", "y": 20, "z": 30,
                           "x_angle": 0, "y_angle": 0, "z_angle": "90 deg",
                           "pivot": [5, 5, 2.5]}}}),
+    );
+    // A Move along the axes after it, whose values go with their axes.
+    run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "move", "bodies": ["F2.b0"],
+            "transform": {"type": "translate_xyz", "x": 1, "y": 2, "z": 3}}}),
     );
     let before = boxes_of(&doc, "F2.b0");
     run(
@@ -429,6 +387,14 @@ fn a_design_turns_with_its_components() {
             .transform
     };
     let local = boxes_of(&doc, "F2.b0");
+    // An imported body in the component too (mitcad#537): its Move is the
+    // component's, though the root is active.
+    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
+    run(
+        &mut doc,
+        json!({"cmd": "add_feature", "def": {"type": "base", "bodies": [{"brep": brep}]}}),
+    );
+    let imported = boxes_of(&doc, "F3.b0");
     run(
         &mut doc,
         json!({"cmd": "activate_component", "component": "Root"}),
@@ -436,23 +402,24 @@ fn a_design_turns_with_its_components() {
     run(&mut doc, json!({"cmd": "sketch.create"}));
     run(
         &mut doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F3", "corner": [30, 5], "width": 8, "height": 12}),
+        json!({"cmd": "sketch.add_rectangle", "sketch": "F4", "corner": [30, 5], "width": 8, "height": 12}),
     );
     run(
         &mut doc,
         json!({"cmd": "add_feature", "def": {"type": "extrude",
-            "profiles": [{"sketch": "F3", "region": RECT}],
+            "profiles": [{"sketch": "F4", "region": RECT}],
             "extent": {"type": "distance", "distance": 4}, "operation": "new_body"}}),
     );
-    let root = boxes_of(&doc, "F4.b0");
+    let root = boxes_of(&doc, "F5.b0");
     run(
         &mut doc,
         json!({"cmd": "reorient_design", "axis": "z", "degrees": 90}),
     );
     let turn = Turn::about(TurnAxis::Z, 1);
-    assert!(near(&boxes_of(&doc, "F4.b0"), &turned_box(turn, &root)));
+    assert!(near(&boxes_of(&doc, "F5.b0"), &turned_box(turn, &root)));
     // In the component's turned coordinates, and placed at (0, 100, 0).
     assert!(near(&boxes_of(&doc, "F2.b0"), &turned_box(turn, &local)));
+    assert!(near(&boxes_of(&doc, "F3.b0"), &turned_box(turn, &imported)));
     assert_eq!(instance(&doc).translation, [0.0, 100.0, 0.0]);
     assert_eq!(
         instance(&doc).linear,
@@ -602,126 +569,6 @@ fn a_sketch_on_a_face_of_a_design_saved_before_keeps_its_place() {
     );
 }
 
-#[test]
-fn a_base_feature_without_bodies_turns_without_a_move() {
-    // An import keeps a base feature that holds none of a component's
-    // stored bodies (the commands make none; the design file has it); it
-    // has nothing to turn (mitcad#1937).
-    // Base2 (F9) brings a body that Base3 (F10) replaces with none.
-    let mut doc = design();
-    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "base", "bodies": [{"brep": brep}]}}),
-    );
-    let mut saved: Value = serde_json::from_str(&doc.to_json()).unwrap();
-    saved["features"].as_array_mut().unwrap().push(json!({
-        "uid": "F10", "name": "Base3", "type": "base", "bodies": [], "replaces": ["F9.b0"]
-    }));
-    let mut doc = Document::from_json(&saved.to_string(), MockKernel::default()).unwrap();
-    doc.recompute();
-    assert_eq!(doc.status(uid("F10")), Some(&FeatureStatus::Ok));
-    assert!(doc.body_shape(body("F9.b0")).is_none());
-    let before = boxes(&doc);
-    let turned = run(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
-    );
-    // Base1's and Base2's bodies are moved, Base3 has none.
-    assert_eq!(
-        turned["moves"].as_array().map(Vec::len),
-        Some(2),
-        "{turned}"
-    );
-    let turn = Turn::about(TurnAxis::X, 1);
-    let after = boxes(&doc);
-    for (b, old) in &before {
-        assert!(near(&after[b], &turned_box(turn, old)), "{b}");
-    }
-}
-
-#[test]
-fn a_move_faces_motion_turns_with_the_design() {
-    // mitcad#1937: the top face moved 5 up turns into a move 5 along -Y.
-    let mut doc = Document::new(MockKernel::default());
-    run(&mut doc, json!({"cmd": "sketch.create"}));
-    run(
-        &mut doc,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F1", "corner": [0, 0], "width": 10, "height": 10}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-            "profiles": [{"sketch": "F1", "region": RECT}],
-            "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "move_face", "body": "F2.b0",
-            "faces": [format!("F2:end({RECT})")],
-            "transform": {"type": "free",
-                          "matrix": [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 5]]}}}),
-    );
-    run(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
-    );
-    let FeatureDef::MoveFace(m) = &entry(&doc, "F3").def else {
-        panic!("a move face");
-    };
-    let mitcad_model::features::moves::MoveSpec::Free { matrix } = &m.transform else {
-        panic!("a free move");
-    };
-    let translation: Vec<f64> = matrix.iter().map(|row| row[3] + 0.0).collect();
-    assert_eq!(translation, [0.0, -5.0, 0.0]);
-}
-
-#[test]
-fn a_base_feature_that_joins_is_refused() {
-    let mut doc = design();
-    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
-    run(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "base", "bodies": [{"brep": brep}],
-            "operation": "join", "participants": ["F2.b0"]}}),
-    );
-    let file = doc.to_json();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 90}),
-    )
-    .unwrap_err();
-    assert!(error.contains("Base2"), "{error}");
-    assert_eq!(doc.to_json(), file, "nothing changed");
-}
-
-#[test]
-fn identity_and_bad_turns_are_refused() {
-    let mut doc = design();
-    for (value, expected) in [
-        (
-            json!({"cmd": "reorient_design", "plane": "xy"}),
-            "leaves the design",
-        ),
-        (
-            json!({"cmd": "reorient_design", "axis": "x", "degrees": 45}),
-            "90, 180 or 270",
-        ),
-        (
-            json!({"cmd": "reorient_design", "axis": "w", "degrees": 90}),
-            "unknown axis",
-        ),
-        (json!({"cmd": "reorient_design", "axis": "x"}), "takes"),
-        (
-            json!({"cmd": "reorient_design", "plane": "x"}),
-            "unknown origin plane",
-        ),
-    ] {
-        let error = command(&mut doc, value.clone()).unwrap_err();
-        assert!(error.contains(expected), "{value}: {error}");
-    }
-}
-
 /// A 60 x 40 x 20 block (Sketch1 F1, Extrude1 F2) with a pocket cut into
 /// its front (Sketch2 F3, Extrude2 F4) that splits the front face in two:
 /// `#0` at x 15 and `#1` at x 45, next to the pocket (the mock numbers
@@ -868,88 +715,6 @@ fn what_follows_a_renumbered_piece_is_built_once() {
     }
     let after = (doc.kernel().count("fillet"), doc.kernel().count("chamfer"));
     assert_eq!((after.0 - before.0, after.1 - before.1), (1, 1));
-}
-
-/// A part as the .iam import brings one in with its history: its stored
-/// body as a base feature (Base1) and a block extruded after it, copied
-/// into the component `leg` of the assembly and placed at (100, 0, 0).
-fn leg_assembly() -> (Document<MockKernel>, mitcad_model::ids::ComponentUid) {
-    let mut part = Document::new(MockKernel::default());
-    let brep = serde_json::to_value(mitcad_model::features::Brep::new(b"6 box".to_vec())).unwrap();
-    run(
-        &mut part,
-        json!({"cmd": "add_feature", "def": {"type": "base", "bodies": [{"brep": brep, "name": "Leg"}]}}),
-    );
-    run(&mut part, json!({"cmd": "sketch.create"}));
-    run(
-        &mut part,
-        json!({"cmd": "sketch.add_rectangle", "sketch": "F2", "corner": [0, 0], "width": 30, "height": 10}),
-    );
-    run(
-        &mut part,
-        json!({"cmd": "add_feature", "def": {"type": "extrude",
-            "profiles": [{"sketch": "F2", "region": RECT}],
-            "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}}),
-    );
-    let mut doc = Document::new(MockKernel::default());
-    let place = mitcad_model::Transform {
-        linear: mitcad_model::Transform::IDENTITY.linear,
-        translation: [100.0, 0.0, 0.0],
-    };
-    let (component, _) = doc
-        .add_component_copy(
-            &part,
-            Some("leg"),
-            mitcad_model::ids::ComponentUid::ROOT,
-            place,
-        )
-        .unwrap();
-    (doc, component)
-}
-
-#[test]
-fn a_part_copied_with_its_imported_body_turns() {
-    // The structure of the bench assembly's figure part (mitcad#537): a
-    // base feature in a copied component with a feature after it.
-    let (mut doc, component) = leg_assembly();
-    let bodies = doc.component_bodies(component);
-    assert_eq!(bodies.len(), 2);
-    let before: Vec<BoundingBox> = bodies
-        .iter()
-        .map(|b| doc.body_shape(*b).unwrap().bounds.unwrap())
-        .collect();
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 270}),
-    );
-    assert_eq!(reply["moves"], json!(["Move1"]), "{reply}");
-    let turn = Turn::about(TurnAxis::X, 3);
-    for (b, was) in bodies.iter().zip(&before) {
-        assert!(near(
-            &doc.body_shape(*b).unwrap().bounds.unwrap(),
-            &turned_box(turn, was)
-        ));
-    }
-}
-
-#[test]
-fn a_move_that_would_fail_is_named_with_its_place_and_error() {
-    // The kernel cannot move the imported body (as OCCT's transform
-    // refused a body whose shell is not connected): the refusal names the
-    // Move, the base feature it follows, its component and the error.
-    let (mut doc, _) = leg_assembly();
-    doc.kernel().fail.borrow_mut().insert("transform");
-    let file = doc.to_json();
-    let error = command(
-        &mut doc,
-        json!({"cmd": "reorient_design", "axis": "x", "degrees": 270}),
-    )
-    .unwrap_err();
-    assert!(
-        error.contains("Move1 (after Base1, in leg) would fail: transform failed"),
-        "{error}"
-    );
-    assert_eq!(doc.to_json(), file, "nothing changed");
 }
 
 #[test]

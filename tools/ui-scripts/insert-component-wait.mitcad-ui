@@ -1,14 +1,13 @@
 # SPDX-License-Identifier: MIT
 # mitcad#6373 (cloud report 2398): Insert Component asks Linked or Copy at
 # once, on both ways in. The shared input script of
-# tools/ui-insert-component-wait-test.sh (Linux) and
-# tools/ui-windows-insert-component-wait-test.ps1. The runner made the Local
+# tools/ui-insert-component-wait-test.sh (Linux). The runner made the Local
 # project Rain with the open design (an empty active Component1) and
-# ${MITCAD_TEST_COMMON} (a regular expression of its file name: two
-# sketches, no bodies, no configuration rows), and set
-# MITCAD_TEST_SLOW_PROJECT=Rain=${MITCAD_TEST_HOLD}: while that file is
-# there every read of the project waits, a slow project for as long as the
-# order matters.
+# ${MITCAD_TEST_COMMON} (a regular expression of its file name: two sketches,
+# no bodies, no configuration rows), and set
+# MITCAD_TEST_SLOW_PROJECT=Rain=${MITCAD_TEST_HOLD}: while that file is there
+# every read of the project waits, a slow project for as long as the order
+# matters.
 #   1. Assemble > Component: the project picker shows the projects of the
 #      earlier read while its own read is held. Insert closes it and the
 #      Insert Component dialog comes with the read still held (before, the

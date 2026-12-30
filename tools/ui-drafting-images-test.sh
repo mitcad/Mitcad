@@ -4,12 +4,10 @@
 # check-all sources: core/model-api/src/drafting_images.rs core/drafting/src/underlay.rs core/drafting/src/underlay core/drafting/src/render/underlay.rs core/drafting/src/command/image_cmds.rs core/model-drawing/src/plot_image.rs
 # check-all sources: tools/ui-scripts/drafting-images.mitcad-ui tools/ui-scripts/drafting-images.json tools/ui-scripts/drafting-images-plan.json tools/ui-scripts/drafting-images-site.png
 # 2D drafting images and PDF underlays (mitcad#5219) through the real UI,
-# the shared input script tools/ui-scripts/drafting-images.mitcad-ui (also
-# run by tools/ui-windows-drafting-images-test.ps1 and
-# tools/ui-macos-drafting-images-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-images.json: Drawing1 with a model space
-# viewport), saved beside site.png and plan.pdf (an A4 sheet of
-# tools/ui-scripts/drafting-images-plan.json plotted by mitcad-cli): the
+# the shared input script tools/ui-scripts/drafting-images.mitcad-ui on the
+# design that mitcad-cli makes (tools/ui-scripts/drafting-images.json: Drawing1
+# with a model space viewport), saved beside site.png and plan.pdf (an A4 sheet
+# of tools/ui-scripts/drafting-images-plan.json plotted by mitcad-cli): the
 # image and the page attached, clipped and faded at the command line, the
 # sheet's viewport showing them and the sheet plotted.
 #
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-images.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-images.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-images.json" --save "$work/drafting.mitcad" || exit 1
 # The image and the PDF page beside the design.

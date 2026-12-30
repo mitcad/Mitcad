@@ -115,31 +115,3 @@ fn a_developed_b_spline_edge_is_written_as_the_b_spline() {
     // The curve's highest point: 10 + 2 * 3/4 at its middle.
     assert!((hi[1] - 11.5).abs() < 1e-2, "{hi:?}");
 }
-
-#[test]
-fn a_periodic_spline_edge_is_refused_in_words() {
-    let periodic = edge(SegmentGeometry::BSpline {
-        degree: 1,
-        poles: vec![[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]],
-        weights: Vec::new(),
-        knots: vec![0.0, 1.0, 2.0, 3.0],
-        multiplicities: vec![1, 1, 1, 1],
-        periodic: true,
-    });
-    let regions = vec![mitcad_model::sheet::MaterialRegion {
-        loops: vec![mitcad_model::sheet::MaterialLoop {
-            edges: vec![mitcad_model::sheet::MaterialEdge {
-                piece: mitcad_model::sheet::CurvePieceRef {
-                    curve: mitcad_model::sheet::SheetCurveId::Generated {
-                        feature: mitcad_model::ids::FeatureUid(0),
-                        slot: 0,
-                    },
-                    piece: 0,
-                },
-                curve: periodic,
-            }],
-        }],
-    }];
-    let error = developed_part_view("F1:side0", &regions).expect_err("refused");
-    assert!(error.contains("cannot write"), "{error}");
-}

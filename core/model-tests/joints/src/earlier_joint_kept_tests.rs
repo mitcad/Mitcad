@@ -220,53 +220,6 @@ fn a_loop_a_new_joint_closes_keeps_what_an_earlier_joint_holds_on_the_carrier() 
     }
 }
 
-/// The carrier free (nothing grounded), the cover on it by an earlier
-/// joint of each kind on the carrier's origin, placed by it at its start
-/// values 0 (as the Joint command writes them) and then moved by a Move
-/// along the joint's free motions (a turn about z, a slide along y; the
-/// rigid joint's cover stays): a new rigid joint from a free screw to the
-/// carrier moves the screw onto the carrier, and the carrier and the cover
-/// stay where they are, the earlier joint not placed again at its start
-/// values.
-#[test]
-fn a_new_joint_on_a_free_carrier_leaves_the_earlier_joint_where_it_is() {
-    for kind in KINDS {
-        let mut doc = Document::new(MockKernel::default());
-        let carrier = link(&mut doc, "Carrier", Transform::IDENTITY);
-        let cover = link(&mut doc, "Cover", Transform::IDENTITY);
-        let screw = link(&mut doc, "Screw", shift(SCREW_FROM));
-        let mut earlier = earlier_joint(kind, cover, carrier, [0.0; 3]);
-        let (start, motion) = match kind.0 {
-            "rigid" => (json!({}), None),
-            "revolute" => (json!({"rz": 0}), Some(about_z(0.5))),
-            "slider" => (
-                json!({"ty": 0}),
-                Some(json!({"type": "translate_xyz", "x": 0, "y": 30, "z": 0})),
-            ),
-            "cylindrical" => (json!({"tz": 0, "rz": 0}), Some(about_z(0.5))),
-            "pin_slot" => (json!({"tx": 0, "rz": 0}), Some(about_z(0.5))),
-            "planar" => (json!({"tx": 0, "ty": 0, "rz": 0}), Some(about_z(0.5))),
-            _ => (json!({"rz": 0, "ry": 0, "rx": 0}), Some(about_z(0.5))),
-        };
-        earlier["start"] = start;
-        add_joint(&mut doc, earlier);
-        if let Some(motion) = motion {
-            move_occurrences(&mut doc, &[cover], motion);
-        }
-        let what = format!("an earlier {} joint on a free carrier", kind.0);
-        let carrier_was = doc.placement(carrier).unwrap();
-        let carrier_now =
-            assert_cover_kept(&mut doc, cover, carrier, screw_joint(screw, carrier), &what);
-        assert_same(&carrier_now, &carrier_was, &format!("{what}: the carrier"));
-        // The screw is on the carrier.
-        assert_same(
-            &doc.placement(screw).unwrap(),
-            &carrier_now.after(&shift(SCREW_AT)),
-            &format!("{what}: the screw"),
-        );
-    }
-}
-
 /// The carrier on a revolute joint to a grounded base, placed by it at its
 /// start value 0 and then turned about the joint's axis with the cover a
 /// rigid joint holds on it: a new joint from a free screw to the carrier

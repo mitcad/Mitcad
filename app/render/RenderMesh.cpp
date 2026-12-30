@@ -25,6 +25,8 @@
 #include <gp_Trsf.hxx>
 #include <gp_Vec.hxx>
 
+#include "view/FarOrigin.hpp"
+
 namespace mitcad::render {
 
 namespace {
@@ -84,8 +86,10 @@ gp_Vec surfaceNormalNear(const occ::handle<Geom_Surface>& surface, const gp_Trsf
 
 } // namespace
 
-MeshData meshOf(const TopoDS_Shape& shape) {
+MeshData meshOf(const TopoDS_Shape& shape, gp_XYZ* middle) {
   MeshData mesh;
+  // The vertices in double precision, until the shape's middle is known.
+  std::vector<gp_XYZ> places;
   // A face without a triangulation (not drawn yet) is meshed as finely as
   // the view meshes: a deflection of a thousandth of the shape's size.
   double deflection = 0.0;
@@ -122,14 +126,13 @@ MeshData meshOf(const TopoDS_Shape& shape) {
     // The winding OCCT's triangulations have: along the surface's normal,
     // turned round where the face is reversed or mirrored by its location.
     const bool turned = reversed != toShape.IsNegative();
-    const auto first = static_cast<std::uint32_t>(mesh.positions.size() / 3);
+    const auto first = static_cast<std::uint32_t>(places.size());
     const int nodes = triangulation->NbNodes();
     std::vector<gp_Pnt> points(static_cast<std::size_t>(nodes));
     for (int n = 1; n <= nodes; ++n) {
       const gp_Pnt p = triangulation->Node(n).Transformed(toShape);
       points[static_cast<std::size_t>(n - 1)] = p;
-      mesh.positions.insert(mesh.positions.end(),
-                            {static_cast<float>(p.X()), static_cast<float>(p.Y()), static_cast<float>(p.Z())});
+      places.push_back(p.XYZ());
     }
     // Where the face has a surface, its outward normals decide which way
     // each triangle faces (mitcad#319): a triangulation made elsewhere (an
@@ -202,11 +205,11 @@ MeshData meshOf(const TopoDS_Shape& shape) {
         }
       }
       const std::array<int, 3>& corner = corners[largest];
-      const gp_XYZ middle = (points[static_cast<std::size_t>(corner[0])].XYZ() +
+      const gp_XYZ center = (points[static_cast<std::size_t>(corner[0])].XYZ() +
                              points[static_cast<std::size_t>(corner[1])].XYZ() +
                              points[static_cast<std::size_t>(corner[2])].XYZ()) /
                             3.0;
-      const gp_Vec out = surfaceNormalNear(surface, surfaceLocation.Transformation(), reversed, gp_Pnt(middle));
+      const gp_Vec out = surfaceNormalNear(surface, surfaceLocation.Transformation(), reversed, gp_Pnt(center));
       if (out.SquareMagnitude() > 0.0 && facets[largest].Dot(out) < 0.0) {
         for (std::size_t t = 0; t < corners.size(); ++t) {
           std::swap(corners[t][1], corners[t][2]);
@@ -236,6 +239,26 @@ MeshData meshOf(const TopoDS_Shape& shape) {
                                                static_cast<float>(normal.Z())});
     }
   }
+  gp_XYZ about(0.0, 0.0, 0.0);
+  if (middle != nullptr) {
+    if (!places.empty()) {
+      BoxCorners box{places.front(), places.front()};
+      for (const gp_XYZ& place : places) {
+        for (int k = 1; k <= 3; ++k) {
+          box.low.SetCoord(k, std::min(box.low.Coord(k), place.Coord(k)));
+          box.high.SetCoord(k, std::max(box.high.Coord(k), place.Coord(k)));
+        }
+      }
+      about = farOrigin(box);
+    }
+    *middle = about;
+  }
+  mesh.positions.reserve(places.size() * 3);
+  for (const gp_XYZ& place : places) {
+    const gp_XYZ at = place - about;
+    mesh.positions.insert(mesh.positions.end(),
+                          {static_cast<float>(at.X()), static_cast<float>(at.Y()), static_cast<float>(at.Z())});
+  }
   // A mesh body (faces without surfaces, such as an imported STL file's)
   // has only its winding to tell its outside: a closed one wound inwards
   // has a negative volume, and is turned round as a whole.
@@ -258,6 +281,49 @@ MeshData meshOf(const TopoDS_Shape& shape) {
     }
   }
   return mesh;
+}
+
+std::array<double, 12> placementOf(const gp_Trsf& placement, const gp_XYZ& middle) {
+  std::array<double, 12> transform{};
+  for (int row = 0; row < 3; ++row) {
+    double moved = placement.Value(row + 1, 4);
+    for (int column = 0; column < 3; ++column) {
+      const double value = placement.Value(row + 1, column + 1);
+      transform[static_cast<std::size_t>(row * 4 + column)] = value;
+      moved += value * middle.Coord(column + 1);
+    }
+    transform[static_cast<std::size_t>(row * 4 + 3)] = moved;
+  }
+  return transform;
+}
+
+std::optional<ViewBounds> meshBox(const MeshData& mesh) {
+  if (mesh.positions.size() < 3) {
+    return std::nullopt;
+  }
+  ViewBounds box;
+  for (std::size_t k = 0; k < 3; ++k) {
+    box.low[k] = box.high[k] = static_cast<double>(mesh.positions[k]);
+  }
+  for (std::size_t i = 0; i < mesh.positions.size(); ++i) {
+    const auto value = static_cast<double>(mesh.positions[i]);
+    box.low[i % 3] = std::min(box.low[i % 3], value);
+    box.high[i % 3] = std::max(box.high[i % 3], value);
+  }
+  return box;
+}
+
+void addPlaced(Bnd_Box& box, const ViewBounds& mesh, const std::array<double, 12>& transform) {
+  for (unsigned corner = 0; corner < 8; ++corner) {
+    std::array<double, 3> placed{};
+    for (std::size_t row = 0; row < 3; ++row) {
+      placed[row] = transform[row * 4 + 3];
+      for (std::size_t k = 0; k < 3; ++k) {
+        placed[row] += transform[row * 4 + k] * (((corner >> k) & 1U) != 0 ? mesh.high[k] : mesh.low[k]);
+      }
+    }
+    box.Add(gp_Pnt(placed[0], placed[1], placed[2]));
+  }
 }
 
 } // namespace mitcad::render

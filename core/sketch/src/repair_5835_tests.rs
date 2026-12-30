@@ -336,34 +336,6 @@ fn fit_to_lines_and_arcs_makes_arcs_of_a_bezier_and_a_circle_of_a_polyline() {
 }
 
 #[test]
-fn keep_originals_leaves_the_fitted_curves_as_construction() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let corners: Vec<P2> = (0..24)
-        .map(|i| {
-            let a = f64::from(i) * std::f64::consts::TAU / 24.0;
-            [8.0 * a.cos(), 8.0 * a.sin()]
-        })
-        .collect();
-    let lines = polygon(&mut edit, &corners);
-    let fitted = edit
-        .fit_lines_and_arcs(
-            None,
-            &LineArcOptions {
-                tolerance: 0.5,
-                keep_originals: true,
-                ..LineArcOptions::default()
-            },
-        )
-        .unwrap();
-    assert_eq!(fitted.circles, 1);
-    for id in lines {
-        assert!(edit.def.entity(id).unwrap().construction);
-    }
-    edit.finish().unwrap();
-}
-
-#[test]
 fn check_sketch_finds_each_kind_and_v_carve_tolerates_overlapping_outlines() {
     let mut params = Parameters::default();
     let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");

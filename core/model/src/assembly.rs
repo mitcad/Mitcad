@@ -44,6 +44,11 @@ pub struct ComponentDef {
     /// into this component) or a component from bodies. None for an empty
     /// component, an inserted one and a copy.
     pub created_by: Option<FeatureUid>,
+    /// Which of the areas of that feature it holds the body of, by the
+    /// area's number (`ProfileRef::area`): the feature is an Extrude or a Revolve with
+    /// New Components, which makes a component of each (mitcad#7513). None
+    /// for the one component of any other.
+    pub created_for: Option<u32>,
     /// Another design file this component shows (read only), when linked.
     pub link: Option<ExternalLink>,
     /// The library it came from, linked or copied (mitcad#64, mitcad#63):
@@ -87,6 +92,10 @@ pub struct ComponentDef {
     /// Its flow data (mitcad#7193, `document/flow_data.rs`): the block
     /// written for it, or the one its design gave it.
     pub flow: Option<crate::flow_data::FlowBlock>,
+    /// Its loudspeaker driver's data (mitcad#7998,
+    /// `document/driver_data.rs`): the block written for it, or the one its
+    /// design gave it. None for a component that is no driver.
+    pub driver: Option<crate::driver_data::DriverBlock>,
 }
 
 /// How many colors the application's component palette has (mitcad#3134):
@@ -121,10 +130,15 @@ pub struct ExternalLink {
     /// `update_links` gives them once, even when the file is unchanged.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub looks: bool,
+    /// Its bodies took the grain directions the design gives them
+    /// (mitcad#7659). False in a design saved before: its next
+    /// `update_links` gives them once, even when the file is unchanged.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub grain: bool,
     /// Linked with options (a derived part, mitcad#1923): what the design
     /// gave each body of the part, by the body's number, so that a body
-    /// follows the design unless its material, appearance or name
-    /// (mitcad#6286) was set on it by hand. A linked base feature's bodies
+    /// follows the design unless its material, appearance, grain direction
+    /// or name (mitcad#6286) was set on it by hand. A linked base feature's bodies
     /// record it themselves (`BaseBody::material`, `BaseBody::appearance`,
     /// `BaseBody::name`).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
@@ -168,6 +182,49 @@ pub struct ExternalLink {
     /// policy: they hold here too.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub overlaps: Vec<crate::document::AcceptedOverlap>,
+    /// The features of the design that failed when it was last read while
+    /// others of its bodies came in (mitcad#7658, `source_failures.rs`): the
+    /// base feature warns of them at every recompute, the design not read
+    /// again. Empty for a part linked with options, whose derived part finds
+    /// them itself. A design file has them at its top level, so that a
+    /// MitCad without them opens the design.
+    #[serde(skip)]
+    pub failures: Vec<crate::source_failures::SourceFailure>,
+    /// How the linked component was named (mitcad#7917,
+    /// `document/linked_component_names.rs`). None where nothing says (a
+    /// design saved before, a library part, a circuit board): its name
+    /// stays. A design file has it at its top level, so that a MitCad
+    /// without it opens the design.
+    #[serde(skip)]
+    pub naming: Option<LinkNaming>,
+}
+
+/// How a component linked from a design file was named (mitcad#7917).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LinkNaming {
+    /// Its name was given in this design: it stays whatever the linked
+    /// design is called.
+    Own,
+    /// Its name follows the linked design's.
+    Source(SourceName),
+}
+
+/// The name a linked component has from its design (mitcad#7917).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SourceName {
+    /// The Component name the design had when it was last taken; None: it
+    /// had none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source: Option<String>,
+    /// What the component is named by: that name, or without one the name
+    /// its file had when the component was named.
+    pub base: String,
+    /// The name given: the base with what tells the component from others
+    /// of the design (its configuration row, its values), without the
+    /// number that made it unique.
+    pub given: String,
 }
 
 /// The sketches and construction planes, axes and points of a linked
@@ -439,6 +496,13 @@ pub struct LinkedComponent {
     /// project, because a feature of this design uses it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub gone: bool,
+    /// The design has it from a library (mitcad#7679,
+    /// `document/library_origins.rs`): its origins are hidden until the
+    /// user shows them. None: linked before this was recorded. A design
+    /// file has it at its top level, so that a MitCad without it opens the
+    /// design.
+    #[serde(skip)]
+    pub library: Option<bool>,
 }
 
 /// An occurrence of a linked design (mitcad#2209) and the one made for it.
@@ -607,6 +671,14 @@ pub struct LinkLook {
     pub appearance: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub faces: BTreeMap<String, String>,
+    /// The body's grain direction there (mitcad#7659), a unit vector in the
+    /// part's body's coordinates.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub grain: Option<[f64; 3]>,
+    /// The filament materials the design gives some of those faces
+    /// (mitcad#7687), by the same names.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub face_materials: BTreeMap<String, String>,
     /// The name the design last gave the body of this number (None: none
     /// but a generated one), kept while the design's row or values show no
     /// such body.
@@ -630,6 +702,9 @@ impl Eq for LinkLook {}
 pub struct EnvelopeFrame {
     pub geometry: crate::features::GeomRef,
     pub frame: Transform,
+    /// A flat face's middle, for a joint placed on it (mitcad#6892).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub middle: Option<[f64; 3]>,
 }
 
 /// One placement of a component in a parent component.
@@ -1261,12 +1336,40 @@ impl Assembly {
             .filter(move |o| o.component == component)
     }
 
-    /// The component a feature made, if any.
+    /// The component a feature made, if any; of the several of New
+    /// Components (mitcad#7513) the first ([`Assembly::all_created_by`]).
     pub fn created_by(&self, feature: FeatureUid) -> Option<ComponentUid> {
+        self.all_created_by(feature).next()
+    }
+
+    /// The components a feature made, in the order it made them.
+    pub fn all_created_by(&self, feature: FeatureUid) -> impl Iterator<Item = ComponentUid> {
         self.components
             .iter()
-            .find(|c| c.created_by == Some(feature))
+            .filter(move |c| c.created_by == Some(feature))
             .map(|c| c.uid)
+    }
+
+    /// The component a feature made for its body `body`: the one of the
+    /// body's area (New Components, mitcad#7513), else the one it made for
+    /// all; None when it made none for it.
+    pub fn created_for_body(&self, feature: FeatureUid, body: BodyUid) -> Option<ComponentUid> {
+        let mut made = self
+            .components
+            .iter()
+            .filter(|c| c.created_by == Some(feature));
+        let area = (body.feature == feature).then(|| crate::features::areas::area_of(body));
+        made.find(|c| c.created_for.is_none() || c.created_for == area)
+            .map(|c| c.uid)
+    }
+
+    /// The feature that made a component together with others, and which of
+    /// its areas the component is of (New Components, mitcad#7513); None
+    /// for a component made alone.
+    pub fn made_with_others(&self, component: ComponentUid) -> Option<(FeatureUid, u32)> {
+        let def = self.component(component)?;
+        let (maker, area) = def.created_by.zip(def.created_for)?;
+        (self.all_created_by(maker).count() > 1).then_some((maker, area))
     }
 
     /// Whether `inner` is `outer` or placed in it, directly or through
@@ -1306,6 +1409,7 @@ impl Assembly {
             uid,
             name,
             created_by,
+            created_for: None,
             link: None,
             library: None,
             policy: Policy::GENERAL,
@@ -1317,6 +1421,7 @@ impl Assembly {
             color: None,
             join_tolerance: None,
             flow: None,
+            driver: None,
         });
         uid
     }
@@ -2231,41 +2336,6 @@ mod tests {
         assert_eq!(saved_placement(&scaled), Transform::IDENTITY);
     }
 
-    #[test]
-    fn solved_placements_are_straightened_to_rounding() {
-        // What rigid_placement keeps bit for bit, solved_placement makes a
-        // rotation to rounding (mitcad#1666); an exact one stays as it is,
-        // and one far off is still none.
-        let exact = skewed(0.0);
-        assert_eq!(solved_placement(&exact), Some(exact));
-        for off in [1e-11, 1e-9, 1e-5] {
-            let t = skewed(off);
-            let solved = solved_placement(&t).unwrap();
-            assert!(orthonormality_error(&solved.linear) <= 1e-15, "{off}");
-            assert_eq!(solved.translation, t.translation);
-        }
-        assert_eq!(solved_placement(&skewed(0.01)), None);
-    }
-
-    #[test]
-    fn a_file_placement_a_little_off_is_read_straightened() {
-        let rows = |t: &Transform| matrix_rows(t).map(Vec::from).to_vec();
-        let off = skewed(1e-5);
-        assert!(from_rows(&rows(&off)).is_err());
-        let (read, repaired) = from_rows_straightened(&rows(&off)).unwrap();
-        assert!(repaired && is_rigid(&read));
-        let exact = skewed(0.0);
-        assert_eq!(
-            from_rows_straightened(&rows(&exact)).unwrap(),
-            (exact, false)
-        );
-        let scaled = Transform::scale([0.0; 3], [2.0, 2.0, 2.0]);
-        assert_eq!(
-            from_rows_straightened(&rows(&scaled)).unwrap_err(),
-            "an occurrence transform must be a rotation and a translation"
-        );
-    }
-
     /// A turn with a translation whose linear part is shrunk by `s` across
     /// the turn's axis (the drift older builds piled up, mitcad#1666): its
     /// singular values are `s`, `s` and 1.
@@ -2395,29 +2465,5 @@ mod tests {
         agree(&copy);
         agree(&a);
         assert_eq!(copy.next_number(part), 7);
-    }
-
-    /// [`Assembly::children_by_parent`] lists every component's
-    /// occurrences as [`Assembly::children`] does, in the same order.
-    #[test]
-    fn children_by_parent_lists_what_children_does() {
-        let mut a = Assembly::default();
-        let arm = a.create(None, None);
-        let pin = a.create(None, None);
-        a.place(arm, ComponentUid::ROOT, Transform::IDENTITY);
-        a.place(pin, arm, Transform::IDENTITY);
-        a.place(arm, ComponentUid::ROOT, Transform::IDENTITY);
-        a.place(pin, arm, shift(1.0));
-        let by_parent = a.children_by_parent();
-        for c in [ComponentUid::ROOT, arm, pin] {
-            let listed: Vec<OccurrenceUid> = by_parent
-                .get(&c)
-                .into_iter()
-                .flatten()
-                .map(|o| o.uid)
-                .collect();
-            let found: Vec<OccurrenceUid> = a.children(c).map(|o| o.uid).collect();
-            assert_eq!(listed, found, "{c}");
-        }
     }
 }

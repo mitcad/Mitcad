@@ -4,12 +4,10 @@
 //! design can bring it back in one click. A state keeps View › Show's
 //! kinds, those of each occurrence, the folders' eyes, Isolate, the Origin
 //! folder's light bulb and the light bulbs of the features, bodies and
-//! occurrences. The display itself stays per user in a project
-//! (`file/project.rs`); the states go with the design. Saving, applying,
-//! renaming and deleting one is an undo step that recomputes nothing, as
-//! the named views (`views.rs`).
+//! occurrences. Saving, applying, renaming and deleting one is an undo step
+//! that recomputes nothing, as the named views (`views.rs`).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -240,6 +238,40 @@ impl DocState {
                 saved.isolated.sort();
             }
         }
+    }
+}
+
+impl DocState {
+    /// The Display States that hide the origins of a component hide those
+    /// of the component that takes its place (Replace Component and a change
+    /// of options, mitcad#7607): `stand_ins` gives each component of the
+    /// replacement with the one it stands for, before the occurrences place
+    /// it. The replaced component's own setting stays, for its other
+    /// occurrences. A component that was in the design when a state was
+    /// saved (one of its occurrences is in it) keeps that state's setting.
+    pub(super) fn keep_hidden_origins(&mut self, stand_ins: &[(ComponentUid, ComponentUid)]) {
+        let occurrences = &self.assembly.occurrences;
+        let mut states = std::mem::take(&mut self.display_states);
+        for saved in &mut states {
+            let known: BTreeSet<ComponentUid> = occurrences
+                .iter()
+                .filter(|o| saved.occurrences.contains_key(&o.uid))
+                .map(|o| o.component)
+                .collect();
+            for (new, old) in stand_ins {
+                if known.contains(new) {
+                    continue;
+                }
+                // Hidden as a library's too, and shown by the user's choice
+                // (mitcad#7679).
+                let hidden = self.origins_hidden(&saved.folders, *old);
+                let chosen = saved.folders.get(old).and_then(|f| f.origins).is_some();
+                if hidden || chosen {
+                    self.choose_origins(&mut saved.folders, *new, hidden);
+                }
+            }
+        }
+        self.display_states = states;
     }
 }
 

@@ -21,8 +21,6 @@
 #   - Thread on the Ø6.8 hole: the kept settings are not used (Ø6.8
 #     differs); the size is suggested (M8x1.25 6H) and the rest are the
 #     defaults (a cosmetic thread).
-# The Windows counterpart is the Thread part of
-# tools/ui-windows-remembered-values-test.ps1.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-thread-settings-test.sh

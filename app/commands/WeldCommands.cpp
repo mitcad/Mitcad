@@ -11,13 +11,30 @@
 // as Extrude's objects are; of two copies of one component, which are one
 // body, the second through `other_link` (mitcad#7511). Values left at 0 are
 // left out, so that the model's defaults apply.
+//
+// Joints: Whole Frame (mitcad#7286; app/command-notes/weld-whole-frame.md)
+// welds every joint of a frame, or of the members picked, in one step
+// (`build_weld_frame`), previewed by running it and taking it back.
+#include "../build/BuildModel.hpp"
+#include "../framework/ModelMessages.hpp"
+#include "../framework/ModelShapes.hpp"
 #include "CommandFactories.hpp"
 #include "CommandSupport.hpp"
 #include "WeldFigure.hpp"
 
 #include <cmath>
+#include <exception>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
 
 #include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+
+#include <gp_Pnt.hxx>
 
 namespace mitcad::cmd {
 namespace {
@@ -34,6 +51,26 @@ const Choices kWeldSides = {{QStringLiteral("arrow"), QStringLiteral("Arrow Side
 const Choices kWeldBeads = {{QStringLiteral("solid"), QStringLiteral("Solid")},
                             {QStringLiteral("cosmetic"), QStringLiteral("Cosmetic")}};
 
+// Joints (mitcad#7286): one weld between two parts, or a whole frame's.
+const QString kJoints = QStringLiteral("joints");
+const QString kOneJoint = QStringLiteral("one");
+const QString kWholeFrame = QStringLiteral("frame");
+const Choices kWeldJoints = {{kOneJoint, QStringLiteral("One Joint")},
+                             {kWholeFrame, QStringLiteral("Whole Frame")}};
+const QString kMembers = QStringLiteral("members");
+const QString kSizeFrom = QStringLiteral("size_from");
+const QString kFromWall = QStringLiteral("wall");
+const QString kTyped = QStringLiteral("typed");
+const Choices kSizesFrom = {{kFromWall, QStringLiteral("From the Wall")}, {kTyped, QStringLiteral("Custom")}};
+const QString kFrameSize = QStringLiteral("frame_size");
+[[maybe_unused]] const char* const kWeldFrameChoiceNames[] = {
+    QT_TRANSLATE_NOOP("Choice", "One Joint"),
+    QT_TRANSLATE_NOOP("Choice", "Whole Frame"),
+    QT_TRANSLATE_NOOP("Choice", "From the Wall"),
+};
+
+bool wholeFrame(const CommandState& state) { return state.choice(kJoints) == kWholeFrame; }
+
 QString weldType(const CommandState& state) { return state.choice(QStringLiteral("type")); }
 
 std::function<bool(const CommandState&)> typeIn(const QStringList& types) {
@@ -42,7 +79,8 @@ std::function<bool(const CommandState&)> typeIn(const QStringList& types) {
 
 // Intermittent welds: a fillet, groove or stake weld whose check is on.
 bool intermittent(const CommandState& state) {
-  return weldType(state) != QStringLiteral("spot") && state.checked(QStringLiteral("intermittent"));
+  return (wholeFrame(state) || weldType(state) != QStringLiteral("spot")) &&
+         state.checked(QStringLiteral("intermittent"));
 }
 
 // The corner a fillet lies in, degrees, as the last preview that was built
@@ -84,6 +122,112 @@ QString weldPath(const CommandState& state, const CommandContext& context) {
   return seenOccurrence(activeComponentUid(context), context);
 }
 
+// What the last preview of Whole Frame answered, for the note under its
+// members, the warnings and the lines of cosmetic welds.
+struct FrameWelds {
+  QByteArray asked;    // the command the panel makes now
+  QByteArray answered; // the one `answer` is of
+  QJsonObject answer;
+  QByteArray drawn; // the one `lines` are of
+  std::vector<std::vector<gp_Pnt>> lines;
+};
+
+// build_weld_frame with the panel's values: the members picked, or with one
+// pick the whole frame it is in. Empty when nothing of a frame is picked.
+QJsonObject frameWeldCommand(const CommandState& state, const CommandContext& context) {
+  QJsonArray members;
+  for (const SelectionItem& item : state.items(kMembers)) {
+    const std::optional<build::BuildPart> part = build::partOf(item, context);
+    const QString component = part ? part->component : item.kind == SelectKind::Component ? item.owner : QString();
+    if (!component.isEmpty() && !members.contains(component)) {
+      members.append(component);
+    }
+  }
+  if (members.isEmpty()) {
+    return {};
+  }
+  QJsonObject command{{QStringLiteral("cmd"), QStringLiteral("build_weld_frame")},
+                      {kMembers, members},
+                      {QStringLiteral("frame"), members.size() == 1}};
+  if (state.choice(kSizeFrom) == kTyped) {
+    command.insert(QStringLiteral("size"), state.expression(kFrameSize));
+  }
+  command.insert(QStringLiteral("bead"), state.choice(QStringLiteral("bead")));
+  if (const QString process = state.text(QStringLiteral("process")).trimmed(); !process.isEmpty()) {
+    command.insert(QStringLiteral("process"), process);
+  }
+  if (intermittent(state)) {
+    for (const QString& key : {QStringLiteral("length"), QStringLiteral("pitch")}) {
+      command.insert(key, state.expression(key));
+    }
+  }
+  return command;
+}
+
+// Whole Frame: how many welds it makes and what it leaves alone.
+QString frameWeldsNote(const FrameWelds& told) {
+  if (told.answered.isEmpty() || told.answered != told.asked) {
+    return QString();
+  }
+  const auto count = [&told](const char* key) { return told.answer.value(QLatin1String(key)).toInt(); };
+  QStringList parts{QObject::tr("Welds: %1").arg(count("count"))};
+  if (count("welded") > 0) {
+    parts << QObject::tr("welded already: %1").arg(count("welded"));
+  }
+  if (count("bolted") > 0) {
+    parts << QObject::tr("bolted: %1").arg(count("bolted"));
+  }
+  if (const qsizetype out = told.answer.value(QStringLiteral("left_out")).toArray().size(); out > 0) {
+    parts << QObject::tr("left out: %1").arg(out);
+  }
+  return parts.join(QStringLiteral(", "));
+}
+
+// The model's warnings and the joints left out, each with its reason.
+QStringList frameWeldsWarnings(const QJsonObject& answer) {
+  QStringList said;
+  for (const QJsonValue& value : answer.value(QStringLiteral("left_out")).toArray()) {
+    const QJsonObject joint = value.toObject();
+    const QJsonArray names = joint.value(QStringLiteral("names")).toArray();
+    said << QObject::tr("%1 and %2 are left out: %3")
+                .arg(names.at(0).toString(), names.at(1).toString(), mitcad::modelMessage(str(joint, "reason")));
+  }
+  for (const QJsonValue& warning : answer.value(QStringLiteral("warnings")).toArray()) {
+    said << mitcad::modelMessage(warning.toString());
+  }
+  return said;
+}
+
+// The runs of cosmetic welds, which make no body the preview could draw.
+void readFrameLines(FrameWelds& told, const CommandContext& context) {
+  if (told.drawn == told.asked) {
+    return;
+  }
+  told.drawn = told.asked;
+  told.lines.clear();
+  QJsonObject input = QJsonDocument::fromJson(told.asked).object();
+  input.remove(QStringLiteral("cmd"));
+  try {
+    const QJsonObject answer = context.queryObject(
+        {{QStringLiteral("query"), QStringLiteral("build_frame_welds")}, {QStringLiteral("input"), input}});
+    for (const QJsonValue& weld : answer.value(QStringLiteral("welds")).toArray()) {
+      for (const QJsonValue& line : weld.toObject().value(QStringLiteral("lines")).toArray()) {
+        std::vector<gp_Pnt> points;
+        for (const QJsonValue& value : line.toArray()) {
+          if (const std::optional<gp_Pnt> point = pointFrom(value)) {
+            points.push_back(*point);
+          }
+        }
+        if (points.size() > 1) {
+          told.lines.push_back(std::move(points));
+        }
+      }
+    }
+  } catch (const std::exception&) {
+    told.lines.clear(); // no lines, the preview says why
+  }
+}
+
 } // namespace
 
 CommandDef weldCommand(const CommandContext& context) {
@@ -95,14 +239,17 @@ CommandDef weldCommand(const CommandContext& context) {
   def.keywords = {QStringLiteral("weld"),  QStringLiteral("weldment"), QStringLiteral("fillet weld"),
                   QStringLiteral("butt"),  QStringLiteral("groove"),   QStringLiteral("spot weld"),
                   QStringLiteral("stake"), QStringLiteral("bead"),     QStringLiteral("frame"),
-                  QStringLiteral("seam")};
+                  QStringLiteral("seam"),  QStringLiteral("whole frame")};
   def.featureType = QStringLiteral("weld");
   const auto fillet = typeIn({QStringLiteral("fillet")});
   const auto groove = typeIn({QStringLiteral("groove")});
   const auto spot = typeIn({QStringLiteral("spot")});
   const auto notSpot = [](const CommandState& s) { return weldType(s) != QStringLiteral("spot"); };
   const auto sided = typeIn({QStringLiteral("fillet"), QStringLiteral("groove")});
+  const auto told = std::make_shared<FrameWelds>();
   def.inputs = {
+      choiceInput(kJoints, QObject::tr("Joints"), kWeldJoints, kOneJoint)
+          .withTooltip(QObject::tr("One Joint: two parts. Whole Frame: every place the members and their plates meet")),
       choiceInput(QStringLiteral("type"), QObject::tr("Type"), kWeldTypes, QStringLiteral("fillet"))
           .withTooltip(QObject::tr("Fillet: in the corner. Groove: a butt joint's V. Spot: nuggets on a lap. "
                                    "Stake: through the other")),
@@ -124,6 +271,17 @@ CommandDef weldCommand(const CommandContext& context) {
       selectionInput(QStringLiteral("edges"), QObject::tr("Joint Edges"), SelectKind::Edge, 0, 0)
           .withTooltip(QObject::tr("The part's edges on the other part or along the seam; none: the joint's own"))
           .withActiveAfterPreselection(), // after both parts selected before (mitcad#3168)
+      // Whole Frame's (mitcad#7286), after Part and Other Part: those take the
+      // bodies selected before the command.
+      selectionInput(kMembers, QObject::tr("Members"), SelectKind::Body | SelectKind::Component, 1, 0)
+          .withTooltip(QObject::tr("One member, or the frame: all of the frame. Several members: the places they "
+                                   "meet"))
+          .withoutMeshes(),
+      choiceInput(kSizeFrom, QObject::tr("Size"), kSizesFrom, kFromWall)
+          .withTooltip(QObject::tr("From the Wall: 0.7 times the thinner wall of each joint, 2 mm at least")),
+      valueInput(kFrameSize, QObject::tr("Weld Size"), ValueKind::Length, QStringLiteral("3 mm"))
+          .withStepMinimum(0.0, true)
+          .withTooltip(QObject::tr("A fillet's legs, a groove's depth")),
       valueInput(QStringLiteral("size"), QObject::tr("Size"), ValueKind::Length, QStringLiteral("5 mm"))
           .withStepMinimum(0.0, true)
           .withLabel([](const CommandState& s) {
@@ -188,7 +346,7 @@ CommandDef weldCommand(const CommandContext& context) {
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("Each weld's length"))
           .withVisible(intermittent),
-      valueInput(QStringLiteral("pitch"), QObject::tr("Pitch"), ValueKind::Length, QStringLiteral("100 mm"))
+      valueInput(QStringLiteral("pitch"), QObject::tr("Pitch", "the spacing of a row"), ValueKind::Length, QStringLiteral("100 mm"))
           .withStepMinimum(0.0, true)
           .withTooltip(QObject::tr("From one weld's middle to the next"))
           .withVisible(intermittent),
@@ -207,10 +365,59 @@ CommandDef weldCommand(const CommandContext& context) {
                   QStringLiteral("solid"))
           .withTooltip(QObject::tr("A solid body, or the weld's runs drawn as curves")),
   };
+  // Whole Frame has its own rows and shares the bead, the process and the
+  // intermittent welds.
+  const QStringList frameOnly{kMembers, kSizeFrom, kFrameSize};
+  const QStringList shared{QStringLiteral("intermittent"), QStringLiteral("length"), QStringLiteral("pitch"),
+                           QStringLiteral("process"), QStringLiteral("bead")};
+  for (InputDef& input : def.inputs) {
+    const auto own = input.visible;
+    if (input.id == kJoints) {
+      // A weld edited is one joint's.
+      input.visible = [](const CommandState& state) { return state.object(kLinksTarget).isEmpty(); };
+    } else if (input.id == kFrameSize) {
+      input.visible = [](const CommandState& state) { return wholeFrame(state) && state.choice(kSizeFrom) == kTyped; };
+    } else if (frameOnly.contains(input.id)) {
+      input.visible = wholeFrame;
+    } else if (input.id == QStringLiteral("intermittent")) {
+      input.visible = [own](const CommandState& state) { return wholeFrame(state) || own(state); };
+    } else if (!shared.contains(input.id)) {
+      input.visible = [own](const CommandState& state) { return !wholeFrame(state) && (!own || own(state)); };
+    }
+    if (input.id == kMembers) {
+      input.rowNote = [told](const CommandState&, const CommandContext&) { return frameWeldsNote(*told); };
+    }
+  }
   def.enabled = [&context] { return hasBodies(context); };
 
-  def.build = [](const CommandState& state, const CommandContext& model) {
+  def.modelCommandWhen = wholeFrame;
+  def.previewModelCommands = true;
+  def.previewModelWarnings = true;
+  def.modelAnswerWarnings = [told](const QJsonObject& answer) {
+    told->answered = told->asked;
+    told->answer = answer;
+    return frameWeldsWarnings(answer);
+  };
+  def.viewLines = [told](const CommandState& state, const CommandContext& model) {
+    if (!wholeFrame(state) || state.choice(QStringLiteral("bead")) != QStringLiteral("cosmetic") ||
+        told->asked.isEmpty()) {
+      return std::vector<std::vector<gp_Pnt>>();
+    }
+    readFrameLines(*told, model);
+    return told->lines;
+  };
+
+  def.build = [told](const CommandState& state, const CommandContext& model) {
     Built result;
+    if (wholeFrame(state)) {
+      const QJsonObject command = frameWeldCommand(state, model);
+      told->asked = command.isEmpty() ? QByteArray() : QJsonDocument(command).toJson(QJsonDocument::Compact);
+      if (command.isEmpty()) {
+        return Built::failure(QObject::tr("Pick a frame, or members of one placed by the Build tab."), kMembers);
+      }
+      return Built::of({{QStringLiteral("commands"), QJsonArray{command}},
+                        {QStringLiteral("label"), QStringLiteral("Weld Frame")}});
+    }
     const SelectionItem& body = state.items(QStringLiteral("body")).first();
     const SelectionItem& other = state.items(QStringLiteral("other")).first();
     const QString type = weldType(state);
@@ -377,7 +584,15 @@ CommandDef weldCommand(const CommandContext& context) {
     return true;
   };
 
-  def.describe = [](const CommandState& state, const CommandContext&) {
+  def.describe = [told](const CommandState& state, const CommandContext&) {
+    if (wholeFrame(state)) {
+      const auto count = [&told](const char* key) { return told->answer.value(QLatin1String(key)).toInt(); };
+      return QStringLiteral("Welded the frame: %1 weld(s), %2 welded already, %3 bolted, %4 left out")
+          .arg(count("count"))
+          .arg(count("welded"))
+          .arg(count("bolted"))
+          .arg(told->answer.value(QStringLiteral("left_out")).toArray().size());
+    }
     return QStringLiteral("Added weld (%1)").arg(label(kWeldTypes, weldType(state)));
   };
   return def;

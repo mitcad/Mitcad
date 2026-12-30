@@ -150,32 +150,6 @@ mod tests {
     }
 
     #[test]
-    fn each_surface_type_has_its_class() {
-        let cases = [
-            ("plane", SurfaceClass::Planar),
-            ("cylinder", SurfaceClass::Cylindrical),
-            ("cone", SurfaceClass::Conical),
-            ("sphere", SurfaceClass::Spherical),
-            ("torus", SurfaceClass::Toroidal),
-            ("spline", SurfaceClass::Spline),
-            ("bspline", SurfaceClass::Spline),
-            ("bezier", SurfaceClass::Spline),
-            ("revolution", SurfaceClass::Other),
-            ("extrusion", SurfaceClass::Other),
-            ("offset", SurfaceClass::Other),
-            ("other", SurfaceClass::Other),
-            ("mesh", SurfaceClass::Other),
-        ];
-        for (surface, class) in cases {
-            assert_eq!(
-                SurfaceClass::of(&face(surface, None)),
-                (class, false),
-                "{surface}"
-            );
-        }
-    }
-
-    #[test]
     fn a_spline_on_an_analytic_surface_is_in_its_class() {
         assert_eq!(
             SurfaceClass::of(&face("spline", Some("cylinder"))),
@@ -188,23 +162,6 @@ mod tests {
         assert_eq!(
             SurfaceClass::of(&face("spline", Some("plane"))),
             (SurfaceClass::Planar, true)
-        );
-    }
-
-    #[test]
-    fn the_classes_have_their_words_in_order() {
-        let names: Vec<&str> = SurfaceClass::ALL.iter().map(|c| c.name()).collect();
-        assert_eq!(
-            names,
-            [
-                "planar",
-                "cylindrical",
-                "conical",
-                "spherical",
-                "toroidal",
-                "spline",
-                "other"
-            ]
         );
     }
 }

@@ -243,6 +243,18 @@ fn an_unjoined_occurrence_is_posed_for_the_session_without_a_timeline_feature() 
 #[test]
 fn joined_and_grounded_occurrences_are_not_posed() {
     let mut rig = rig();
+    // Off, the joined slide shows where it is built; on, on its slider.
+    for (on, at) in [(false, [10.0, 0.0, 0.0]), (true, [0.0; 3])] {
+        run(
+            &mut rig.doc,
+            json!({"cmd": "set_assembly_pose", "occurrence": "Slide:1", "on": on}),
+        );
+        assert_at(
+            translation(&rig.doc, rig.slide),
+            at,
+            &format!("the slide, its Assembly Pose {on}"),
+        );
+    }
     let error = refused(
         &mut rig.doc,
         json!({"cmd": "pose_occurrence", "occurrence": "Slide:1",
@@ -275,39 +287,6 @@ fn joined_and_grounded_occurrences_are_not_posed() {
         [-20.0, 0.0, 0.0],
         "the base stays",
     );
-}
-
-#[test]
-fn a_joined_occurrence_shows_where_it_is_built_while_its_assembly_pose_is_off() {
-    let mut rig = rig();
-    let slide = rig.slide;
-    let state = rig.doc.assembly_pose(slide);
-    assert!(state.on && state.joined && !state.posed, "{state:?}");
-    let depth = rig.doc.undo_depth();
-    run(
-        &mut rig.doc,
-        json!({"cmd": "set_assembly_pose", "occurrence": "Slide:1", "on": false}),
-    );
-    assert_at(
-        translation(&rig.doc, slide),
-        [10.0, 0.0, 0.0],
-        "the slide as built",
-    );
-    assert_eq!(
-        tree_entry(&rig.doc, slide)["assembly_pose"],
-        json!({"on": false, "posed": false, "joined": true})
-    );
-    run(
-        &mut rig.doc,
-        json!({"cmd": "set_assembly_pose", "occurrence": "Slide:1", "on": true}),
-    );
-    assert_at(
-        translation(&rig.doc, slide),
-        [0.0; 3],
-        "the slide on its slider",
-    );
-    assert_eq!(rig.doc.undo_depth(), depth);
-    assert!(!rig.doc.is_modified());
 }
 
 #[test]

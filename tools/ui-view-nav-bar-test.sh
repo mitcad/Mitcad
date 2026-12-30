@@ -29,12 +29,11 @@
 #      below it, out of the short card's sight).
 #   6. Preferences > 3D View > Show the navigation bar off hides the bar,
 #      on shows it again.
-# The Windows counterpart is tools/ui-windows-view-nav-bar-test.ps1; the
-# pictures of the bar in both layouts and themes:
-# tools/ui-view-nav-bar-look.sh.
-# The bar's buttons are clicked through bar_click: the bar moves when the
-# start hint leaves the message band, and a click that missed the moved
-# button is sent again to its new place, as the app logged it (mitcad#5331).
+# The pictures of the bar in both layouts and themes:
+# tools/ui-view-nav-bar-look.sh. The bar's buttons are clicked through
+# bar_click: the bar moves when the start hint leaves the message band, and a
+# click that missed the moved button is sent again to its new place, as the app
+# logged it (mitcad#5331).
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-view-nav-bar-test.sh

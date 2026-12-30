@@ -433,10 +433,10 @@ void dialogTests() {
 
 // Extrude1 (F2) from Sketch1 (F1), used by Fillet1 (F3) and, while
 // `fillet2`, by Fillet2 (F4).
-QJsonObject extrudeAnswer(bool fillet2) {
+QJsonObject extrudeAnswer(bool fillet2, const char* name = "Extrude1") {
   QJsonObject nodes{
       {QStringLiteral("feature:F1"), feature("F1", "Sketch1", "sketch")},
-      {QStringLiteral("feature:F2"), feature("F2", "Extrude1", "extrude")},
+      {QStringLiteral("feature:F2"), feature("F2", name, "extrude")},
       {QStringLiteral("feature:F3"), feature("F3", "Fillet1", "fillet")},
   };
   QJsonArray children{branch("feature:F3", "input")};
@@ -468,13 +468,14 @@ bool listsNode(QTreeWidget* tree, const QString& key) {
 void designChangeTests() {
   bool fillet2 = true;
   bool extrude = true;
+  const char* name = "Extrude1";
   QStringList highlights;
   mitcad::DependencySource source;
-  source.query = [&fillet2, &extrude](const QJsonObject&) -> QJsonObject {
+  source.query = [&fillet2, &extrude, &name](const QJsonObject&) -> QJsonObject {
     if (!extrude) {
       throw std::runtime_error("feature F2 does not exist");
     }
-    return extrudeAnswer(fillet2);
+    return extrudeAnswer(fillet2, name);
   };
   source.highlight = [&highlights](const mitcad::DependencyRow& row) {
     highlights << row.key;
@@ -485,6 +486,15 @@ void designChangeTests() {
   CHECK(tree->topLevelItemCount() == 3 && tree->topLevelItem(2)->text(0) == QStringLiteral("Used By (2)"));
   CHECK(dialog.chooseNode(QStringLiteral("feature:F4")));
   CHECK(!highlights.isEmpty() && highlights.last() == QStringLiteral("feature:F4"));
+  // The title names the object the window was opened for, not the chosen
+  // row, and follows its rename (mitcad#7662).
+  CHECK(dialog.windowTitle() == QStringLiteral("Dependencies of Extrude1"));
+  name = "Base";
+  dialog.designChanged();
+  CHECK(dialog.windowTitle() == QStringLiteral("Dependencies of Base"));
+  CHECK(dialog.chosenKey() == QStringLiteral("feature:F4"));
+  name = "Extrude1";
+  dialog.designChanged();
 
   // Undo: Fillet2 is gone. Its row and its highlight go; Extrude1 is chosen.
   fillet2 = false;
@@ -511,6 +521,7 @@ void designChangeTests() {
   CHECK(dialog.chosenKey().isEmpty());
   CHECK(!highlights.isEmpty() && highlights.last().isEmpty());
   CHECK(dialog.summary() == QStringLiteral("Extrude1 is no longer in the design."));
+  CHECK(dialog.windowTitle() == QStringLiteral("Dependencies of Extrude1"));
   dialog.designChanged();
   CHECK(dialog.summary() == QStringLiteral("Extrude1 is no longer in the design."));
 

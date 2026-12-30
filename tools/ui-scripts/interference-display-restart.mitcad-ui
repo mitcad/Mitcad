@@ -1,10 +1,8 @@
 # SPDX-License-Identifier: MIT
 # The Floating Command card's width at the next start (mitcad#5423), the
 # fourth shared input script of tools/ui-interference-check-test.sh,
-# tools/ui-windows-interference-check-test.ps1 and
-# tools/ui-macos-interference-check-test.sh, after
-# interference-display.mitcad-ui dragged the card wider: the width is read
-# back at the start, and Interference's card opens at it (within 10 px),
+# after interference-display.mitcad-ui dragged the card wider: the width is
+# read back at the start, and Interference's card opens at it (within 10 px),
 # wider than the least width.
 expect-ever 'View area' 600
 wait-idle 600

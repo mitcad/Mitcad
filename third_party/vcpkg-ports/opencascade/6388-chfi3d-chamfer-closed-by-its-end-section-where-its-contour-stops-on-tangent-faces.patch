@@ -1,0 +1,739 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Chamfers: a chamfer whose contour stops at a vertex though its two faces run
+on past it, tangent for the contour, ends at that vertex, closed by the plane
+of its end section, or is refused (mitcad#6388).
+
+The case is patch 6382's: two faces meet along an edge at an angle that falls
+below the tenth of a radian ChFi3d::IsTangentFaces takes for tangent, and the
+edge is split at a vertex V there, where only the same two faces meet. The
+contour stops at V (ChFiDS_BreakPoint). Patch 6382 ends a rounding's walk at V
+and puts its end in a point: a rounding's section there is 2 R tan(a / 2)
+wide, a the faces' angle, and comes to nothing with it. A chamfer's section is
+as wide as its two distances however small the angle, so its walk was left as
+it was: it ran on past V over the same two faces. A chamfer beside a wall was
+refused at 0.5, one of a ball and a cylinder was built and not valid.
+
+- ChFi3d_Builder::PerformExtremity, ComputeData: such an end of a chamfer is a
+  tangency extremity too, so that its walk ends at V as a rounding's.
+- ChFi3d_Builder::PerformCapAtEndSection (new, called by
+  PerformFilletOnVertex): the plane through V and the end section's two
+  contacts, which lie across the edge at V, closes the end. A corner stripe
+  holds it, a triangle from the section to V along the plane's curves on the
+  two faces; V generates its face. The edge goes on from V.
+- It is refused, the corner failing with a message, where a contact lies on an
+  edge or the plane's curve on a face crosses one of that face's edges ("does
+  not fit on them"), and where V is no higher over the section than twice the
+  3d tolerance the triangle's curves are computed to or twice V's own
+  tolerance ("is too flat to close"): V would lie on the section within the
+  tolerances. No face at V could end the chamfer otherwise.
+- Between faces that bulge out of the solid at a concave edge the section, a
+  straight line, leaves a contact under the face where the distance d is more
+  than the faces' angle allows (d over the face's radius against half the
+  angle, on the ball and the cylinder 0.31): the triangle's sides cross.
+  Refused too ("rise over it"), also where V itself is on the section's wrong
+  side. A crossing right at the contact, where the angle between the two is a
+  few thousandths of a radian and the contact's own error (up to the 3d
+  tolerance) moves it, is taken into the contact's vertex, up to a hundredth
+  of the side's length.
+- ChFi3d_Builder::EndSectionCapCrosses (new, called by Compute once all corners
+  are made): the triangle's curve on a face crosses another blend's contact
+  there, or the triangle at the chamfer's other end: refused too ("crosses
+  another blend"). ChFi3d_StripeEdgeInter looks at one of two common faces
+  only.
+
+A chamfer of faces within the fillet's angular tolerance (0.01) of each other
+at V is not changed, nor is a rounding.
+
+The patch's test: third_party/vcpkg-ports/docs/opencascade-patch-tests.md,
+section 6388.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+index d28d7e03..f3ea63fa 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.cxx
+@@ -15776,6 +15776,24 @@ void ChFi3d_Builder::Compute(const Message_ProgressRange& theRange)
+         }
+       }
+     }
++    // (An end section closing a chamfer at a vertex its faces run on past,
++    // whose curve on a face crosses another blend's there, or the section
++    // closing the chamfer's other end: they cannot both be cut out of that
++    // face, mitcad#6388. Looked at once every corner is made, the blends cut
++    // to their ends.)
++    for (const occ::handle<ChFiDS_Stripe>& aCap : myEndSectionCaps)
++    {
++      if (EndSectionCapCrosses(aCap))
++      {
++        const occ::handle<ChFiDS_SurfData>& D = aCap->SetOfSurfData()->Value(1);
++        badvertices.Append(D->Vertex(D->Vertex(true, 1).IsVertex(), 1).Vertex());
++        myCorner       = Corner_End;
++        myCornerBlends = 1;
++        myCornerEdges  = 1;
++        noteCorner("the chamfer's end section at a vertex its faces run on past crosses another blend there");
++        hasresult = false;
++      }
++    }
+     // Stripes consumed between their neighbours (mitcad#3939): the corners
+     // at both ends cut at the point where the three bevels meet.
+     if (badvertices.IsEmpty())
+@@ -18115,6 +18133,13 @@ void ChFi3d_Builder::PerformFilletOnVertex(const int Index)
+         {
+           throw Standard_Failure("the end of a fillet meets an edge where another fillet has taken it away");
+         }
++        // (A chamfer that stopped at the vertex though its two faces run on
++        // past it nearly tangent: closed by its end section, mitcad#6388.)
++        myCorner = Corner_End;
++        if (aGoOn() && PerformCapAtEndSection(Index))
++        {
++          break;
++        }
+         if (nba > 3)
+         {
+           myCorner = Corner_EndAtIntersection;
+@@ -18349,6 +18374,7 @@ void ChFi3d_Builder::Reset()
+   myDroppedStripes.Clear();
+   myCarriedToEndEdge.Clear();
+   myPastFarEnd.Clear();
++  myEndSectionCaps.Clear();
+   myRideStripes.Clear();
+   myRideOn.Clear();
+   myRideFaces.Clear();
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+index 8b7a525c..bcecd07c 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder.hxx
+@@ -1077,6 +1077,8 @@ protected:
+   //! stripe's past its far end (PerformTwoCornerbyInter): consumed between
+   //! their neighbours, mitcad#3939.
+   NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myPastFarEnd;
++  //! (mitcad#6388) The corner stripes of PerformCapAtEndSection.
++  NCollection_List<occ::handle<ChFiDS_Stripe>>                                      myEndSectionCaps;
+   //! Stripes that roll on the contact line of an earlier stripe's blend on
+   //! a face between their edges (RideOnOverlap): the stripe, the earlier
+   //! stripe, the face, the contact line as an edge and the earlier blend
+@@ -1639,6 +1641,18 @@ private:
+   //! no such cut.
+   Standard_EXPORT bool PerformCapAtTangentEndFace(const int Index);
+ 
++  //! (mitcad#6388) The end of a lone chamfer whose contour stopped at a
++  //! vertex though its two faces run on past it nearly tangent, no other
++  //! face there (ChFi3d_FacesRunOnTangentAt): closed by the plane of its end
++  //! section, a triangle from the section to the vertex (a corner stripe).
++  //! Returns false for other corners; throws Standard_Failure, nothing
++  //! changed, where the section does not fit on the two faces or is too flat.
++  Standard_EXPORT bool PerformCapAtEndSection(const int Index);
++
++  //! Whether such a triangle's curve on one of its faces crosses another
++  //! stripe's there, or one of its own chamfer's further on.
++  Standard_EXPORT bool EndSectionCapCrosses(const occ::handle<ChFiDS_Stripe>& theCap);
++
+   //! (mitcad#4314) The end of a lone stripe whose contact on a plane F left
+   //! F across a sharp convex edge E1 into a face Fv short of the end vertex
+   //! V, the walk rolling on over F's plane past V until the other contact
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+index 15342a47..7e6b64ba 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_0.hxx
+@@ -1161,7 +1161,8 @@ bool ChFi3d_CutOfAnEndCrossingPast(const TopOpeBRepDS_DataStructure&
+ //! (ChFi3d::IsTangentFaces), and the faces' normals at V, at the end of E
+ //! there, are within that function's tenth of a radian (mitcad#6382). A
+ //! rounding of E stops at V though the faces go on as they are: no face at V
+-//! can close it. theAngle: the angle between the normals.
++//! can close it (a chamfer is closed by its end section, mitcad#6388).
++//! theAngle: the angle between the normals.
+ bool ChFi3d_FacesRunOnTangentAt(const TopoDS_Vertex& V,
+                                 const TopoDS_Edge&   E,
+                                 const ChFiDS_Map&    EFMap,
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+index 318020b6..9029ec98 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_1.cxx
+@@ -1427,11 +1427,14 @@ void ChFi3d_Builder::PerformExtremity(const occ::handle<ChFiDS_Spine>& Spine)
+     // them, and no face at V could cut it. The corner puts the end at V,
+     // ChFi3d_ContactsOnEndVertex, mitcad#6382. The same where another face
+     // goes on smoothly from one of the two at V: the walk ran on past V onto
+-    // the edge between them, mitcad#7049.)
++    // the edge between them, mitcad#7049. A chamfer's walk ends at V too where
++    // only the two faces meet there, its section closed by its own plane,
++    // PerformCapAtEndSection, mitcad#6388.)
+     double anEndAngle = 0.;
+     if (sst == ChFiDS_BreakPoint && !Spine->IsTangencyExtremity(ii == 1)
+-        && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
+-        && ChFi3d_FacesRunOnSmoothlyAt(V, E[0], myEFMap, myVEMap, angular, anEndAngle))
++        && (!occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
++              ? ChFi3d_FacesRunOnSmoothlyAt(V, E[0], myEFMap, myVEMap, angular, anEndAngle)
++              : ChFi3d_FacesRunOnTangentAt(V, E[0], myEFMap, myVEMap, anEndAngle)))
+     {
+       Spine->SetTangencyExtremity(true, (ii == 1));
+     }
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+index f83ab192..5a95cdd1 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_6.cxx
+@@ -3952,16 +3952,22 @@ bool ChFi3d_Builder::ComputeData(occ::handle<ChFiDS_SurfData>&           Data,
+   // vertex, mitcad#6382. Where they are tangent at the vertex, the walk into
+   // the vanishing end goes as before. With another face going on smoothly
+   // from one of the two at the vertex, the end has the state of its three
+-  // edges, not that of a break, mitcad#7049.)
++  // edges, not that of a break, mitcad#7049. So does a chamfer's walk where
++  // only the two faces meet at the vertex, mitcad#6388.)
+   double anEndAngle = 0.;
+   if (!reverse && intl == 4 && !Spine.IsNull() && Spine->LastStatus() != ChFiDS_FreeBoundary
+-      && !occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
+-      && ChFi3d_FacesRunOnSmoothlyAt(Spine->LastVertex(),
+-                                     Spine->Edges(Spine->NbEdges()),
+-                                     myEFMap,
+-                                     myVEMap,
+-                                     angular,
+-                                     anEndAngle)
++      && (!occ::down_cast<ChFiDS_FilSpine>(Spine).IsNull()
++            ? ChFi3d_FacesRunOnSmoothlyAt(Spine->LastVertex(),
++                                          Spine->Edges(Spine->NbEdges()),
++                                          myEFMap,
++                                          myVEMap,
++                                          angular,
++                                          anEndAngle)
++            : ChFi3d_FacesRunOnTangentAt(Spine->LastVertex(),
++                                         Spine->Edges(Spine->NbEdges()),
++                                         myEFMap,
++                                         myVEMap,
++                                         anEndAngle))
+       && anEndAngle >= angular)
+   {
+     Target = SpLast;
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index dc7689c2..9ebd3e8f 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -5111,6 +5111,529 @@ bool ChFi3d_Builder::PerformCapAtTangentEndFace(const int Index)
+   return true;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_CrossesOnFace
++// purpose  : Whether two curves of the face on S cross, or run along each
++//           other, but at the points theShared (within theTol of them); on
++//           a periodic surface in any period of theirs.
++//=======================================================================
++
++static bool ChFi3d_CrossesOnFace(const occ::handle<Geom_Surface>&    S,
++                                 const occ::handle<Geom2d_Curve>&    A,
++                                 const double                        a0,
++                                 const double                        a1,
++                                 const occ::handle<Geom2d_Curve>&    B,
++                                 const double                        b0,
++                                 const double                        b1,
++                                 const NCollection_Sequence<gp_Pnt>& theShared,
++                                 const double                        theTol,
++                                 const double                        tol2d)
++{
++  if (A.IsNull() || B.IsNull() || a1 - a0 <= Precision::PConfusion() || b1 - b0 <= Precision::PConfusion())
++  {
++    return false;
++  }
++  const Geom2dAdaptor_Curve aCa(A, a0, a1);
++  const int                 nu = S->IsUPeriodic() ? 1 : 0, nv = S->IsVPeriodic() ? 1 : 0;
++  for (int iu = -nu; iu <= nu; iu++)
++  {
++    for (int iv = -nv; iv <= nv; iv++)
++    {
++      const gp_Vec2d aShift(iu == 0 ? 0. : iu * S->UPeriod(), iv == 0 ? 0. : iv * S->VPeriod());
++      const occ::handle<Geom2d_Curve> aMoved = occ::down_cast<Geom2d_Curve>(B->Translated(aShift));
++      Geom2dInt_GInter                anInter;
++      anInter.Perform(aCa, Geom2dAdaptor_Curve(aMoved, b0, b1), tol2d, Precision::PConfusion());
++      if (!anInter.IsDone())
++      {
++        continue;
++      }
++      if (anInter.NbSegments() > 0)
++      {
++        return true;
++      }
++      for (int i = 1; i <= anInter.NbPoints(); i++)
++      {
++        const gp_Pnt2d uv = anInter.Point(i).Value();
++        const gp_Pnt   aP = S->Value(uv.X(), uv.Y());
++        bool           isShared = false;
++        for (int k = 1; k <= theShared.Length() && !isShared; k++)
++        {
++          isShared = aP.Distance(theShared(k)) <= theTol;
++        }
++        if (!isShared)
++        {
++          return true;
++        }
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : EndSectionCapCrosses
++// purpose  : See the header (mitcad#6388).
++//=======================================================================
++
++bool ChFi3d_Builder::EndSectionCapCrosses(const occ::handle<ChFiDS_Stripe>& theCap)
++{
++  TopOpeBRepDS_DataStructure&        DStr  = myDS->ChangeDS();
++  const occ::handle<ChFiDS_SurfData> cap   = theCap->SetOfSurfData()->Value(1);
++  const double                       aNear = 10. * tolapp3d;
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_FaceInterference&  Fc = cap->Interference(s);
++    const int                       If = cap->Index(s);
++    const occ::handle<Geom_Surface> SF = BRep_Tool::Surface(TopoDS::Face(DStr.Shape(If)));
++    for (const occ::handle<ChFiDS_Stripe>& aStripe : myListStripe)
++    {
++      if (aStripe == theCap || myDroppedStripes.Contains(aStripe) || aStripe->SetOfSurfData().IsNull())
++      {
++        continue;
++      }
++      for (int k = 1; k <= aStripe->SetOfSurfData()->Length(); k++)
++      {
++        const occ::handle<ChFiDS_SurfData>& D = aStripe->SetOfSurfData()->Value(k);
++        for (int t = 1; t <= 2; t++)
++        {
++          if (D->Index(t) != If)
++          {
++            continue;
++          }
++          // (The cap's own points: its blend's contact ends at one.)
++          NCollection_Sequence<gp_Pnt> aShared;
++          for (const bool e : {true, false})
++          {
++            for (const bool g : {true, false})
++            {
++              if (cap->Vertex(e, s).Point().Distance(D->Vertex(g, t).Point()) <= aNear)
++              {
++                aShared.Append(cap->Vertex(e, s).Point());
++              }
++            }
++          }
++          const ChFiDS_FaceInterference& Fd = D->Interference(t);
++          if (ChFi3d_CrossesOnFace(SF,
++                                   Fc.PCurveOnFace(),
++                                   Fc.FirstParameter(),
++                                   Fc.LastParameter(),
++                                   Fd.PCurveOnFace(),
++                                   std::min(Fd.FirstParameter(), Fd.LastParameter()),
++                                   std::max(Fd.FirstParameter(), Fd.LastParameter()),
++                                   aShared,
++                                   aNear,
++                                   tol2d))
++          {
++            return true;
++          }
++        }
++      }
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : PerformCapAtEndSection
++// purpose  : A chamfer's end where its contour stopped at a vertex V though
++//           its two faces run on past it nearly tangent, no other face
++//           there (ChFi3d_FacesRunOnTangentAt, mitcad#6388). The walk ended
++//           at V (PerformExtremity, ComputeData): its last section, in the
++//           plane across the edge, is as wide as the two distances however
++//           small the angle, unlike a rounding's, which comes to nothing
++//           with it. That plane closes the end: a triangle (a corner
++//           stripe) from the section to V, along the plane's curves on the
++//           two faces, the edge going on from V.
++//=======================================================================
++
++bool ChFi3d_Builder::PerformCapAtEndSection(const int Index)
++{
++  if (myVDataMap(Index).Extent() != 1)
++  {
++    return false;
++  }
++  const TopoDS_Vertex              Vtx    = myVDataMap.FindKey(Index);
++  const occ::handle<ChFiDS_Stripe> stripe = myVDataMap(Index).First();
++  const occ::handle<ChFiDS_Spine>  spine  = stripe->Spine();
++  if (occ::down_cast<ChFiDS_ChamfSpine>(spine).IsNull() || spine->IsPeriodic())
++  {
++    return false;
++  }
++  int                sens     = 0;
++  const int          num      = ChFi3d_IndexOfSurfData(Vtx, stripe, sens);
++  const bool         isfirst  = (sens == 1);
++  const TopoDS_Edge& Arcspine = spine->Edges(isfirst ? 1 : spine->NbEdges());
++  double             anAngle  = 0.;
++  if (spine->Status(isfirst) != ChFiDS_BreakPoint
++      || !ChFi3d_FacesRunOnTangentAt(Vtx, Arcspine, myEFMap, myVEMap, anAngle) || anAngle < angular)
++  {
++    return false;
++  }
++  // From here on nothing else ends the chamfer: no face at V can cut it.
++  static const char* const aNoFit = "the chamfer's end section at a vertex its faces run on past does not fit on them";
++  static const char* const aRises = "the faces a chamfer's end section at a vertex they run on past lies on rise over it";
++  static const char* const aFlat  = "the chamfer's end section at a vertex its faces run on past is too flat to close";
++  TopOpeBRepDS_DataStructure&        DStr = myDS->ChangeDS();
++  const occ::handle<ChFiDS_SurfData> Fd   = stripe->SetOfSurfData()->Sequence().Value(num);
++  const double                       tolP = 10. * tolapp3d;
++  const gp_Pnt                       PV   = BRep_Tool::Pnt(Vtx);
++  if (Fd->Surf() <= 0 || Fd->IsOnCurve(1) || Fd->IsOnCurve(2) || Fd->Index(1) <= 0 || Fd->Index(2) <= 0)
++  {
++    throw Standard_Failure(aNoFit);
++  }
++  const occ::handle<Geom_Surface>& S = DStr.Surface(Fd->Surf()).Surface();
++  gp_Pnt                           P[2];
++  gp_Pnt2d                         uvS[2], uvF[2];
++  TopoDS_Face                      F[2];
++  for (int s = 1; s <= 2; s++)
++  {
++    const ChFiDS_CommonPoint&      CP = Fd->Vertex(isfirst, s);
++    const ChFiDS_FaceInterference& Fi = Fd->Interference(s);
++    const TopoDS_Shape&            aF = DStr.Shape(Fd->Index(s));
++    if (CP.IsOnArc() || CP.IsVertex() || Fi.PCurveOnSurf().IsNull() || Fi.PCurveOnFace().IsNull() || aF.IsNull()
++        || aF.ShapeType() != TopAbs_FACE)
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    P[s - 1]   = CP.Point();
++    F[s - 1]   = TopoDS::Face(aF);
++    uvS[s - 1] = Fi.PCurveOnSurf()->Value(Fi.Parameter(isfirst));
++    uvF[s - 1] = Fi.PCurveOnFace()->Value(Fi.Parameter(isfirst));
++  }
++  // The section lies across the edge at V: the walk came to its end there.
++  gp_Pnt aPe;
++  gp_Vec aTe;
++  BRepAdaptor_Curve(Arcspine).D1(BRep_Tool::Parameter(Vtx, Arcspine), aPe, aTe);
++  if (aTe.Magnitude() <= gp::Resolution())
++  {
++    throw Standard_Failure(aNoFit);
++  }
++  aTe.Normalize();
++  for (const gp_Pnt& aP : P)
++  {
++    if (std::abs(gp_Vec(PV, aP).Dot(aTe)) > 0.1 * PV.Distance(aP) + tolP)
++    {
++      throw Standard_Failure(aNoFit);
++    }
++  }
++  // The end section, an iso of the blend from its point on side 1 to side 2.
++  const bool isoU = std::abs(uvS[0].X() - uvS[1].X()) <= Precision::PConfusion();
++  const bool isoV = std::abs(uvS[0].Y() - uvS[1].Y()) <= Precision::PConfusion();
++  if (isoU == isoV)
++  {
++    throw Standard_Failure(aNoFit);
++  }
++  occ::handle<Geom_Curve> aIso = isoU ? S->UIso(uvS[0].X()) : S->VIso(uvS[0].Y());
++  double                  c0   = isoU ? uvS[0].Y() : uvS[0].X();
++  double                  c1   = isoU ? uvS[1].Y() : uvS[1].X();
++  gp_Dir2d                aIsoDir(isoU ? 0. : 1., isoU ? 1. : 0.);
++  if (c0 > c1)
++  {
++    c0      = aIso->ReversedParameter(c0);
++    c1      = aIso->ReversedParameter(c1);
++    aIso    = aIso->Reversed();
++    aIsoDir = aIsoDir.Reversed();
++  }
++  if (c1 - c0 <= Precision::PConfusion() || aIso->Value(c0).Distance(P[0]) > tolP
++      || aIso->Value(c1).Distance(P[1]) > tolP)
++  {
++    throw Standard_Failure(aNoFit);
++  }
++  // V's height over the section, d sin(a / 2) for the distance d: the
++  // triangle must be higher than what its curves and V are known to.
++  const gp_Vec aChord(P[0], P[1]);
++  if (aChord.Magnitude() <= tolP)
++  {
++    throw Standard_Failure(aFlat);
++  }
++  const gp_Lin aLine(P[0], gp_Dir(aChord));
++  const gp_Vec aUp(ElCLib::Value(ElCLib::Parameter(aLine, PV), aLine), PV);
++  if (aUp.Magnitude() <= std::max(2. * tolapp3d, 2. * BRep_Tool::Tolerance(Vtx)))
++  {
++    throw Standard_Failure(aFlat);
++  }
++  // The plane's normal to the outside: against the chamfer where it takes
++  // material away (V outside of its surface), on past V where it adds some.
++  // Its own normal is turned to it as the blend's is to the blend's outside
++  // (its normal at side 1's contact against that face's outward normal).
++  gp_Pnt p;
++  gp_Vec du, dv;
++  S->D1(uvS[0].X(), uvS[0].Y(), p, du, dv);
++  const gp_Vec              nS = du.Crossed(dv);
++  const BRepAdaptor_Surface BF(F[0], false);
++  BF.D1(uvF[0].X(), uvF[0].Y(), p, du, dv);
++  gp_Vec nF = du.Crossed(dv);
++  if (F[0].Orientation() == TopAbs_REVERSED)
++  {
++    nF.Reverse();
++  }
++  const bool blendOut = nS.Dot(nF) > 0.;
++  // (Whether the edge is convex at V, from its faces there: side 2 leaves V
++  // to the inside of side 1's face. V lies outside of the section then, else
++  // inside: not where the faces bulge so far that they rise over it whole.)
++  gp_Vec nV[2];
++  for (int s = 0; s < 2; s++)
++  {
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> pv = BRep_Tool::CurveOnSurface(Arcspine, F[s], f, l);
++    if (pv.IsNull())
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    const gp_Pnt2d uvV = pv->Value(BRep_Tool::Parameter(Vtx, Arcspine, F[s]));
++    BRepAdaptor_Surface(F[s], false).D1(uvV.X(), uvV.Y(), p, du, dv);
++    nV[s] = du.Crossed(dv);
++    if (F[s].Orientation() == TopAbs_REVERSED)
++    {
++      nV[s].Reverse();
++    }
++  }
++  gp_Vec aLeave = aChord.Crossed(aUp).Crossed(nV[1]);
++  if (aLeave.Dot(gp_Vec(PV, P[1])) < 0.)
++  {
++    aLeave.Reverse();
++  }
++  const bool isConvex = aLeave.Dot(nV[0]) < 0.;
++  if ((aUp.Dot(nF) > 0.) != isConvex)
++  {
++    throw Standard_Failure(aRises);
++  }
++  gp_Vec     aInto; // from the end into the chamfer
++  {
++    const ChFiDS_FaceInterference& Fi = Fd->Interference(1);
++    const double                   t0 = Fi.Parameter(isfirst), t1 = Fi.Parameter(!isfirst);
++    aInto = gp_Vec(P[0], DStr.Curve(Fi.LineIndex()).Curve()->Value(t0 + 0.01 * (t1 - t0)));
++  }
++  gp_Vec aOut = aChord.Crossed(aUp);
++  if ((aOut.Dot(aInto) > 0.) != isConvex)
++  {
++    aOut.Reverse();
++  }
++  const gp_Dir                           aCapN = blendOut ? gp_Dir(aOut) : gp_Dir(aOut.Reversed());
++  const gp_Pln                           aCapPln(gp_Ax3(PV, aCapN, gp_Dir(aChord)));
++  const occ::handle<Geom_Plane>          Scap = new Geom_Plane(aCapPln);
++  const auto                             onCap = [&aCapPln](const gp_Pnt& thePnt) {
++    double u = 0., v = 0.;
++    ElSLib::Parameters(aCapPln, thePnt, u, v);
++    return gp_Pnt2d(u, v);
++  };
++  // (The plane round the triangle, wider by half the section, for its curves
++  // on the faces.)
++  const gp_Pnt2d aP0 = onCap(P[0]), aP1 = onCap(P[1]);
++  const double   aW  = 0.5 * aChord.Magnitude();
++  const occ::handle<GeomAdaptor_Surface> HCap =
++    new GeomAdaptor_Surface(Scap,
++                            std::min(std::min(aP0.X(), aP1.X()), 0.) - aW,
++                            std::max(std::max(aP0.X(), aP1.X()), 0.) + aW,
++                            std::min(std::min(aP0.Y(), aP1.Y()), 0.) - aW,
++                            std::max(std::max(aP0.Y(), aP1.Y()), 0.) + aW);
++  double tolcut = tolapp3d;
++  for (int j = 0; j <= 8; j++)
++  {
++    const double d = aCapPln.Distance(aIso->Value(c0 + (c1 - c0) * (j / 8.)));
++    if (d > tolP)
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    tolcut = std::max(tolcut, d);
++  }
++  const occ::handle<Geom_Curve>   Ccut  = new Geom_TrimmedCurve(aIso, c0, c1);
++  const occ::handle<Geom2d_Curve> PcS   = new Geom2d_Line(gp_Pnt2d(uvS[0].XY() - aIsoDir.XY() * c0), aIsoDir);
++  const occ::handle<Geom2d_Curve> PcCap = GeomProjLib::Curve2d(Ccut, c0, c1, Scap);
++  if (PcCap.IsNull())
++  {
++    throw Standard_Failure(aNoFit);
++  }
++  // The plane's curves on the two faces, in the stripe's direction: from
++  // the section to V at the last end, from V to it at the first. Inside
++  // their face and across none of its edges.
++  occ::handle<Geom_Curve>   Cs[2];
++  occ::handle<Geom2d_Curve> PcF[2], PcC[2];
++  double                    tols[2] = {tolapp3d, tolapp3d}, toCross[2] = {0., 0.};
++  NCollection_Sequence<gp_Pnt> aAtV;
++  aAtV.Append(PV);
++  const double aNearV = std::max(tolP, BRep_Tool::Tolerance(Vtx));
++  for (int s = 0; s < 2; s++)
++  {
++    TopoDS_Face FF = F[s];
++    FF.Orientation(TopAbs_FORWARD);
++    double                          f = 0., l = 0.;
++    const occ::handle<Geom2d_Curve> pv = BRep_Tool::CurveOnSurface(Arcspine, FF, f, l);
++    if (pv.IsNull())
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    const occ::handle<Geom_Surface> SF  = BRep_Tool::Surface(FF);
++    gp_Pnt2d                        uvV = pv->Value(BRep_Tool::Parameter(Vtx, Arcspine, FF));
++    if (SF->IsUPeriodic())
++    {
++      uvV.SetX(ElCLib::InPeriod(uvV.X(), uvF[s].X() - 0.5 * SF->UPeriod(), uvF[s].X() + 0.5 * SF->UPeriod()));
++    }
++    if (SF->IsVPeriodic())
++    {
++      uvV.SetY(ElCLib::InPeriod(uvV.Y(), uvF[s].Y() - 0.5 * SF->VPeriod(), uvF[s].Y() + 0.5 * SF->VPeriod()));
++    }
++    const gp_Pnt2d             a = isfirst ? uvV : uvF[s], b = isfirst ? uvF[s] : uvV;
++    const gp_Pnt2d             ac = onCap(isfirst ? PV : P[s]), bc = onCap(isfirst ? P[s] : PV);
++    NCollection_Array1<double> Pd(1, 4), Pf(1, 4);
++    Pd(1) = a.X();
++    Pd(2) = a.Y();
++    Pd(3) = ac.X();
++    Pd(4) = ac.Y();
++    Pf(1) = b.X();
++    Pf(2) = b.Y();
++    Pf(3) = bc.X();
++    Pf(4) = bc.Y();
++    if (!ChFi3d_ComputeCurves(new GeomAdaptor_Surface(SF),
++                              HCap,
++                              Pd,
++                              Pf,
++                              Cs[s],
++                              PcF[s],
++                              PcC[s],
++                              tolapp3d,
++                              tol2d,
++                              tols[s],
++                              false)
++        || Cs[s].IsNull() || PcF[s].IsNull() || PcC[s].IsNull())
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    const double w0 = Cs[s]->FirstParameter(), w1 = Cs[s]->LastParameter();
++    if (Cs[s]->Value(w0).Distance(isfirst ? PV : P[s]) > aNearV
++        || Cs[s]->Value(w1).Distance(isfirst ? P[s] : PV) > aNearV)
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    // The curve stays on V's side of the section from its contact on. Where
++    // the contact's own error makes them cross next to it, it is one point
++    // with that crossing (toCross); where the face rises over the section,
++    // the chamfer has no end there.
++    const gp_Pnt aS0 = aIso->Value(c0), aS1 = aIso->Value(c1);
++    const gp_Lin aCut(aS0, gp_Dir(gp_Vec(aS0, aS1)));
++    const gp_Dir aSide(aUp);
++    for (int j = 1; j < 200; j++)
++    {
++      const double x  = (j / 200.) * (j / 200.); // (closer together next to the contact)
++      const gp_Pnt aX = Cs[s]->Value(isfirst ? w1 - x * (w1 - w0) : w0 + x * (w1 - w0));
++      if (gp_Vec(ElCLib::Value(ElCLib::Parameter(aCut, aX), aCut), aX).Dot(gp_Vec(aSide)) <= 0.)
++      {
++        toCross[s] = aX.Distance(P[s]);
++      }
++    }
++    if (toCross[s] > 0.01 * P[s].Distance(PV))
++    {
++      throw Standard_Failure(aRises);
++    }
++    BRepClass_FaceClassifier aCl(FF, uvF[s], Precision::Confusion());
++    if (aCl.State() != TopAbs_IN)
++    {
++      throw Standard_Failure(aNoFit);
++    }
++    for (TopExp_Explorer ex(FF, TopAbs_EDGE); ex.More(); ex.Next())
++    {
++      double                          e0 = 0., e1 = 0.;
++      const occ::handle<Geom2d_Curve> pe = BRep_Tool::CurveOnSurface(TopoDS::Edge(ex.Current()), FF, e0, e1);
++      if (ChFi3d_CrossesOnFace(SF, PcF[s], w0, w1, pe, e0, e1, aAtV, aNearV, tol2d))
++      {
++        throw Standard_Failure(aNoFit);
++      }
++    }
++  }
++
++  // The data are complete: the stripe ends at its section, the cap added.
++  ChFiDS_CommonPoint CPV;
++  CPV.Reset();
++  CPV.SetVertex(Vtx);
++  CPV.SetPoint(PV);
++  CPV.SetTolerance(std::max(BRep_Tool::Tolerance(Vtx), std::max(tols[0], tols[1])));
++  CPV.SetParameter(Fd->Vertex(isfirst, 1).Parameter());
++  for (int s = 1; s <= 2; s++)
++  {
++    ChFiDS_CommonPoint& CP = Fd->ChangeVertex(isfirst, s);
++    CP.SetTolerance(std::max(CP.Tolerance(), 1.5 * toCross[s - 1]));
++  }
++  const int Icut = DStr.AddCurve(TopOpeBRepDS_Curve(Ccut, tolcut));
++  const int IA1  = ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 1), DStr);
++  const int IA2  = ChFi3d_IndexPointInDS(Fd->Vertex(isfirst, 2), DStr);
++  const int IV   = ChFi3d_IndexPointInDS(CPV, DStr);
++  stripe->SetCurve(Icut, isfirst);
++  stripe->SetParameters(isfirst, c0, c1);
++  stripe->SetIndexPoint(IA1, isfirst, 1);
++  stripe->SetIndexPoint(IA2, isfirst, 2);
++  stripe->ChangePCurve(isfirst) = PcS;
++  stripe->SetOrientation(TopAbs_FORWARD, isfirst);
++  spine->SetStatus(ChFiDS_FreeBoundary, isfirst);
++
++  occ::handle<ChFiDS_Stripe> corner = new ChFiDS_Stripe();
++  corner->ChangeSetOfSurfData()     = new NCollection_HSequence<occ::handle<ChFiDS_SurfData>>();
++  occ::handle<ChFiDS_SurfData> cap  = new ChFiDS_SurfData();
++  corner->ChangeSetOfSurfData()->Append(cap);
++  const int Icap = DStr.AddSurface(TopOpeBRepDS_Surface(Scap, tolapp3d));
++  cap->ChangeSurf(Icap);
++  cap->ChangeIndexOfS1(Fd->IndexOfS1());
++  cap->ChangeIndexOfS2(Fd->IndexOfS2());
++  cap->ChangeOrientation() = Fd->Orientation();
++  for (int s = 1; s <= 2; s++)
++  {
++    const int                Ic = DStr.AddCurve(TopOpeBRepDS_Curve(Cs[s - 1], tols[s - 1]));
++    ChFiDS_FaceInterference& FI = cap->ChangeInterference(s);
++    FI.SetInterference(Ic, Fd->Interference(s).Transition(), PcF[s - 1], PcC[s - 1]);
++    FI.SetFirstParameter(Cs[s - 1]->FirstParameter());
++    FI.SetLastParameter(Cs[s - 1]->LastParameter());
++    cap->ChangeVertex(!isfirst, s) = Fd->Vertex(isfirst, s);
++    cap->ChangeVertex(isfirst, s)  = CPV;
++  }
++  {
++    // The spine's edge goes from V on (as at an end section at the vertex,
++    // ChFi3d_CapAtEndSection).
++    const int          IArcspine = DStr.AddShape(Arcspine);
++    TopAbs_Orientation OVtx      = TopAbs_FORWARD;
++    for (TopExp_Explorer ex(Arcspine.Oriented(TopAbs_FORWARD), TopAbs_VERTEX); ex.More(); ex.Next())
++    {
++      if (Vtx.IsSame(ex.Current()))
++      {
++        OVtx = ex.Current().Orientation();
++        break;
++      }
++    }
++    DStr.ChangeShapeInterferences(IArcspine)
++      .Append(ChFi3d_FilVertexInDS(TopAbs::Reverse(OVtx), IArcspine, IV, BRep_Tool::Parameter(Vtx, Arcspine)));
++  }
++  if (isfirst)
++  {
++    corner->ChangeLastCurve(Icut);
++    corner->ChangeLastParameters(c0, c1);
++    corner->ChangeLastPCurve() = PcCap;
++    corner->LastPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexLastPointOnS1(IA1);
++    corner->ChangeIndexLastPointOnS2(IA2);
++    corner->ChangeIndexFirstPointOnS1(IV);
++    corner->ChangeIndexFirstPointOnS2(IV);
++  }
++  else
++  {
++    corner->ChangeFirstCurve(Icut);
++    corner->ChangeFirstParameters(c0, c1);
++    corner->ChangeFirstPCurve() = PcCap;
++    corner->FirstPCurveOrientation(TopAbs_FORWARD);
++    corner->ChangeIndexFirstPointOnS1(IA1);
++    corner->ChangeIndexFirstPointOnS2(IA2);
++    corner->ChangeIndexLastPointOnS1(IV);
++    corner->ChangeIndexLastPointOnS2(IV);
++  }
++  corner->SetSolidIndex(stripe->SolidIndex());
++  // (The plane's face is generated by V.)
++  if (!myEVIMap.IsBound(Vtx))
++  {
++    myEVIMap.Bind(Vtx, NCollection_List<int>());
++  }
++  myEVIMap.ChangeFind(Vtx).Append(Icap);
++  myListStripe.Append(corner);
++  myEndSectionCaps.Append(corner);
++  return true;
++}
++
+ //=======================================================================
+ // function : ChFi3d_PlaneOf
+ // purpose  : Face F's plane and its outward normal N; false where F is not

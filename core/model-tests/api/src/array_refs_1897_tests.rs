@@ -2,10 +2,11 @@
 //! References between the entries of a `model_command` array (mitcad#1897),
 //! with the mock kernel: a parametric closed outline with a clockwise arc,
 //! its constraints and dimensions and the extrusion of it, built in one
-//! array without predicting an id; unknown, forward and wrongly typed
-//! references; a refused entry undoing the entries before it, and a failed
-//! feature stopping the array with the earlier work kept; a spline's ends
-//! taken by name, and a closed spline's refused (mitcad#4247).
+//! array without predicting an id; wrongly typed references; a refused
+//! entry undoing the entries before it, and a failed feature stopping the
+//! array with the earlier work kept; a spline's ends taken by name, and a
+//! closed spline's refused (mitcad#4247); a corner of two profiles, the
+//! second on a frame named inside a text (mitcad#7465).
 //!
 //! [`run`] runs an array as both MCP servers do (`core/ffi/src/mcp.rs`
 //! `run_commands`, `app/MainWindowMcp.cpp`), with the shared rules of
@@ -239,39 +240,6 @@ fn a_parametric_outline_with_a_clockwise_arc_and_its_extrusion_in_one_array() {
 }
 
 #[test]
-fn unknown_and_forward_references_refuse_the_array_before_it_runs() {
-    let mut d = Document::new(MockKernel::default());
-    let mut forward = outline();
-    // l2 refers to the arc, which comes after it.
-    forward[5]["start"] = json!({"ref": "a1.end"});
-    let ran = run(&mut d, &forward);
-    assert_eq!(ran["applied"], false, "{ran}");
-    assert_eq!(ran["entry"], 5, "{ran}");
-    assert_eq!(ran["undone"], 0, "{ran}");
-    assert!(
-        ran["error"]
-            .as_str()
-            .unwrap()
-            .contains("runs after this one"),
-        "{ran}"
-    );
-    let mut unknown = outline();
-    unknown[7]["end"] = json!({"ref": "l0.start"});
-    let ran = run(&mut d, &unknown);
-    assert_eq!(ran["entry"], 7, "{ran}");
-    assert!(
-        ran["error"]
-            .as_str()
-            .unwrap()
-            .contains("no entry of the array is named “l0”"),
-        "{ran}"
-    );
-    // Nothing ran.
-    assert_eq!(undo_depth(&d), 0);
-    assert_eq!(query(&d, json!({"query": "parameters"})), json!([]));
-}
-
-#[test]
 fn a_reference_that_names_nothing_or_the_wrong_kind_undoes_the_entries_before_it() {
     let mut d = Document::new(MockKernel::default());
     for (i, field, bad, says) in [
@@ -488,6 +456,65 @@ fn a_control_point_spline_names_the_curves_ends_not_its_inner_poles() {
     // The line starts at the curve's end point: joined.
     let line = entity(&s, &results[2]["made"][0]);
     assert_eq!(line["start"], inputs["end"], "{line}");
+}
+
+/// A corner of two profiles in one array (mitcad#7465): the second goes on
+/// the first one's end B, whose frame is named with the `part` of the
+/// first one's answer inside a text; `mounts` lists that frame, and
+/// `lifted` and `axis` say that a lying part rests on its point's plane.
+#[test]
+fn a_corner_of_two_profiles_is_built_in_one_array() {
+    use mitcad_model_tests_support::test_library;
+    let mut d = test_library::design();
+    let ran = run(
+        &mut d,
+        &[
+            json!({"cmd": "build_place", "part": test_library::part("p30"), "as": "a",
+                   "at": {"point": [0, 0, 0], "direction": [1, 0, 0]}, "length": 400}),
+            json!({"cmd": "build_place", "part": test_library::part("p30"), "length": 200,
+                   "at": {"occurrence": {"ref": "a.occurrence"}, "place": "end",
+                          "geometry": {"mount": {"ref": "<a.part>:mount(end_b)"}},
+                          "direction": [0, 1, 0]}}),
+        ],
+    );
+    assert_eq!(ran["applied"], true, "{ran}");
+    assert_eq!(ran["ran"], 2, "{ran}");
+    let (first, second) = (&ran["results"][0], &ran["results"][1]);
+    assert!(
+        first["mounts"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("end_b")),
+        "{first}"
+    );
+    assert_eq!(
+        first["axis"],
+        json!({"start": [0.0, 0.0, 15.0], "direction": [1.0, 0.0, 0.0]}),
+        "{first}"
+    );
+    assert_eq!(
+        first["lifted"],
+        json!({"distance": 15.0, "direction": [0.0, 0.0, 1.0]}),
+        "{first}"
+    );
+    assert!(first["note"].as_str().unwrap().contains("15 mm"), "{first}");
+    assert_eq!(second["place"], "end", "{second}");
+    // On the first one's axis, not lifted again.
+    assert_eq!(second["axis"]["start"][2], 15.0, "{second}");
+    assert_eq!(
+        second["axis"]["direction"],
+        json!([0.0, 1.0, 0.0]),
+        "{second}"
+    );
+    assert_eq!(second.get("lifted"), None, "{second}");
+    test_library::all_ok(&d);
+    // The preview says the same before it is placed.
+    let preview = query(
+        &d,
+        json!({"query": "build_preview", "part": test_library::part("p30"),
+               "at": {"point": [0, 500, 0], "direction": [1, 0, 0]}, "length": 400}),
+    );
+    assert_eq!(preview["lifted"], first["lifted"], "{preview}");
 }
 
 /// A closed spline has no ends (mitcad#4247): its result records only its

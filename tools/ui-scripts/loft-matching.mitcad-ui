@@ -16,9 +16,7 @@
 #      lines. Section Sketches opens Sketch4 from the panel; Finish Sketch
 #      brings the panel back with its inputs, and OK adds the loft along the
 #      Centerline.
-# Run by tools/ui-loft-matching-test.sh (Linux),
-# tools/ui-windows-loft-matching-test.ps1 (Windows) and
-# tools/ui-macos-loft-matching-test.sh (macOS).
+# Run by tools/ui-loft-matching-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.iso

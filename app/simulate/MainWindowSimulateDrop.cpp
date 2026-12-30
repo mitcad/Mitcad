@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Drop studies in the Simulate workspace (mitcad#7011,
 // app/command-notes/drop.md; core/model-api/src/reference/simulation.md
-// "Simulation studies: drop"):
+// "Simulation: drop"):
 //
 // - Drop Test: the bodies' fall on a hard floor or a hard ball's knock, how hard,
 //   what hits first or the way down, the friction, the time solved and mass

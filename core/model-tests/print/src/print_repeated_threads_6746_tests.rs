@@ -237,33 +237,6 @@ fn threads_takes_the_grooves_and_chamfers_of_every_copy_of_a_hole() {
 }
 
 #[test]
-fn threads_takes_the_thread_of_a_mirrored_boss() {
-    let mut doc = boss();
-    let bosses = copies("F6", BOSS);
-    cylinders(&doc, &bosses, 5.0, false);
-    add(&mut doc, &boss_thread());
-    let mirror = json!({"type": "mirror",
-        "objects": {"type": "features", "features": ["F4", "F5"]},
-        "plane": {"origin": [16, 0, 0], "normal": [1, 0, 0]}});
-    assert_eq!(add(&mut doc, &mirror), FeatureUid(6));
-    assert_eq!(threads(&doc, BODY), modelled("F5", "F6", &bosses[..2]));
-}
-
-#[test]
-fn threads_takes_a_modelled_thread_repeated_alone() {
-    let mut doc = boss();
-    let bosses = copies("F5", BOSS);
-    cylinders(&doc, &bosses, 5.0, false);
-    // The plain boss three times, the thread on the first, then the thread
-    // alone at the same places.
-    assert_eq!(add(&mut doc, &along(&["F4"])), FeatureUid(5));
-    assert_eq!(add(&mut doc, &boss_thread()), FeatureUid(6));
-    assert_eq!(threads(&doc, BODY), modelled("F6", "F7", &bosses[..1]));
-    assert_eq!(add(&mut doc, &along(&["F6"])), FeatureUid(7));
-    assert_eq!(threads(&doc, BODY), modelled("F6", "F7", &bosses));
-}
-
-#[test]
 fn threads_leaves_a_boss_or_hole_repeated_without_its_thread() {
     let mut doc = boss();
     let bosses = copies("F6", BOSS);

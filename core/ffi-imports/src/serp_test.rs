@@ -79,6 +79,7 @@ pub fn serp_write_test_file(path: &str, test_case: &str) -> Result<(), ApiError>
             patches: &patches,
             closed: false,
             tolerance: 1e-6,
+            flat_as_planes: false,
         })
         .map_err(failed)?;
     // A placed block is a compound of the block's shapes, moved.

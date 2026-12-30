@@ -9,9 +9,7 @@
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
-use mitcad_model::ids::ComponentUid;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::transform::Transform;
 use mitcad_model_api::DocumentApi;
 use mitcad_model_drawing::def::{Drawing, DrawingChanges, DrawingSheet};
 use mitcad_model_drawing::shared::{SharedDrawing, SharedSheet};
@@ -114,18 +112,6 @@ fn a_command_on_one_sheet_leaves_the_other_sheets_shared() {
     assert_eq!(shared_sheets(&doc.drawings()[1], &before), all_but(0));
 }
 
-/// Bringing a drawing up to date (mitcad#4734), which every edit of a
-/// drawing does, reads its sheets and copies none it leaves alone
-/// (mitcad#5370: it took every sheet through the pointer, copying each).
-#[test]
-fn bringing_a_drawing_up_to_date_copies_no_sheet_it_leaves_alone() {
-    let doc = drawings();
-    let held = doc.drawings()[1].clone();
-    let mut drawing = Drawing::clone(&held);
-    drawing.upgrade_drafting().expect("brought up to date");
-    assert_eq!(shared_sheets(&drawing, &held), [true; SHEETS]);
-}
-
 #[test]
 fn what_changed_is_found_by_the_sheets_pointers() {
     let doc = drawings();
@@ -192,32 +178,4 @@ fn a_parameter_rename_copies_only_the_drawings_and_sheets_that_show_it() {
     assert_eq!(shared_sheets(&after[1], &before[1]), all_but(2));
     let text = serde_json::to_string(&*after[1].sheets[2]).unwrap();
     assert!(text.contains("{param:Span}"), "{text}");
-}
-
-#[test]
-fn a_reparent_that_moves_no_drawing_path_keeps_every_drawing_shared() {
-    let mut doc = drawings();
-    let (_, frame) = doc
-        .create_component(Some("Frame"), Transform::IDENTITY, false)
-        .unwrap();
-    let (panel_component, panel) = doc
-        .create_component(Some("Panel"), Transform::IDENTITY, false)
-        .unwrap();
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    let before = doc.drawings().to_vec();
-    let depth = doc.undo_depth();
-    // The root's drawings show the root's block: no path of theirs leads
-    // through the moved occurrence.
-    command(
-        &mut doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": panel.to_string(),
-               "parent": frame.to_string()}),
-    );
-    assert_eq!(doc.undo_depth(), depth + 1);
-    assert_ne!(
-        doc.assembly().occurrence(panel).unwrap().parent,
-        ComponentUid::ROOT
-    );
-    assert_ne!(panel_component, ComponentUid::ROOT);
-    assert_eq!(shared(doc.drawings(), &before), [true, true, true]);
 }

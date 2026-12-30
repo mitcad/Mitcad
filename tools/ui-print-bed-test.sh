@@ -54,7 +54,7 @@ source "$(dirname "$0")/ui-test-lib.sh"
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-print-bed.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-print-bed.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 FILE=$WORK/plate.mitcad
 GONE=$WORK/gone.mitcad

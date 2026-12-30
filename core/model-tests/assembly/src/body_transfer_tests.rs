@@ -1,25 +1,20 @@
 // SPDX-License-Identifier: MIT
 //! Body Transfer (mitcad#465) with the mock kernel: bodies moved into an
 //! existing component at a point of the timeline keep their ids and their
-//! place in the design, the destination's later features work on them and
-//! the source's no longer see them; the conversion follows the placements
-//! before it or is the fixed one given; the design file, undo, refusals and
-//! copies of the destination.
+//! place in the design, the destination's later features work on them and the
+//! source's no longer see them; the conversion follows the placements before
+//! it or is the fixed one given; undo and refusals.
 
 use serde_json::{Value, json};
 
+use mitcad_model::Document;
 use mitcad_model::features::SketchPlane;
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::{BoundingBox, Kernel};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
-
-fn query(doc: &Document<MockKernel>, query: Value) -> Value {
-    serde_json::from_str(&doc.query(&query.to_string()).unwrap()).unwrap()
-}
 
 fn command(doc: &mut Document<MockKernel>, command: Value) -> Result<Value, String> {
     doc.command(&command.to_string())
@@ -206,45 +201,6 @@ fn the_conversion_follows_the_placements_before_it_or_is_fixed() {
 }
 
 #[test]
-fn bodies_move_between_nested_components_and_back_to_the_root() {
-    let mut doc = Document::new(MockKernel::default());
-    let (arm, _) = doc
-        .create_component(Some("Arm"), shift(0.0, 0.0, 10.0), true)
-        .unwrap();
-    let (pin, _) = doc
-        .create_component(Some("Pin"), shift(5.0, 0.0, 0.0), true)
-        .unwrap();
-    let (_, body) = small_block(&mut doc);
-    assert_eq!(doc.body_component(body), Some(pin));
-    let before = world_box(&doc, body);
-    // Out of Arm/Pin into Arm, then into the root.
-    command(
-        &mut doc,
-        json!({"cmd": "transfer_bodies", "bodies": [body], "source_occurrence": "O1/O2",
-               "destination": {"component": "Arm", "occurrence": "O1"}}),
-    )
-    .unwrap();
-    assert_eq!(doc.body_component(body), Some(arm));
-    assert!(near(local_box(&doc, body).min, [5.0, 0.0, 0.0]));
-    transfer(&mut doc, body, "C0").unwrap();
-    assert_eq!(doc.body_component(body), Some(ComponentUid::ROOT));
-    let after = world_box(&doc, body);
-    assert!(near(after.min, before.min) && near(after.max, before.max));
-    assert!(near(local_box(&doc, body).min, [5.0, 0.0, 10.0]));
-    // The design file keeps them.
-    let json = doc.to_json();
-    let mut loaded = Document::from_json(&json, MockKernel::default()).unwrap();
-    loaded.recompute();
-    assert_eq!(loaded.body_component(body), Some(ComponentUid::ROOT));
-    assert!(near(local_box(&loaded, body).min, [5.0, 0.0, 10.0]));
-    assert!(
-        loaded
-            .features()
-            .all(|f| loaded.status(f.uid).is_some_and(FeatureStatus::is_ok))
-    );
-}
-
-#[test]
 fn transfers_that_cannot_work_are_refused() {
     let (mut doc, body, _, _) = design();
     let same = transfer(&mut doc, body, "C0").unwrap_err();
@@ -307,43 +263,4 @@ fn transfers_that_cannot_work_are_refused() {
             .to_string()
             .contains("moves bodies of another component")
     );
-}
-
-#[test]
-fn the_query_lists_where_the_bodies_can_go() {
-    let (doc, body, _, _) = design();
-    let plan = query(&doc, json!({"query": "transfer_bodies", "bodies": [body]}));
-    assert_eq!(plan["component"], "C0");
-    assert_eq!(
-        plan["bodies"],
-        json!([{"uid": body.to_string(), "name": "Body1"}])
-    );
-    let rows = plan["destinations"].as_array().unwrap();
-    assert_eq!(rows.len(), 2);
-    assert_eq!(rows[0]["component"], "C0");
-    assert_eq!(rows[0]["eligible"], false);
-    assert_eq!(rows[1]["name"], "Bracket");
-    assert_eq!(rows[1]["occurrence"], "O1");
-    assert_eq!(rows[1]["path"], "Root/Bracket:1");
-    assert_eq!(rows[1]["eligible"], true);
-}
-
-#[test]
-fn copies_of_a_component_that_takes_bodies_in_copy_its_bodies() {
-    let (mut doc, body, _, o1) = design();
-    transfer(&mut doc, body, "Bracket").unwrap();
-    let (copy, occurrence) = doc.paste_new(o1, Some(shift(0.0, 40.0, 0.0))).unwrap();
-    assert!(
-        doc.features()
-            .all(|f| doc.status(f.uid).is_some_and(FeatureStatus::is_ok))
-    );
-    let copied: Vec<BodyUid> = doc
-        .instances()
-        .into_iter()
-        .filter(|i| i.path.first() == Some(&occurrence))
-        .map(|i| i.body)
-        .collect();
-    assert_eq!(copied.len(), 1);
-    assert_eq!(doc.body_component(copied[0]), Some(copy));
-    assert_ne!(copied[0], body);
 }

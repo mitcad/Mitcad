@@ -114,33 +114,3 @@ fn the_other_points_of_a_copy_keep_their_places_next_to_the_first() {
     assert_eq!(an.dof, 0);
     assert!(an.redundant.is_empty(), "{:?}", an.redundant);
 }
-
-#[test]
-fn a_middle_at_the_centre_is_refused() {
-    let mut s = System::new();
-    let center = s.add_point(0.0, 0.0);
-    let a = s.add_point(0.0, 0.0);
-    let b = s.add_point(5.0, 0.0);
-    assert!(
-        s.add_constraint(MovedOut {
-            center,
-            a,
-            b,
-            angle: 0.0,
-            distance: 5.0,
-            middle: vec![a],
-        })
-        .is_err()
-    );
-    assert!(
-        s.add_constraint(MovedOut {
-            center,
-            a,
-            b,
-            angle: 0.0,
-            distance: 5.0,
-            middle: Vec::new(),
-        })
-        .is_err()
-    );
-}

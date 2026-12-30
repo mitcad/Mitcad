@@ -8,9 +8,12 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 use mitcad_mcp::{Backend, LiveSession, TimelineMode, ToolResult, Vocabulary};
-use mitcad_model::{BlobStore, Sha256};
+use mitcad_model::features::{Continuity, FilletSizeDef};
+use mitcad_model::kernel::Kernel;
+use mitcad_model::{BlobStore, FeatureDef, FeatureUid, Sha256};
 use mitcad_model_api::classes::{self, ApiClass};
 use serde_json::{Map, Value, json};
 
@@ -47,6 +50,29 @@ const MAX_BLOB_BYTES: u64 = 256 * 1024 * 1024;
 /// The most edges or faces of a failed fillet or chamfer that MCP tries
 /// one at a time to say which fail (mitcad#1587).
 const MAX_ALONE: usize = 100;
+
+/// How long a `model_command` may have taken for a failed fillet's edges
+/// still to be tried one at a time (mitcad#7909): the command itself and
+/// the tries so far. A fillet that took this long to fail takes as long
+/// again for its edges, and the client waits for all of it.
+const ALONE_BUDGET: Duration = Duration::from_secs(5);
+
+/// The time of a request that tries a failed fillet's edges one at a time.
+struct AloneTime {
+    /// What the request had taken when the tries began.
+    before: Duration,
+    start: Instant,
+    /// Whether an edge was tried, in a preview that is there still.
+    previewed: bool,
+}
+
+impl AloneTime {
+    fn is_spent(&self) -> bool {
+        // (Longer on a slower machine's tests, as the kernel's own limit.)
+        let budget = ALONE_BUDGET * mitcad_model::abandon::test_time_scale();
+        self.before.saturating_add(self.start.elapsed()) >= budget
+    }
+}
 
 /// A pure edit plan: the UI retains consent, policy, backups and atomic writes.
 pub fn plan_codex_mcp_config(
@@ -191,9 +217,13 @@ pub fn new_live_mcp_session() -> Box<LiveMcpSession> {
 
 /// The names MCP permits (mitcad#714), by their classes: what
 /// `model_reference` lists and an unknown name's error names.
+/// Without the unfinished features the program hides (mitcad#7998).
 fn vocabulary() -> &'static Vocabulary {
     static NAMES: OnceLock<Vocabulary> = OnceLock::new();
-    NAMES.get_or_init(|| {
+    static WITHOUT_HIDDEN: OnceLock<Vocabulary> = OnceLock::new();
+    let hides = mitcad_model::unfinished::hidden().next().is_some();
+    let names = if hides { &WITHOUT_HIDDEN } else { &NAMES };
+    names.get_or_init(|| {
         let owned = |names: &[&str]| -> Vec<String> {
             names.iter().map(|name| (*name).to_owned()).collect()
         };
@@ -337,6 +367,9 @@ pub fn validate_mcp_query(
             .map_err(crate::ApiError);
     }
     validate_query(&request).map_err(crate::ApiError)?;
+    // The first faces or edges of a body of many (mitcad#7465).
+    let mut request = request;
+    mitcad_mcp::long_lists::bound(&mut request);
     // The live documents read library parts with the process's resolver.
     library_installed(
         &request,
@@ -379,6 +412,10 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
     }
     // The form of a command when its name is missing (mitcad#714).
     let kind = string(request, "cmd").map_err(|_| mitcad_mcp::missing_name(request, "cmd"))?;
+    // An unfinished feature's (mitcad#7998), while the program hides it.
+    if let Some(why) = mitcad_model_api::unfinished::refused_name(kind) {
+        return Err(why);
+    }
     if print_libraries && mitcad_mcp::print_library::command_uses(request) {
         return Ok(());
     }
@@ -408,6 +445,21 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
         Some(ApiClass::FileIo) if kind == "insert_component" => {
             return Err("command insert_component is not available through MCP with path, base, copy_into_project or parts: it would read a design file; insert a component of a library installed in MitCad with library ({\"id\", \"rev\", \"component\"}) instead".to_owned());
         }
+        Some(ApiClass::FileIo) if kind == "replace_component" => {
+            return Err("command replace_component is not available through MCP with path or base: it would read a design file; replace with a component of a library installed in MitCad (library: {\"id\", \"rev\", \"component\"}) or with another component of the design (with) instead".to_owned());
+        }
+        // A part of neither the design nor an installed library
+        // (mitcad#7465).
+        Some(_)
+            if matches!(
+                kind,
+                "build_place" | "build_connect" | "build_panel" | "build_swap_fasteners"
+            ) =>
+        {
+            return Err(format!(
+                "command {kind} is not available through MCP with this part: give part.source, a source of the design, or part.library and part.component, a component of a library installed in MitCad"
+            ));
+        }
         Some(class) => {
             return Err(format!(
                 "command {} is not available through MCP: it is a {} command; use document_save or model_export for output",
@@ -415,7 +467,7 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
                 class.name()
             ));
         }
-        // With the commands MCP permits (mitcad#714).
+        // With the nearest commands MCP permits (mitcad#714).
         None => return Err(mitcad_mcp::unknown_command(kind, vocabulary())),
     }
     if matches!(kind, "add_feature" | "edit_feature") {
@@ -428,6 +480,10 @@ fn validate_command_with(request: &Value, print_libraries: bool) -> Result<(), S
                 "feature type {} is not available through MCP",
                 mitcad_mcp::echoed(feature)
             ));
+        }
+        // A type the API lacks, with the nearest ones (mitcad#7465).
+        if !vocabulary().features.iter().any(|known| known == feature) {
+            return Err(mitcad_mcp::unknown_feature_type(feature, vocabulary()));
         }
     }
     Ok(())
@@ -585,8 +641,15 @@ impl Document {
     /// each is tried on its own in a preview, and the failed feature's
     /// `error` says which fail and how many succeed, its entry lists them
     /// in `alone`. MCP only; the application's own error text is
-    /// unchanged. A result without such a feature comes back as it was.
-    pub fn mcp_diagnose_dressups(&mut self, result: &str) -> Result<String, crate::ApiError> {
+    /// unchanged. A result without such a feature comes back as it was, and
+    /// so does one whose tries were not all made (mitcad#7909): the geometry
+    /// kernel gave the fillet or an edge's try up at its time limit, or the
+    /// request, which had taken `spent_ms` before, spent [`ALONE_BUDGET`].
+    pub fn mcp_diagnose_dressups(
+        &mut self,
+        result: &str,
+        spent_ms: u64,
+    ) -> Result<String, crate::ApiError> {
         let mut value: Value = serde_json::from_str(result)
             .map_err(|error| crate::ApiError(format!("invalid MCP result JSON: {error}")))?;
         let failed: Vec<String> = value
@@ -595,18 +658,40 @@ impl Document {
             .into_iter()
             .flatten()
             .filter(|f| f["edited"] == true)
+            .filter(|f| {
+                !f["error"]
+                    .as_str()
+                    .is_some_and(mitcad_model::abandon::says_time_limit)
+            })
             .filter_map(|f| f["uid"].as_str().map(str::to_owned))
             .collect();
+        let mut time = AloneTime {
+            before: Duration::from_millis(spent_ms),
+            start: Instant::now(),
+            previewed: false,
+        };
         let mut found = Vec::new();
+        let mut refused = None;
         for uid in failed {
-            if let Some(alone) = self.dressup_alone(&uid)? {
-                found.push((uid, alone));
+            match self.dressup_alone(&uid, &mut time) {
+                Ok(Some(alone)) => found.push((uid, alone)),
+                Ok(None) => {}
+                Err(error) => {
+                    refused = Some(error);
+                    break;
+                }
             }
+        }
+        // (However the tries ended.)
+        if time.previewed {
+            self.clear_preview();
+        }
+        if let Some(error) = refused {
+            return Err(error);
         }
         if found.is_empty() {
             return Ok(result.to_owned());
         }
-        self.clear_preview();
         if let Some(entries) = value
             .pointer_mut("/result/failed_features")
             .and_then(Value::as_array_mut)
@@ -647,8 +732,18 @@ impl Document {
 
     /// Which edges (or faces) of a failed fillet or chamfer fail alone:
     /// `{"fail": [names], "succeed": count}`, or None for another feature,
-    /// one with fewer than two or more than [`MAX_ALONE`] of them.
-    fn dressup_alone(&mut self, uid: &str) -> Result<Option<Value>, crate::ApiError> {
+    /// one with fewer than two or more than [`MAX_ALONE`] of them, one that
+    /// is the same fillet with any one of them
+    /// ([`Self::same_fillet_of_any_edge`]), and one whose tries were not all
+    /// made in `time` or within the kernel's limit.
+    fn dressup_alone(
+        &mut self,
+        uid: &str,
+        time: &mut AloneTime,
+    ) -> Result<Option<Value>, crate::ApiError> {
+        if time.is_spent() {
+            return Ok(None);
+        }
         let feature: Value = serde_json::from_str(
             &self.query(&json!({"query": "feature", "uid": uid}).to_string())?,
         )
@@ -676,12 +771,15 @@ impl Document {
                 }
             }
         }
-        if items.len() < 2 || items.len() > MAX_ALONE {
+        if items.len() < 2 || items.len() > MAX_ALONE || self.same_fillet_of_any_edge(uid) {
             return Ok(None);
         }
         let mut fail = Vec::new();
         let mut succeed = 0u64;
         for (set, key, name) in &items {
+            if time.is_spent() {
+                return Ok(None);
+            }
             let mut alone = def.clone();
             for other in ["edges", "faces"] {
                 if let Some(object) = alone.as_object_mut() {
@@ -706,8 +804,17 @@ impl Document {
                     alone["sets"] = json!([one]);
                 }
             }
+            time.previewed = true;
             let preview =
                 self.preview(&json!({"cmd": "edit_feature", "uid": uid, "def": alone}).to_string());
+            // (Given up, not tried to its end.)
+            let gave_up = match &preview {
+                Ok(answer) => mitcad_model::abandon::says_time_limit(answer),
+                Err(error) => mitcad_model::abandon::says_time_limit(&error.to_string()),
+            };
+            if gave_up {
+                return Ok(None);
+            }
             let ok = preview
                 .ok()
                 .and_then(|text| serde_json::from_str::<Value>(&text).ok())
@@ -719,6 +826,40 @@ impl Document {
             }
         }
         Ok(Some(json!({"fail": fail, "succeed": succeed})))
+    }
+
+    /// Whether each edge of the fillet `uid`, picked alone, asks for the
+    /// fillet that failed (mitcad#7909): one set of constant size whose
+    /// tangent chain takes them all from any of them, as the geometry
+    /// kernel's contour does. Trying them one at a time would build it again
+    /// for each and tell nothing. False where that cannot be told.
+    fn same_fillet_of_any_edge(&self, uid: &str) -> bool {
+        let Ok(uid) = uid.parse::<FeatureUid>() else {
+            return false;
+        };
+        let Some(FeatureDef::Fillet(def)) = self.0.feature(uid).map(|entry| &entry.def) else {
+            return false;
+        };
+        let [set] = def.sets.as_slice() else {
+            return false;
+        };
+        // (The other sizes and shapes follow the kernel's chain alone.)
+        let follows_chain = set.tangent_chain
+            && matches!(
+                set.size,
+                FilletSizeDef::Constant { .. } | FilletSizeDef::ChordLength { .. }
+            )
+            && set.continuity == Continuity::Tangent
+            && set.tangency_weight.is_none();
+        let edges_alone = set.faces.is_empty() && !set.all_edges && set.optional().is_empty();
+        follows_chain
+            && edges_alone
+            && self.0.body_before(uid, def.body).is_some_and(|body| {
+                self.0
+                    .kernel()
+                    .one_fillet_contour(body, &set.edges)
+                    .unwrap_or(false)
+            })
     }
 
     /// Audit the actual parsed model before any MCP-open recompute.
@@ -817,7 +958,11 @@ fn validate_query(request: &Value) -> Result<(), String> {
         return Err("MCP queries must be single JSON objects".to_owned());
     }
     let kind = string(request, "query").map_err(|_| mitcad_mcp::missing_name(request, "query"))?;
-    // A name the API lacks, with the queries MCP permits (mitcad#714).
+    // An unfinished feature's (mitcad#7998), while the program hides it.
+    if let Some(why) = mitcad_model_api::unfinished::refused_name(kind) {
+        return Err(why);
+    }
+    // A name the API lacks, with the nearest MCP permits (mitcad#714).
     if classes::query_class(kind).is_none() {
         return Err(mitcad_mcp::unknown_query(kind, vocabulary()));
     }
@@ -944,8 +1089,8 @@ impl CadBackend {
         let bytes = read_bounded(&path, MAX_DOCUMENT_BYTES).map_err(|e| e.to_string())?;
         let text =
             String::from_utf8(bytes).map_err(|e| format!("design file is not UTF-8: {e}"))?;
-        // The model's ordinary load_design also reads per-user display
-        // state and finds projects above the workspace. Use only this
+        // The model's ordinary load_design also reads what the user
+        // isolated and finds projects above the workspace. Use only this
         // explicit, read-only store, never refresh links on opening.
         let project = self.workspace.project_for(&path)?;
         let model = match project {
@@ -1076,11 +1221,12 @@ impl Backend for CadBackend {
             }
             "model_query" => {
                 let id = string(arguments, "document")?;
-                let request = object(arguments, "query")?;
-                validate_query(request)?;
+                let mut request = object(arguments, "query")?.clone();
+                validate_query(&request)?;
+                mitcad_mcp::long_lists::bound(&mut request);
                 let opened = self.document(id)?;
                 library_installed(
-                    request,
+                    &request,
                     opened.document.0.link_resolver().as_deref(),
                     Some(&opened.document.0),
                 )?;
@@ -1450,7 +1596,9 @@ fn refused_entry(id: &str, i: usize, error: &str, undone: usize) -> ToolResult {
 /// Runs a `model_command`'s commands in order (mitcad#689): an array
 /// stops at the first refused entry, whose earlier entries are undone, or
 /// after the first entry whose added or edited feature fails, and its steps
-/// become one undo step. The result holds the document by `mode`.
+/// become one undo step. Its entries that only set parameters are set with
+/// one rebuild where they can be (mitcad#7909,
+/// [`mitcad_mcp::parameter_run`]). The result holds the document by `mode`.
 fn run_commands(
     id: &str,
     document: &mut Document,
@@ -1460,6 +1608,7 @@ fn run_commands(
     mode: TimelineMode,
     hints: bool,
 ) -> Result<ToolResult, String> {
+    let began = Instant::now();
     let before = if mode.needs_before() {
         Some(command_snapshot(document, false, None)?)
     } else if hints {
@@ -1473,7 +1622,37 @@ fn run_commands(
     let mut stopped = None;
     // The entries as they ran, their references replaced (mitcad#1897).
     let mut resolved_entries: Vec<Value> = Vec::with_capacity(entries.len());
+    // The entries before this one were asked about as a run already.
+    let mut one_by_one = 0;
     for (i, entry) in entries.iter().enumerate() {
+        if i < results.len() {
+            continue; // set with the run before it
+        }
+        if array
+            && i >= one_by_one
+            && let Some((count, command)) = mitcad_mcp::parameter_run(entries, i)
+        {
+            let text = match document.command(&command.to_string()) {
+                Ok(text) => text,
+                Err(error) => {
+                    // (Stopped in the rebuild, which follows the last.)
+                    let undone = undo_to(document, depth)?;
+                    return Ok(refused_entry(id, i + count - 1, &error.to_string(), undone));
+                }
+            };
+            let answer = parse_result(&text)?;
+            if let Some(own) = mitcad_mcp::parameter_run_results(&answer) {
+                if mitcad_mcp::recomputed(&answer) {
+                    times.push(query(document, "recompute_times")?);
+                }
+                for k in i..i + count {
+                    resolved_entries.push(mitcad_mcp::resolve_entry(entries, k, &results)?);
+                }
+                results.extend(own);
+                continue;
+            }
+            one_by_one = i + count;
+        }
         // References to the results of the entries before it
         // (mitcad#1897), checked again as the command they make.
         let resolved = mitcad_mcp::resolve_entry(entries, i, &results).and_then(|resolved| {
@@ -1588,7 +1767,8 @@ fn run_commands(
     // An error only when a feature the (last) command added or edited
     // fails; the others are listed (mitcad#401).
     // Which edges of a failed fillet or chamfer fail alone (mitcad#1587).
-    if let Ok(text) = document.mcp_diagnose_dressups(&value.to_string())
+    let spent_ms = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
+    if let Ok(text) = document.mcp_diagnose_dressups(&value.to_string(), spent_ms)
         && let Ok(diagnosed) = serde_json::from_str(&text)
     {
         value = diagnosed;
@@ -1928,6 +2108,29 @@ pub fn mcp_entry_failed(result: &str) -> bool {
 /// `recompute_times` query tells what (mitcad#689).
 pub fn mcp_recomputed(result: &str) -> bool {
     serde_json::from_str::<Value>(result).is_ok_and(|result| mitcad_mcp::recomputed(&result))
+}
+
+/// The live command array's entries from `from` on that only set
+/// parameters (mitcad#7909): `{"count", "command"}`, the command that sets
+/// them with one rebuild, or `{}`.
+pub fn mcp_parameter_run(entries: &str, from: usize) -> Result<String, crate::ApiError> {
+    let entries: Vec<Value> = serde_json::from_str(entries)
+        .map_err(|error| crate::ApiError(format!("invalid MCP command array JSON: {error}")))?;
+    let entries: Vec<&Value> = entries.iter().collect();
+    Ok(match mitcad_mcp::parameter_run(&entries, from) {
+        Some((count, command)) => json!({"count": count, "command": command}),
+        None => json!({}),
+    }
+    .to_string())
+}
+
+/// Those entries' own results from the model's `answer` to that command, a
+/// JSON array; empty where they have to run one by one.
+pub fn mcp_parameter_run_results(answer: &str) -> Result<String, crate::ApiError> {
+    let answer: Value = serde_json::from_str(answer)
+        .map_err(|error| crate::ApiError(format!("invalid MCP result JSON: {error}")))?;
+    let results = mitcad_mcp::parameter_run_results(&answer).unwrap_or_default();
+    Ok(Value::Array(results).to_string())
 }
 
 /// Live MCP's references between array entries (mitcad#1897): why the

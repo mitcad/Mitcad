@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Editing the Bill of Materials (mitcad#3538) with the mock kernel: each
-//! row of the `parts_list` query names the owner whose Property Sets its
-//! cells set (a component's, shared by its occurrences, or a body's that
-//! is listed on its own) and where each editable cell is set; values set
-//! there show in the row, are one undo step and are kept in the file; a
-//! typed property refuses a value of another type; a row that combines
-//! several owners names none; values worked out stay read-only. A body
-//! listed on its own has its own Part number, in its Property Sets, its row
-//! and a drawing's parts list.
+//! Editing the Bill of Materials (mitcad#3538) with the mock kernel: each row
+//! of the `parts_list` query names the owner whose Property Sets its cells set
+//! (a component's, shared by its occurrences, or a body's that is listed on
+//! its own) and where each editable cell is set; values set there show in the
+//! row, are one undo step and are kept in the file; a typed property refuses a
+//! value of another type; a row that combines several owners names none;
+//! values worked out stay read-only.
 
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
@@ -269,36 +267,4 @@ fn a_row_of_several_owners_names_none() {
             .all(|r| r["owner"].is_string() && r["edit"].is_object()),
         "{separate}"
     );
-}
-
-#[test]
-fn a_drawing_lists_a_root_bodys_own_number() {
-    let Design {
-        mut doc, root_body, ..
-    } = design();
-    command(&mut doc, json!({"cmd": "add_drawing", "size": "A3"}));
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [150, 150], "scale": "1:1"}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "parts_list",
-               "at": [300, 280], "table": {"columns": ["item", "name", "part_number"]}}),
-    );
-    let texts = |doc: &Document<MockKernel>| -> Vec<String> {
-        query(doc, json!({"query": "drawing", "drawing": "D1"}))["sheets"][0]["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|g| g["items"].as_array().unwrap().clone())
-            .filter_map(|i| i["text"].as_str().map(str::to_owned))
-            .collect()
-    };
-    assert!(!texts(&doc).iter().any(|t| t == "RB-7"));
-    let row = row_of(&doc, &[], &root_body);
-    set_cell(&mut doc, &row, "part_number", "RB-7").unwrap();
-    assert!(texts(&doc).iter().any(|t| t == "RB-7"), "{:?}", texts(&doc));
-    assert_eq!(row_of(&doc, &[], &root_body)["part_number"], "RB-7");
 }

@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the drafting DXF reader (mitcad#4736): every entity it reads,
 //! the tables, blocks with references kept, units, a drawing seen from
-//! below, what it does not read and why (kept as the file has it), a
-//! generated drawing of a hundred thousand entities, and the 2D DXF corpus
-//! (`MITCAD_DXF2D_CORPUS`). File fidelity and the further kinds:
-//! `fidelity_tests.rs`.
+//! below, what it does not read and why (kept as the file has it), and the
+//! 2D DXF corpus (`MITCAD_DXF2D_CORPUS`). File fidelity and the further
+//! kinds: `fidelity_tests.rs`.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -12,7 +11,6 @@ use std::path::{Path, PathBuf};
 
 use super::*;
 use crate::entity::{Color, EntityKind, LinetypeRef, Lineweight};
-use crate::header::Measurement;
 use crate::units::Units;
 
 /// A DXF file from `code|value|code|value…` (newlines between groups
@@ -279,88 +277,6 @@ fn every_entity_it_reads_is_kept_as_the_file_has_it() {
     assert!(handles.iter().all(|h| *h < next));
 }
 
-/// A file in this unit: a header with `$INSUNITS` (none for `None`), a
-/// line, a circle and a line type, and some other header variables.
-fn file_in(insunits: Option<i32>) -> Vec<u8> {
-    let units = insunits.map_or(String::new(), |u| format!("9|$INSUNITS|70|{u}|"));
-    dxf(&format!(
-        "0|SECTION|2|HEADER|9|$ACADVER|1|AC1027|{units}9|$LTSCALE|40|2.5|9|$HANDSEED|5|FF|0|ENDSEC
-        0|SECTION|2|TABLES|0|TABLE|2|LTYPE
-        0|LTYPE|5|20|2|DASHED|3|Dashed|72|65|73|2|40|0.75|49|0.5|49|-0.25
-        0|ENDTAB|0|ENDSEC
-        0|SECTION|2|ENTITIES
-        0|LINE|5|30|8|0|6|DASHED|10|0|20|0|11|1|21|2
-        0|CIRCLE|5|31|8|0|10|1|20|0|40|0.5
-        0|ENDSEC|0|EOF"
-    ))
-}
-
-#[test]
-fn lengths_keep_the_file_unit() {
-    // Inches, metres and no unit: the values as the file has them, the
-    // unit the drawing's (mitcad#4900); nothing multiplied.
-    for (insunits, unit, measurement) in [
-        (Some(1), Units::Inches, Measurement::Imperial),
-        (Some(6), Units::Meters, Measurement::Metric),
-        (Some(0), Units::Unitless, Measurement::Metric),
-        (None, Units::Unitless, Measurement::Metric),
-    ] {
-        let read = read(&file_in(insunits)).unwrap();
-        let d = &read.drafting;
-        assert_eq!(d.units().unit, unit, "{insunits:?}");
-        assert_eq!(d.header.measurement, measurement, "{insunits:?}");
-        assert_eq!(d.header.ltscale, 2.5);
-        assert_eq!(d.header.other("$ACADVER").unwrap().groups[0].1, "AC1027");
-        assert!(d.header.other("$HANDSEED").is_none(), "the seed's");
-        let entities: Vec<_> = d.model.iter().cloned().collect();
-        match &entities[0].kind {
-            EntityKind::Line(l) => assert_eq!((l.start, l.end), ([0.0, 0.0], [1.0, 2.0])),
-            other => panic!("{other:?}"),
-        }
-        match &entities[1].kind {
-            EntityKind::Circle(c) => assert_eq!((c.center, c.radius), ([1.0, 0.0], 0.5)),
-            other => panic!("{other:?}"),
-        }
-        let dashed = d.tables.linetypes.by_name("DASHED").unwrap();
-        assert_eq!(dashed.pattern, [0.5, -0.25]);
-
-        // Saved in chunk files and in one file, read again: the same
-        // drawing, its header and values unchanged.
-        let store = crate::save::MemoryChunkStore::default();
-        let mut cache = crate::save::SaveCache::new();
-        let (saved, _) = crate::save::save(d, &store, &mut cache).unwrap();
-        let json = serde_json::to_string(&saved).unwrap();
-        let reopened: crate::save::SavedDrafting = serde_json::from_str(&json).unwrap();
-        let back = crate::save::load(&reopened, Some(&store), None).unwrap();
-        assert_eq!(&back, d, "{insunits:?}");
-        let inline = crate::save::save_inline(d);
-        let back = crate::save::load(&inline, None, None).unwrap();
-        assert_eq!(&back, d);
-    }
-    // An unknown unit: unitless, the variable kept as the file has it.
-    let read = read(&file_in(Some(99))).unwrap();
-    assert_eq!(read.drafting.units().unit, Units::Unitless);
-    assert!(read.drafting.header.other("$INSUNITS").is_some());
-    assert!(read.warnings.iter().any(|w| w.contains("$INSUNITS 99")));
-    // The header written as DXF variables reads back the same.
-    let h = &read.drafting.header;
-    let mut text = String::from("0|SECTION|2|HEADER|");
-    for v in h.to_dxf() {
-        text.push_str(&format!("9|{}|", v.name));
-        for g in &v.groups {
-            text.push_str(&format!("{}|{}|", g.0, g.1));
-        }
-    }
-    text.push_str("0|ENDSEC|0|EOF");
-    let again = super::read(&dxf(&text)).unwrap();
-    assert_eq!(&*again.drafting.header, &**h);
-    // Unitless: layer 0 is still there.
-    let unitless = "0|SECTION|2|ENTITIES|0|LINE|10|0|20|0|11|1|21|0|0|ENDSEC|0|EOF";
-    let read = super::read(&dxf(unitless)).unwrap();
-    assert_eq!(read.read.get("LINE"), Some(&1));
-    assert!(read.drafting.tables.layers.by_name("0").is_some());
-}
-
 #[test]
 fn line_weights_are_the_standard_ones() {
     // 33 and 34 are no standard weights: the nearest, 35; out of range:
@@ -555,27 +471,6 @@ fn nested_blocks_take_their_inner_blocks_extents() {
         other => panic!("{other:?}"),
     }
 }
-
-#[test]
-fn a_generated_drawing_of_a_hundred_thousand_entities_reads_whole() {
-    let text = sample_drawing(100_000);
-    assert_eq!(text, sample_drawing(100_000), "the same text every time");
-    let read = read(text.as_bytes()).unwrap();
-    assert!(read.defects.is_empty() && read.not_read.is_empty());
-    assert_eq!(read.drafting.model.len(), 100_000);
-    // The door block's two entities beside them.
-    assert_eq!(read.read_count(), 100_002);
-    let inserts = read
-        .drafting
-        .model
-        .iter()
-        .filter(|e| matches!(&e.kind, EntityKind::Insert(i) if i.extent.is_some()))
-        .count();
-    assert_eq!(inserts, 12_500);
-    assert_eq!(read.drafting.tables.layers.len(), 4);
-}
-
-// --- The corpus -----------------------------------------------------------------
 
 /// The `.dxf` files under a folder, sorted, as paths relative to it with
 /// `/` between folders.

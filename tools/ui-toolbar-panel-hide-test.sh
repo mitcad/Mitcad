@@ -7,8 +7,7 @@
 # check-all sources: tools/ui-scripts/toolbar-panel-hide.mitcad-ui tools/ui-scripts/toolbar-panel-hide-restart.mitcad-ui
 # View › Toolbar Panel (mitcad#2426, GitHub mitcad/Mitcad#571) through the
 # real UI, in the Floating and the Docked layout, each with a fresh profile
-# and two starts of MitCad running the shared input scripts (also run by
-# tools/ui-windows-toolbar-panel-hide-test.ps1):
+# and two starts of MitCad running the shared input scripts:
 #   1. tools/ui-scripts/toolbar-panel-hide.mitcad-ui: Ctrl+F1 hides the
 #      panel (the view's room grows, the way back said once), a rest at the
 #      view's top edge reveals it over the view, a group's menu keeps it, a

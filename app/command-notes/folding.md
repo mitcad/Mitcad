@@ -44,4 +44,4 @@ its reason without one.
   (`tools/ui-scripts/sheet-folding.mitcad-ui`), the app.unit test
   `sheetFoldingStageTests` (its texts each one lookup in the catalogs, a
   list of fold numbers joined as the interface's language does it); the
-  button in ui-solid-menus and `app.ui-windows-solid-menus`.
+  button in ui-solid-menus.

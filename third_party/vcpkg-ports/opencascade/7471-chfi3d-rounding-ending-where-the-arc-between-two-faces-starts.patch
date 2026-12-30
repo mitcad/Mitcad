@@ -1,0 +1,255 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+A rounding that ends between two faces of one round surface, where the circle
+of the arc between them starts at the corner (mitcad#7471).
+
+Where the arc between the two faces runs on smoothly along the first contact's
+edge, PerformIntersectionAtEnd cuts the end on one of the faces alone
+(oneintersection1, oneintersection2) and runs the arc on past the corner to the
+contact. It took both parameters on the arc's curve from Extrema_ExtPC, which
+gives them within one turn of a circle. Where the circle starts at the corner,
+the corner is at 0 and the contact, just before it, at nearly 2 pi: the piece
+between them was the long way round. The corner on the arc's 2d curve was then
+the nearest projection, and at the very end of a bounded curve there may be
+none: an exception, the vertex refused without a message.
+
+The corner's parameter is now the arc's own for that vertex, and the contact's
+is taken within half a turn of it, as for a prolonged boundary at a face the
+rounding passes at a point (isPointOnFace). On the 2d curve the corner is where
+the arc has it, when the curve is there; otherwise the nearest of its points,
+its ends among them (ChFi3d_CornerOnArcsPCurve, new). The contact lies about a
+radius from the corner, so the short way is the one meant.
+
+A piece that runs back past the circle's start has parameters below 0 there,
+and Geom_TrimmedCurve begins it within the first turn, just below 2 pi. Its
+curves on the two faces, those of the arc, kept the parameters below 0: where
+they were trimmed lines, which TopOpeBRepDS_BuildTool::PCurve does not move,
+the piece lay a turn beside both faces, and the body was not valid. The piece's
+ends now go with its curve, and copies of the two curves are moved on by the
+same turn (GeomLib::SameRange; exact, the faces' own curves stay).
+
+The two ends of the cut on the face were a turn apart as well. The one lies on
+an edge of the neighbour, whose curve on the shared surface is in the
+neighbour's period. The other lies on the face's own edge, once the seam of the
+cylinder that cut it: it has two curves, a period apart, and which one
+BRep_Tool::CurveOnSurface gives goes by the edge's orientation, here another
+face's. ChFi3d_ArcInFacePeriod, new, moves a copy of the first to where the face
+has the corner and takes the second by the orientation the face gives its edge.
+Where the face's own seam ends at the corner the curve stays, as before.
+
+Only an arc on a periodic curve, and an end on a periodic surface, change.
+
+diff --git a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+index 9759ae7b..33ef90b0 100644
+--- a/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
++++ b/src/ModelingAlgorithms/TKFillet/ChFi3d/ChFi3d_Builder_C1.cxx
+@@ -20432,6 +20432,61 @@ static void ChFi3d_PCurveIntoVertexPeriod(occ::handle<Geom2d_Curve>& C,
+   }
+ }
+ 
++//=======================================================================
++// function : ChFi3d_ArcInFacePeriod
++// purpose  : (mitcad#7471) The curve C of edge E on the surface of face F,
++//            E ending at F's vertex V, taken where F has it. Two faces of one
++//            surface object may lie a period apart on it:
++//            - an edge of F with two curves on the surface that F uses on one
++//              side only (a seam before the faces were cut): C was chosen by
++//              E's orientation, which may be another face's; it is taken by
++//              the orientation E has in F;
++//            - an edge of another face: a copy of its curve is moved to where
++//              F has V. (Not where F's own seam ends at V, F has V at two
++//              places then.)
++//=======================================================================
++static void ChFi3d_ArcInFacePeriod(occ::handle<Geom2d_Curve>& C,
++                                   const TopoDS_Edge&         E,
++                                   const TopoDS_Face&         F,
++                                   const TopoDS_Vertex&       V)
++{
++  if (C.IsNull())
++  {
++    return;
++  }
++  bool isEdgeOfF = false, isVertexOfF = false, isSeamAtV = false;
++  for (TopExp_Explorer anExp(F, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    const TopoDS_Edge& anE = TopoDS::Edge(anExp.Current());
++    if (anE.IsSame(E))
++    {
++      if (!isEdgeOfF && BRep_Tool::IsClosed(anE, F) && !BRepTools::IsReallyClosed(anE, F))
++      {
++        double aF = 0., aL = 0.;
++        C = BRep_Tool::CurveOnSurface(anE, F, aF, aL);
++      }
++      isEdgeOfF = true;
++    }
++    TopoDS_Vertex aV1, aV2;
++    TopExp::Vertices(anE, aV1, aV2);
++    if (V.IsSame(aV1) || V.IsSame(aV2))
++    {
++      isVertexOfF = true;
++      isSeamAtV   = isSeamAtV || BRepTools::IsReallyClosed(anE, F);
++    }
++  }
++  if (isEdgeOfF || !isVertexOfF || isSeamAtV)
++  {
++    return;
++  }
++  TopoDS_Vertex aV1, aV2;
++  TopExp::Vertices(E, aV1, aV2);
++  if (V.IsSame(aV1) || V.IsSame(aV2))
++  {
++    ChFi3d_PCurveIntoVertexPeriod(C, BRep_Tool::Parameter(V, E), F, V);
++  }
++}
++
+ //=======================================================================
+ // function : ChFi3d_EndFaceBeyondGivenUpSide
+ // purpose  : (mitcad#4265) The face at the end of a stripe whose last piece
+@@ -20514,6 +20569,43 @@ static bool ChFi3d_EndFaceBeyondGivenUpSide(const TopOpeBRepDS_DataStructure& DS
+   return false;
+ }
+ 
++//=======================================================================
++// function : ChFi3d_CornerOnArcsPCurve
++// purpose  : (mitcad#7471) The parameter at which the 2d curve C of an arc has
++//            the corner UV, where the arc has it at W: W itself where C is
++//            there, otherwise the nearest of C's points, its ends among them
++//            (a corner at the very end of C may have no projection on it).
++//=======================================================================
++static double ChFi3d_CornerOnArcsPCurve(const occ::handle<Geom2d_Curve>& C,
++                                        const gp_Pnt2d&                  UV,
++                                        const double                     W)
++{
++  double aBest = W;
++  // (Another point only where it is nearer by more than rounding.)
++  double     aDist   = C->Value(W).Distance(UV) - Precision::PConfusion();
++  const auto takeEnd = [&](const double theW) {
++    if (Precision::IsInfinite(theW))
++    {
++      return;
++    }
++    const double aD = C->Value(theW).Distance(UV);
++    if (aD < aDist)
++    {
++      aDist = aD;
++      aBest = theW;
++    }
++  };
++  Geom2dAPI_ProjectPointOnCurve aProj(UV, C);
++  if (aProj.NbPoints() > 0 && aProj.LowerDistance() < aDist)
++  {
++    aDist = aProj.LowerDistance();
++    aBest = aProj.LowerDistanceParameter();
++  }
++  takeEnd(C->FirstParameter());
++  takeEnd(C->LastParameter());
++  return aBest;
++}
++
+ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+ {
+ 
+@@ -22015,6 +22107,10 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         // on this face is computed.
+         Hc1 = ChFi3d_ArcOnSameSurface(Edge[0], Face[0], Vtx);
+       }
++      else
++      {
++        ChFi3d_ArcInFacePeriod(Hc1, Edge[0], Face[0], Vtx);
++      }
+       if (isOnSame1)
+       {
+         // update interference param on Fi1 and point of CV1
+@@ -22591,6 +22687,10 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         // (An edge of another face of the face's surface, at the vertex.)
+         Hc2 = ChFi3d_ArcOnSameSurface(E2, Face[nbface - 1], Vtx);
+       }
++      else
++      {
++        ChFi3d_ArcInFacePeriod(Hc2, E2, Face[nbface - 1], Vtx);
++      }
+       if (Hc2.IsNull())
+       {
+         // curve 2d is not found,  Sfacemoins1 is extended CV2.Point() is projected there
+@@ -23393,6 +23493,17 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+             }
+           }
+         }
++        if ((oneintersection1 || oneintersection2) && cad.IsPeriodic())
++        {
++          // (mitcad#7471) The corner where the arc itself has it: on a circle
++          // that starts there the projection may give either end of the turn.
++          TopoDS_Vertex aVA, aVB;
++          TopExp::Vertices(edgesau, aVA, aVB);
++          if (Vprol.IsSame(aVA) || Vprol.IsSame(aVB))
++          {
++            par1 = BRep_Tool::Parameter(Vprol, edgesau);
++          }
++        }
+         ParVtx             = par1;
+         if (oneintersection1 || oneintersection2)
+         {
+@@ -23408,6 +23519,13 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+           }
+           Extrema_ExtPC ext2(pext, cad, tolpt);
+           par2 = ext2.Point(1).Parameter();
++          if (cad.IsPeriodic())
++          {
++            // (mitcad#7471) The short way from the corner to the contact: past
++            // the start of the circle the contact is nearly a turn on.
++            const double aPer = cad.Period();
++            par2 = ElCLib::InPeriod(par2, par1 - 0.5 * aPer, par1 + 0.5 * aPer);
++          }
+         }
+         else
+         {
+@@ -23514,8 +23632,7 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+           gp_Pnt2d                      P2d = Vprol.IsSame(Vtx)
+                                                 ? BRep_Tool::Parameters(Vtx, Face[0])
+                                                 : BRep_Tool::Parameters(Vprol, Face[nb - 1]);
+-          Geom2dAPI_ProjectPointOnCurve Projector(P2d, C2dint1);
+-          par          = Projector.LowerDistanceParameter();
++          par          = ChFi3d_CornerOnArcsPCurve(C2dint1, P2d, ParVtx);
+           double shift = par - ParVtx;
+           if (std::abs(shift) > Precision::Confusion())
+           {
+@@ -23526,6 +23643,30 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+         ////////////////////////////////
+ 
+         Ct = new Geom_TrimmedCurve(csau, par1, par2);
++        // (mitcad#7471) A piece of a circle begins within its first turn. Past
++        // the circle's start that is a turn from the parameters the arc's
++        // curves on the two faces have there: the piece's ends and its copies
++        // of those curves go with it.
++        double aTurn = 0.;
++        if ((oneintersection1 || oneintersection2) && !extend && cad.IsPeriodic())
++        {
++          aTurn = Ct->FirstParameter() - par1;
++          if (std::abs(aTurn) <= Precision::Confusion())
++          {
++            aTurn = 0.;
++          }
++          par1 += aTurn;
++          par2 += aTurn;
++        }
++        const auto moveOnByTurn = [&](occ::handle<Geom2d_Curve>& theC) {
++          if (aTurn != 0. && !theC.IsNull())
++          {
++            occ::handle<Geom2d_Curve> aMoved;
++            GeomLib::SameRange(Precision::PConfusion(), theC, par1 - aTurn, par2 - aTurn, par1, par2, aMoved);
++            theC = aMoved;
++          }
++        };
++        moveOnByTurn(C2dint1);
+         if (oneintersection1 || oneintersection2)
+         {
+           tolex = 10 * BRep_Tool::Tolerance(edgesau);
+@@ -23580,6 +23721,7 @@ void ChFi3d_Builder::PerformIntersectionAtEnd(const int Index)
+             }
+             C2dint2 = BRep_Tool::CurveOnSurface(aLocalEdge, facesau, ubid, vbid);
+             // Reverse for case of edgesau on closed surface (Face[0] is equal to facesau)
++            moveOnByTurn(C2dint2);
+           }
+         }
+         else

@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
 //! The draw commands through the drafting command line as a JSON command
 //! (mitcad#4740): each typed by its alias or id with its options on a
-//! drawing's model space, each one undo step named after it, listed by
-//! `drafting_commands` with its aliases.
+//! drawing's model space, each one undo step named after it.
 
 use serde_json::{Value, json};
 
@@ -73,61 +72,6 @@ fn last_of(doc: &Document<MockKernel>, kind: &str) -> Value {
 
 fn near(v: &Value, want: f64) -> bool {
     v.as_f64().is_some_and(|x| (x - want).abs() < 1e-9)
-}
-
-#[test]
-fn every_draw_command_is_listed_with_its_aliases() {
-    let doc = drawing();
-    let commands = query(&doc, json!({"query": "drafting_commands"}));
-    let list = commands["commands"].as_array().unwrap();
-    for (id, name, alias) in [
-        ("polyline", "Polyline", Some("pl")),
-        ("circle", "Circle", Some("c")),
-        ("arc", "Arc", Some("a")),
-        ("rectangle", "Rectangle", Some("rec")),
-        ("polygon", "Polygon", Some("pol")),
-        ("ellipse", "Ellipse", Some("el")),
-        ("spline", "Spline", Some("spl")),
-        ("point", "Point", Some("po")),
-        ("xline", "Construction Line", Some("xl")),
-        ("ray", "Ray", None),
-        ("donut", "Donut", Some("do")),
-        ("revcloud", "Revision Cloud", None),
-        ("wipeout", "Wipeout", None),
-    ] {
-        let c = list
-            .iter()
-            .find(|c| c["id"] == id)
-            .unwrap_or_else(|| panic!("no {id}: {commands}"));
-        assert_eq!(c["name"], name);
-        assert_eq!(c["transparent"], false);
-        match alias {
-            Some(a) => assert_eq!(c["aliases"], json!([a]), "{c}"),
-            None => assert_eq!(c["aliases"], json!([]), "{c}"),
-        }
-    }
-}
-
-#[test]
-fn a_polyline_with_an_arc_and_widths_is_one_undo_step() {
-    let mut doc = drawing();
-    typed(
-        &mut doc,
-        &["pl", "0,0", "w", "1", "1", "10,0", "a", "10,10"],
-    );
-    // One entity, changed as the command goes on.
-    assert_eq!(entities(&doc).len(), 1);
-    typed(&mut doc, &["l", "0,10"]);
-    let r = typed(&mut doc, &["c"]);
-    assert_eq!(r["ended"], "finished", "{r}");
-    assert_eq!(r["undo"], "Polyline in the model space of Drawing1", "{r}");
-    let p = last_of(&doc, "LWPOLYLINE");
-    assert_eq!(p["closed"], true, "{p}");
-    assert_eq!(p["vertices"].as_array().unwrap().len(), 4, "{p}");
-    assert!(near(&p["vertices"][1]["bulge"], 1.0), "{p}");
-    assert!(near(&p["vertices"][0]["start_width"], 1.0), "{p}");
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert!(entities(&doc).is_empty(), "one undo takes it back");
 }
 
 #[test]

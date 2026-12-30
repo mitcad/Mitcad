@@ -532,6 +532,7 @@ void Sketch3dController::detachFromView() {
   // which ends below.
   m_viewer.removeEventFilter(this);
   disconnect(&m_viewer, nullptr, this, nullptr);
+  m_paneOverlays.clear(); // the panes go with the view (mitcad#7663)
   if (toolActive()) {
     toolLog(QStringLiteral("3D sketch tool %1: ends with the window").arg(logName(m_tool)));
   }
@@ -687,8 +688,8 @@ bool Sketch3dController::confirm() {
   if (m_tool == Sketch3dTool::Point && !typed) {
     return false;
   }
-  if (m_tool == Sketch3dTool::ArcTangent && m_chainPoint.isEmpty()) {
-    return false;
+  if (m_tool == Sketch3dTool::ArcTangent && m_chainPoint.isEmpty() && m_pending.empty()) {
+    return false; // a curve's end or the line's start is clicked
   }
   if (!m_hoverAt) {
     m_host.showHint(toolHint());
@@ -921,19 +922,19 @@ bool Sketch3dController::offersRotation() const { return placesPoints(m_tool); }
 
 Placement Sketch3dController::toolPlacement() const { return m_place; }
 
-double Sketch3dController::manipulatorSize(const Xyz& anchor) const {
+double Sketch3dController::manipulatorSize(const Xyz& anchor, const Sketch3dPane* pane) const {
   double perMm = 0.0;
   for (const Xyz& along : placementPlaneAxes(toolPlacement())) {
-    perMm = std::max(perMm, QLineF(onScreen(anchor), onScreen(add(anchor, along))).length());
+    perMm = std::max(perMm, QLineF(onScreen(anchor, pane), onScreen(add(anchor, along), pane)).length());
   }
   return perMm > 1e-6 ? kPlanePixels / perMm : 10.0;
 }
 
-double Sketch3dController::ringRadius(const Xyz& anchor) const {
+double Sketch3dController::ringRadius(const Xyz& anchor, const Sketch3dPane* pane) const {
   // By the sketch's own axes: a ring keeps its size while it turns.
   double perMm = 0.0;
   for (const Axis3 axis : {Axis3::X, Axis3::Y, Axis3::Z}) {
-    perMm = std::max(perMm, QLineF(onScreen(anchor), onScreen(add(anchor, axisVector(axis)))).length());
+    perMm = std::max(perMm, QLineF(onScreen(anchor, pane), onScreen(add(anchor, axisVector(axis)), pane)).length());
   }
   return kRingSize * (perMm > 1e-6 ? kPlanePixels / perMm : 10.0);
 }
@@ -1239,7 +1240,9 @@ QStringList Sketch3dController::fieldIds() const {
     return offsets + QStringList{QStringLiteral("radius"), QStringLiteral("arc_length")};
   case Sketch3dTool::ArcTangent:
     if (m_chainPoint.isEmpty()) {
-      return {}; // a curve's end is clicked
+      // A curve's end is clicked, or the start of the line drawn first;
+      // that line's end is typed as a Line's (mitcad#7918).
+      return m_pending.empty() ? QStringList() : offsets;
     }
     return offsets + QStringList{QStringLiteral("radius"), QStringLiteral("arc_length")};
   case Sketch3dTool::SplineControl:
@@ -1489,6 +1492,10 @@ std::optional<Ray3> Sketch3dController::rayAt(const QPointF& position) const {
 
 QPointF Sketch3dController::onScreen(const Xyz& local) const { return m_viewer.toWidgetF(designPoint(local)); }
 
+QPointF Sketch3dController::onScreen(const Xyz& local, const Sketch3dPane* pane) const {
+  return pane != nullptr ? pane->paneToWidget(designPoint(local)) : onScreen(local);
+}
+
 Xyz Sketch3dController::localPoint(const gp_Pnt& design) const {
   gp_Pnt p = design;
   gp_Trsf back = m_placement;
@@ -1516,6 +1523,11 @@ PlacedPoint Sketch3dController::fromPoint() const {
   }
   from.at = m_anchor;
   return from;
+}
+
+bool Sketch3dController::drawsLeadLine() const {
+  return m_tool == Sketch3dTool::ArcTangent && m_chainPoint.isEmpty() &&
+         (!m_pending.empty() || !hasContinuableCurve(m_model));
 }
 
 bool Sketch3dController::usesOffsets() const { return fieldIds().contains(QStringLiteral("dx")); }
@@ -1691,10 +1703,11 @@ QString Sketch3dController::computeProblem() {
       return tr("%1 must be greater than zero.").arg(positive == &m_radius ? tr("Radius") : tr("Arc Length"));
     }
   }
-  const bool segment = m_tool == Sketch3dTool::Line && (!m_pending.empty() || !m_chainPoint.isEmpty());
+  const bool segment = (m_tool == Sketch3dTool::Line && (!m_pending.empty() || !m_chainPoint.isEmpty())) ||
+                       (drawsLeadLine() && !m_pending.empty());
   // Keep Axis along the manipulator's axis: a rotated plane's too
   // (mitcad#1661, stored along its direction).
-  const bool keepsAxis = segment && m_keepAxis && m_place.mode == Placement::Mode::Axis;
+  const bool keepsAxis = segment && offersKeepAxis() && m_keepAxis && m_place.mode == Placement::Mode::Axis;
   const std::optional<Axis3> keepAxis = keepsAxis ? std::optional<Axis3>(m_place.axis) : std::nullopt;
   if (segment) {
     if (const QString problem = inputProblem(from.at, at, m_input, keepAxis); !problem.isEmpty()) {
@@ -1817,6 +1830,13 @@ QString Sketch3dController::toolHint() const {
                          : tr("Center Point Arc: click its end; Arc Length sets the sweep.");
     break;
   case Sketch3dTool::ArcTangent:
+    if (drawsLeadLine()) {
+      // Nothing to continue in the sketch yet (mitcad#7918).
+      hint = m_pending.empty() ? tr("Tangent Arc: click the start of the line that the arc continues.")
+                               : tr("Tangent Arc: click the end of the line that the arc continues, or type the "
+                                    "values and press Enter.");
+      break;
+    }
     hint = m_chainPoint.isEmpty()
                ? tr("Tangent Arc: click the end of a line, an arc or a spline to continue it.")
                : tr("Tangent Arc: click its end, or type its Radius and Arc Length and press Enter.");
@@ -1965,7 +1985,7 @@ void Sketch3dController::place() {
   point.snap.at = point.at;
   // A typed offset of a point (not a line's end, whose command takes them)
   // becomes a driving offset dimension from the point before it.
-  if (m_tool != Sketch3dTool::Line && m_input.mode == SegmentInput::Mode::Offsets) {
+  if (m_tool != Sketch3dTool::Line && !drawsLeadLine() && m_input.mode == SegmentInput::Mode::Offsets) {
     for (std::size_t k = 0; k < 3; ++k) {
       if (m_input.offsets[k].edited && m_input.offsets[k].valid) {
         point.offsets[k] = m_input.offsets[k].expression;
@@ -2007,7 +2027,16 @@ void Sketch3dController::place() {
     }
     break;
   case Sketch3dTool::ArcTangent:
-    if (m_chainPoint.isEmpty()) {
+    if (drawsLeadLine()) {
+      // Nothing to continue yet: the line first (mitcad#7918).
+      if (m_pending.empty()) {
+        m_pending.push_back(point);
+        pendingLog(point);
+        resetInput();
+      } else {
+        commitLine(fromPoint(), point);
+      }
+    } else if (m_chainPoint.isEmpty()) {
       const QStringList curves = point.snap.kind == SnapKind::Point || point.snap.kind == SnapKind::Center
                                      ? continuableCurves(m_model, point.snap.point)
                                      : QStringList();
@@ -2167,8 +2196,9 @@ void Sketch3dController::commitPoint(const PlacedPoint& point) {
 }
 
 void Sketch3dController::commitLine(const PlacedPoint& start, const PlacedPoint& end) {
-  const std::optional<Axis3> keepAxis =
-      m_keepAxis && m_place.mode == Placement::Mode::Axis ? std::optional<Axis3>(m_place.axis) : std::nullopt;
+  const std::optional<Axis3> keepAxis = offersKeepAxis() && m_keepAxis && m_place.mode == Placement::Mode::Axis
+                                            ? std::optional<Axis3>(m_place.axis)
+                                            : std::nullopt;
   // The axis and the offsets along the manipulator's axes (mitcad#1661).
   const QJsonObject cmd = lineCommand(m_uid, start, end, m_input, keepAxis, m_construction, m_place.frame);
   QJsonObject result;
@@ -2189,6 +2219,12 @@ void Sketch3dController::commitLine(const PlacedPoint& start, const PlacedPoint&
   // The next segment starts at this end, shared.
   m_pending.clear();
   m_chainPoint = endId;
+  if (m_tool == Sketch3dTool::ArcTangent) {
+    // The line a Tangent Arc drew first: the arc continues it (mitcad#7918).
+    m_chainCurve = madeId(result);
+    m_chainChoices.clear();
+    toolLog(QStringLiteral("3D sketch Tangent Arc: continues %1 at %2").arg(m_chainCurve, m_chainPoint));
+  }
   afterCommit(endId);
 }
 
@@ -2484,7 +2520,7 @@ void Sketch3dController::toolLog(const QString& text) const { qDebug().noquote()
 // ---------------------------------------------------------------------------
 // The preview
 
-Sketch3dPreview Sketch3dController::preview() const {
+Sketch3dPreview Sketch3dController::preview(const Sketch3dPane* pane) const {
   Sketch3dPreview out;
   if (!toolActive() || !m_model.hasFrame) {
     return out;
@@ -2504,7 +2540,7 @@ Sketch3dPreview Sketch3dController::preview() const {
   // screen whatever the zoom, in the manipulator's frame: the sketch's own,
   // or as the rotation handles turned it (mitcad#1661).
   const Placement placing = toolPlacement();
-  const double size = manipulatorSize(anchor);
+  const double size = manipulatorSize(anchor, pane);
   const std::array<Xyz, 2> inPlane = placementPlaneAxes(placing);
   const Xyz u = scaled(inPlane[0], size);
   const Xyz v = scaled(inPlane[1], size);
@@ -2539,7 +2575,7 @@ Sketch3dPreview Sketch3dController::preview() const {
   // one under the pointer or dragged drawn strong.
   if (m_showHandles && offersRotation()) {
     const Xyz center = m_rotation.active ? m_rotation.center : anchor;
-    const double radius = ringRadius(center);
+    const double radius = ringRadius(center, pane);
     for (const Axis3 axis : {Axis3::X, Axis3::Y, Axis3::Z}) {
       Sketch3dPreview::Path ring;
       ring.style = Style::Ring;
@@ -2602,7 +2638,11 @@ Sketch3dPreview Sketch3dController::preview() const {
     }
     break;
   case Sketch3dTool::ArcTangent:
-    if (!m_chainPoint.isEmpty()) {
+    if (m_chainPoint.isEmpty()) {
+      if (!m_pending.empty()) {
+        path({from.at, at}, draw); // the line drawn first (mitcad#7918)
+      }
+    } else {
       if (const auto t = endTangent(m_model, m_chainCurve, m_chainPoint)) {
         if (const auto arc = tangentArc(from.at, *t, at)) {
           path(arcPoints(*arc, from.at, 48), draw);

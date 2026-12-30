@@ -64,8 +64,7 @@ progress with Cancel, and a canceled one leaves no message.
 
 ## Tests
 
-- `tools/ui-sheet-cutting-test.sh` (`app.ui-windows-sheet-cutting`,
-  `app.ui-macos-sheet-cutting`; the script
+- `tools/ui-sheet-cutting-test.sh` (the script
   `tools/ui-scripts/sheet-cutting.mitcad-ui`): the three windows, in
   millimeters and in inches, Floating and Docked.
 - `tools/ui-sheet-cutting-look.sh <dir>` saves their pictures, light and dark.

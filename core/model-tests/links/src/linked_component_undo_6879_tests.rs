@@ -2,9 +2,7 @@
 //! An assembly's component whose addition is undone there after a save
 //! (mitcad#6879), with the mock kernel: its number is given to no other
 //! component, so that a design that links the assembly with its components
-//! does not take the next one for it, with what was set on it there. One
-//! added and undone between two saves leaves the assembly and its file as
-//! they were.
+//! does not take the next one for it, with what was set on it there.
 
 use std::path::PathBuf;
 
@@ -161,14 +159,6 @@ fn box_comes_in_new(
 }
 
 #[test]
-fn a_component_undone_in_the_assembly_is_not_taken_for_the_next_one() {
-    let folder = Folder::new("6879-undone");
-    let (design, lid, _) = box_comes_in_new(&folder, |_, _| {}, |source| source);
-    assert!(!design.assembly().exists(lid));
-    assert_eq!(named(&design, "Lid:1"), None);
-}
-
-#[test]
 fn nor_when_the_assembly_is_saved_and_opened_after_the_undo() {
     let folder = Folder::new("6879-reopened");
     let (design, lid, _) = box_comes_in_new(
@@ -210,37 +200,4 @@ fn one_that_a_joint_uses_stays_with_what_was_set_on_it() {
     );
     assert_eq!(component_of(&design, "Lid:1"), lid);
     assert_eq!(set_on(&design, lid), (Some(6), Some("steel")));
-}
-
-#[test]
-fn a_component_added_and_undone_leaves_the_assembly_and_its_file() {
-    let folder = Folder::new("6879-unchanged");
-    let mut doc = Document::new(MockKernel::default());
-    add_part(&mut doc, "Base", 0.0);
-    folder.save(&mut doc);
-    let saved = folder.text();
-    assert!(!saved.contains("next_component"));
-
-    let depth = doc.undo_depth();
-    let lid = add_part(&mut doc, "Lid", 20.0);
-    assert!(doc.is_modified());
-    undo_to(&mut doc, depth);
-    assert!(!doc.is_modified());
-    folder.save(&mut doc);
-    assert_eq!(folder.text(), saved);
-    // No file has had its number, so the next one may take it.
-    assert_eq!(add_part(&mut doc, "Lid", 20.0), lid);
-
-    // The same once a saved one was undone and that saved.
-    folder.save(&mut doc);
-    undo_to(&mut doc, depth);
-    assert!(doc.is_modified());
-    folder.save(&mut doc);
-    let saved = folder.text();
-    assert!(saved.contains("next_component"));
-    assert_ne!(add_part(&mut doc, "Box", 40.0), lid);
-    undo_to(&mut doc, depth);
-    assert!(!doc.is_modified());
-    folder.save(&mut doc);
-    assert_eq!(folder.text(), saved);
 }

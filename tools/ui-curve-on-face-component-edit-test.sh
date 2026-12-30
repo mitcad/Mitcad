@@ -4,14 +4,13 @@
 # check-all sources: tools/ui-scripts/curve-on-face-component-edit.mitcad-ui tools/ui-scripts/curve-on-face-component-edit.json
 # Curve on Face on a face of its own component, edited again (mitcad#4559),
 # through the real UI: the shared input script
-# tools/ui-scripts/curve-on-face-component-edit.mitcad-ui (also run by
-# tools/ui-windows-curve-on-face-component-edit-test.ps1) on a placed,
-# active component's block with a five-point curve on its top, both ends
-# held Tangent, that mitcad-cli makes
+# tools/ui-scripts/curve-on-face-component-edit.mitcad-ui on a placed, active
+# component's block with a five-point curve on its top, both ends held
+# Tangent, that mitcad-cli makes
 # (tools/ui-scripts/curve-on-face-component-edit.json). The curve reopened
-# from the timeline shows its points where the occurrence shows the top;
-# an inner point dragged there and kept with OK, reopened with it, two
-# more dragged and kept.
+# from the timeline shows its points where the occurrence shows the top; an
+# inner point dragged there and kept with OK, reopened with it, two more
+# dragged and kept.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-curve-on-face-component-edit-test.sh
@@ -21,7 +20,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-curve-on-face-component-edit.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-curve-on-face-component-edit.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/curve-on-face-component-edit.mitcad-ui

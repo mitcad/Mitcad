@@ -72,6 +72,8 @@ mod joints;
 // Placement expressions of Bodies and parts as occurrence moves
 // (mitcad#1560).
 mod placements;
+// Features that do not build, kept with their definitions (mitcad#7372).
+mod preserve;
 #[cfg(test)]
 mod tests;
 
@@ -106,6 +108,10 @@ pub struct FcstdOptions {
     /// the report measures the result: to compare with FreeCAD's own
     /// change of them (a dump of the changed document as `reference`).
     pub set_parameters: Vec<(String, String)>,
+    /// Keep the parametric history where a feature does not build or gives
+    /// something else (mitcad#7372): it stays with its definition, and no
+    /// stored shape takes its place. Without effect with `bodies_only`.
+    pub preserve_history: bool,
 }
 
 /// Reads a linked document by its path.
@@ -145,6 +151,7 @@ pub fn import_fcstd_file<K: Kernel>(
         report: FcstdReport {
             file: name,
             bodies_only: options.bodies_only,
+            history_preserved: options.preserve_history && !options.bodies_only,
             ..FcstdReport::default()
         },
         components: HashMap::new(),
@@ -159,6 +166,8 @@ pub fn import_fcstd_file<K: Kernel>(
         component_paths: HashMap::new(),
         stored: HashMap::new(),
         bodies_only: options.bodies_only,
+        preserve: options.preserve_history && !options.bodies_only,
+        kept: preserve::State::default(),
         replay: history::Replay::default(),
         replayed_bodies: HashSet::new(),
         params: params::Params::default(),
@@ -568,6 +577,9 @@ struct Importer<'a, 'l, K: Kernel> {
     /// Stored shapes read for sketches and the history, by object.
     stored: HashMap<String, Option<K::Shape>>,
     bodies_only: bool,
+    /// Preserve Parametric History (mitcad#7372), and what it keeps.
+    preserve: bool,
+    kept: preserve::State,
     /// The history's replay (stage 3).
     replay: history::Replay<K::Shape>,
     /// The bodies the replay made of planned bodies.

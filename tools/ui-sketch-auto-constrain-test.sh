@@ -11,9 +11,7 @@
 # previews the corners joined, the lines level and upright, two lengths
 # and two positions with the sketch fully constrained; with Dimensions
 # unchecked the relations only; OK is one undo step. The steps are
-# tools/ui-scripts/sketch-auto-constrain.mitcad-ui, which
-# tools/ui-windows-sketch-auto-constrain-test.ps1 runs on Windows and
-# tools/ui-macos-sketch-auto-constrain-test.sh on macOS.
+# tools/ui-scripts/sketch-auto-constrain.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-auto-constrain-test.sh
@@ -23,7 +21,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-auto-constrain.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-auto-constrain.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-auto-constrain.mitcad-ui

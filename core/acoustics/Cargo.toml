@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+[package]
+name = "mitcad-acoustics"
+description = "The acoustics of a loudspeaker (mitcad#7998): the box's response, the air and the walls, radiation by boundary elements and the crossover"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lib]
+name = "mitcad_acoustics"
+
+# Below the model, beside the finite element solver: no OCCT, no kernel, no
+# model types. Meshes come in as plain arrays, in SI units.
+[dependencies]
+# Complex numbers (MIT OR Apache-2.0), faer's own.
+num-complex = "0.4.6"
+# The sparse factorisation of the air's matrices and the products of dense
+# blocks (MIT), without its threads, as the finite element solver uses it.
+faer = { version = "0.24.4", default-features = false, features = ["std", "sparse-linalg"] }
+# The rows of the boundary elements shared among the cores (MIT OR
+# Apache-2.0).
+rayon = "1.12"
+# The GPU: compute shaders over Vulkan, Metal and DX12.
+mitcad-gpu = { path = "../gpu", optional = true }
+
+[dev-dependencies]
+# The kernel parsed and validated without a GPU (wgpu's own shader
+# compiler, MIT OR Apache-2.0, already a dependency of wgpu).
+naga = { version = "30.0.2", features = ["wgsl-in"] }
+
+[[test]]
+name = "acoustics"
+path = "tests/acoustics/main.rs"
+
+[features]
+# The GPU backend is built by default; without it every solve runs on the
+# CPU.
+default = ["gpu"]
+gpu = ["dep:mitcad-gpu"]

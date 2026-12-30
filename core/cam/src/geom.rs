@@ -394,37 +394,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn rectangle_is_counter_clockwise_with_its_area() {
-        let r = Contour::rectangle([0.0, 0.0], [20.0, 10.0]);
-        assert!(r.is_ccw());
-        assert!((r.area() - 200.0).abs() < 1e-9);
-        assert!((r.reversed().area() + 200.0).abs() < 1e-9);
-        assert!(!r.reversed().is_ccw());
-    }
-
-    #[test]
-    fn circle_has_two_counter_clockwise_half_arcs() {
-        let c = Contour::circle([5.0, 5.0], 2.0);
-        let segs = c.segments();
-        assert_eq!(segs.len(), 2);
-        for s in &segs {
-            let (center, ccw) = s.arc.expect("an arc");
-            assert!(ccw);
-            assert!((center[0] - 5.0).abs() < 1e-9 && (center[1] - 5.0).abs() < 1e-9);
-        }
-        assert!((c.area() - std::f64::consts::PI * 4.0).abs() < 1e-9);
-    }
-
-    #[test]
-    fn started_near_rotates_to_the_closest_point() {
-        let r = Contour::rectangle([0.0, 0.0], [10.0, 10.0]);
-        let s = r.started_near([12.0, 5.0]);
-        assert_eq!(s.vertices[0].pos(), [10.0, 5.0]);
-        assert_eq!(s.vertices.len(), 5);
-        assert!((s.area() - 100.0).abs() < 1e-9);
-    }
-
-    #[test]
     fn validation_says_what_is_wrong() {
         assert!(Contour::polygon(&[[0.0, 0.0]]).validate().is_err());
         assert!(

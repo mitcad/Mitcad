@@ -58,6 +58,10 @@ std::optional<BendFold> fold_in_bend(const ProfileCopies& copies);
 // kAxisTouch) or reaches past; none where all stay clear.
 std::optional<BendReach> bend_reached(const ProfileCopies& copies);
 
+// (mitcad#7561) No point of any copy is farther than this from the path's
+// point at the copy.
+double widest_reach(const ProfileCopies& copies);
+
 // Where the stretch from one copy to another passes through itself, or may.
 struct CopyCrossings {
   // The copies to cut the stretch at so that no piece between two cuts

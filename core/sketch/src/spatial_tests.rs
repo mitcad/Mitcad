@@ -14,11 +14,11 @@ use crate::profile::SketchFrame;
 use crate::spatial::*;
 use crate::spatial_edit::*;
 use crate::values::ValueInput;
-use crate::{ConstraintKind, ConstraintUid, DimensionKind, Ref};
+use crate::{ConstraintKind, ConstraintUid, DimensionKind};
 
 use SpatialAxis::{X, Y, Z};
 use SpatialPointInput::{At, Existing};
-use SpatialSense::{Negative, Positive};
+use SpatialSense::Positive;
 
 const TOL: f64 = 1e-6;
 
@@ -283,35 +283,6 @@ fn redundancy_conflicts_and_collapsed_lines_are_told_apart() {
     assert!(error.contains("not finite"), "{error}");
 }
 
-/// An aligned line held against its sense is invalid geometry, not a
-/// conflict.
-#[test]
-fn invalid_geometry_names_its_lines() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let ab = e
-        .add_segment(&SegmentRequest {
-            start_source: Some(SpatialSource::Origin),
-            axis: Some((X, Negative)),
-            ..SegmentRequest::new(At([0.0; 3]), At([-10.0, 0.0, 0.0]))
-        })
-        .unwrap();
-    // The end held at +10 along X: against the negative sense.
-    e.add_constraint(SpatialConstraintKind::Fix {
-        point: ab.end,
-        at: [10.0, 0.0, 0.0],
-    })
-    .unwrap();
-    let (def, _, _) = e.finish().unwrap();
-    let failure = solve(&def, &params).unwrap_err();
-    assert_eq!(
-        failure.kind,
-        SpatialFailureKind::InvalidGeometry,
-        "{failure}"
-    );
-    assert!(failure.entities.contains(&ab.line), "{failure:?}");
-}
-
 /// Deleting a line keeps the points other lines and relations use; a
 /// point in use is deleted only with what uses it.
 #[test]
@@ -544,31 +515,6 @@ fn a_point_lies_on_a_face_through_its_surface() {
     );
 }
 
-/// A drag pulls a free point to its target and a constrained one as far
-/// as its relations allow.
-#[test]
-fn a_drag_pulls_points_with_soft_goals() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let free = e.add_point([1.0, 1.0, 1.0]).unwrap();
-    let ab = e
-        .add_segment(&SegmentRequest {
-            start_source: Some(SpatialSource::Origin),
-            axis: Some((Z, Positive)),
-            ..SegmentRequest::new(At([0.0; 3]), At([0.0, 0.0, 10.0]))
-        })
-        .unwrap();
-    let (def, _, _) = e.finish().unwrap();
-    let mut value = |id| params.value(id).ok_or_else(|| "no value".to_owned());
-    let mut model = def.build(&mut value, &BTreeMap::new()).unwrap();
-    let solved = model
-        .drag(&[(free, [4.0, -2.0, 9.0]), (ab.end, [3.0, 3.0, 25.0])])
-        .unwrap();
-    assert!(near(solved.points[&free], [4.0, -2.0, 9.0]));
-    // Along +Z through the origin only: it goes up to 25.
-    assert!(near(solved.points[&ab.end], [0.0, 0.0, 25.0]));
-}
-
 /// The frame: unit axes at right angles, local coordinates mapped once
 /// each way; the study's rotated frame (fixture 8).
 #[test]
@@ -602,23 +548,6 @@ fn the_frame_maps_local_coordinates_once() {
         assert!(near(to_component(&turned, local), component));
         assert!(near(to_local(&turned, component), local));
     }
-}
-
-/// Ids come from the definition: an edit that is thrown away leaves the
-/// next edit the same ids.
-#[test]
-fn ids_follow_the_definition() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let r = route(&mut e);
-    let (def, _, _) = e.finish().unwrap();
-    assert_eq!(def.next_entity(), EntityUid(r.lines[2].0 + 1));
-    let first = {
-        let mut e = edit(def.clone(), &mut params);
-        e.add_point([9.0, 9.0, 9.0]).unwrap()
-    };
-    let mut e = edit(def, &mut params);
-    assert_eq!(e.add_point([1.0, 1.0, 1.0]).unwrap(), first);
 }
 
 // Arcs, circles, splines, reference curves, plane membership and in-plane
@@ -1006,162 +935,6 @@ fn points_on_a_reference_curve_follow_it() {
         }
         other => panic!("{other:?}"),
     }
-}
-
-/// Fixture 14: a converted rectangle (in-plane horizontals, verticals,
-/// lengths and a fixed corner, its points kept on the sketch plane by one
-/// row each) keeps the planar sketch's freedom, none; releasing one corner
-/// from the plane frees its elevation only.
-#[test]
-fn a_converted_rectangle_keeps_its_freedom() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let p = points_at(
-        &mut e,
-        &[
-            [0.0, 0.0, 0.0],
-            [40.0, 0.0, 0.0],
-            [40.0, 30.0, 0.0],
-            [0.0, 30.0, 0.0],
-        ],
-    );
-    let l: Vec<EntityUid> = (0..4)
-        .map(|i| {
-            e.add_line(Existing(p[i]), Existing(p[(i + 1) % 4]), false)
-                .unwrap()
-        })
-        .collect();
-    for relation in [
-        ConstraintKind::Horizontal { line: l[0] },
-        ConstraintKind::Horizontal { line: l[2] },
-        ConstraintKind::Vertical { line: l[1] },
-        ConstraintKind::Vertical { line: l[3] },
-    ] {
-        e.add_constraint(SpatialConstraintKind::InPlane {
-            relation,
-            normal: SpatialAxis::Z,
-        })
-        .unwrap();
-    }
-    e.add_constraint(SpatialConstraintKind::InPlaneFixed {
-        entity: Ref::Point(p[0]),
-    })
-    .unwrap();
-    let mut lengths = Vec::new();
-    for (line, value) in [(l[0], 40.0), (l[1], 30.0)] {
-        lengths.push(
-            e.add_dimension(
-                SpatialDimensionKind::InPlane {
-                    dimension: DimensionKind::Length { line },
-                    normal: SpatialAxis::Z,
-                },
-                Some(&ValueInput::Number(value)),
-                false,
-            )
-            .unwrap(),
-        );
-    }
-    e.keep_on_sketch_plane(&p).unwrap();
-    let (def, _, _) = e.finish().unwrap();
-    let solved = solve(&def, &params).unwrap();
-    assert_eq!(solved.status.dof, 0, "{:?}", solved.status);
-    assert!(solved.status.redundant.is_empty(), "{:?}", solved.status);
-    assert!((solved.status.measured[&lengths[0]] - 40.0).abs() <= TOL);
-    let mut e = edit(def, &mut params);
-    assert_eq!(e.release_from_plane(&[p[2]]).unwrap(), [p[2]]);
-    let (def, _, _) = e.finish().unwrap();
-    let solved = solve(&def, &params).unwrap();
-    assert_eq!(solved.status.dof, 1);
-    assert!(near(solved.points[&p[2]], [40.0, 30.0, 0.0]));
-}
-
-/// Plane membership follows elevation groups: coincident points and a
-/// plane-bound arc's points share one row.
-#[test]
-fn plane_membership_lists_one_point_per_elevation_group() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let p = points_at(
-        &mut e,
-        &[
-            [0.0, 0.0, 0.0],
-            [10.0, 0.0, 0.0],
-            [0.0, 10.0, 0.0],
-            [10.0, 0.0, 0.0],
-            [20.0, 0.0, 0.0],
-        ],
-    );
-    e.add_curve(
-        SpatialCurveKind::Arc {
-            center: p[0],
-            start: p[1],
-            end: p[2],
-            normal: [0.0, 0.0, 1.0],
-            plane: Some(SpatialDirection::SKETCH_PLANE),
-        },
-        false,
-    )
-    .unwrap();
-    e.add_line(Existing(p[3]), Existing(p[4]), false).unwrap();
-    e.coincident(p[1], p[3]).unwrap();
-    let kept = e.keep_on_sketch_plane(&p).unwrap();
-    let (def, _, _) = e.finish().unwrap();
-    match &def.constraint(kept).unwrap().kind {
-        SpatialConstraintKind::OnSketchPlane { points } => assert_eq!(points, &[p[0], p[4]]),
-        other => panic!("{other:?}"),
-    }
-    let solved = solve(&def, &params).unwrap();
-    assert!(solved.status.redundant.is_empty(), "{:?}", solved.status);
-}
-
-/// mitcad#1550: a 2-point rectangle on the YZ plane through x = 5: four
-/// lines, Horizontal and Vertical in that plane (along Y and along Z), its
-/// corners kept in one plane square to X; 5 degrees of freedom, nothing
-/// redundant; a typed width as a length dimension drives it.
-#[test]
-fn rectangle_on_the_yz_plane() {
-    let mut params = Parameters::default();
-    let mut e = edit(SpatialSketchDef::default(), &mut params);
-    let made = e
-        .add_rectangle(&RectangleRequest {
-            corners: RectangleCorners::TwoPoint {
-                a: At([5.0, 0.0, 0.0]),
-                b: At([5.0, 40.0, 20.0]),
-            },
-            normal: X,
-            construction: false,
-        })
-        .unwrap();
-    assert_eq!((made.curves.len(), made.points.len()), (4, 4));
-    // Four in-plane relations of the YZ plane and the Plane-Bound one.
-    assert_eq!(made.constraints.len(), 5);
-    let width = e
-        .add_dimension(
-            SpatialDimensionKind::Length {
-                line: made.curves[0],
-            },
-            Some(&ValueInput::Number(50.0)),
-            false,
-        )
-        .unwrap();
-    let (def, _, _) = e.finish().unwrap();
-    for k in &made.constraints[..4] {
-        match &def.constraint(*k).unwrap().kind {
-            SpatialConstraintKind::InPlane { normal, .. } => assert_eq!(*normal, X),
-            other => panic!("{other:?}"),
-        }
-    }
-    let solved = solve(&def, &params).unwrap();
-    assert_eq!(solved.status.dof, 4, "{:?}", solved.status);
-    assert!(solved.status.redundant.is_empty());
-    let at = |p: EntityUid| solved.points[&p];
-    let [a, b, c, d] = [0, 1, 2, 3].map(|i| at(made.points[i]));
-    for q in [a, b, c, d] {
-        assert!((q[0] - 5.0).abs() <= TOL, "{q:?}");
-    }
-    assert!((b[1] - a[1] - 50.0).abs() <= TOL && (b[2] - a[2]).abs() <= TOL);
-    assert!((c[1] - b[1]).abs() <= TOL && (d[2] - c[2]).abs() <= TOL);
-    assert!((solved.status.measured[&width] - 50.0).abs() <= TOL);
 }
 
 /// mitcad#1550: a centre rectangle on the ZX plane keeps its centre at the

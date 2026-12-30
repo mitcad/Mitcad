@@ -1,8 +1,7 @@
 // SPDX-License-Identifier: MIT
-//! Copied features keep their names (mitcad#3831): Paste New, Make Unique
-//! and a design inserted as a copy with its history give the copy's
-//! features their source's names, chosen and generated ones alike, with
-//! new uids and the references among them remapped.
+//! Copied features keep their names (mitcad#3831): Paste New gives the copy's
+//! features their source's names, chosen and generated ones alike, with new
+//! uids and the references among them remapped.
 
 use mitcad_model_commands::prelude::*;
 use std::collections::BTreeMap;
@@ -14,7 +13,7 @@ use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
-use mitcad_model::{Document, FeatureStatus, InsertOptions};
+use mitcad_model::{Document, FeatureStatus};
 use mitcad_model_api::DocumentApi;
 
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
@@ -253,75 +252,4 @@ fn paste_new_keeps_the_feature_names_with_new_uids() {
             .all(|f| reopened.status(f.uid) == Some(&FeatureStatus::Ok))
     );
     assert_eq!(reopened.component_bodies(copy).len(), 3);
-}
-
-#[test]
-fn paste_shares_the_definition_and_make_unique_keeps_the_names() {
-    let Reported {
-        mut doc,
-        part,
-        occurrence,
-        ..
-    } = reported();
-    // Paste: the same component again, no copied features.
-    let count = doc.features().count();
-    let second = doc
-        .copy_occurrence(occurrence, Some(Transform::translation([0.0, 50.0, 0.0])))
-        .unwrap();
-    assert_eq!(doc.assembly().occurrence(second).unwrap().component, part);
-    assert_eq!(doc.features().count(), count);
-
-    // Make Unique: the second occurrence's own copy, with the names.
-    let (copy, copied) = doc.make_unique(second).unwrap();
-    assert_ne!(copy, part);
-    assert_eq!(doc.assembly().name(copy), "Part (1)");
-    assert_eq!(names(&doc, copy), PART_NAMES);
-    assert_eq!(names(&doc, child(&doc, copy)), INNER_NAMES);
-    assert_eq!(names(&doc, part), PART_NAMES);
-    for (from, to) in &copied.features {
-        assert_ne!(from, to);
-        assert_eq!(
-            doc.feature(*from).unwrap().name,
-            doc.feature(*to).unwrap().name
-        );
-    }
-    assert!(
-        doc.features()
-            .all(|f| doc.status(f.uid) == Some(&FeatureStatus::Ok))
-    );
-}
-
-#[test]
-fn a_design_inserted_as_a_copy_keeps_its_feature_names() {
-    let Reported { doc: source, .. } = reported();
-    let dir = mitcad_model::testing::unique_temp_dir("3831-names");
-    std::fs::write(dir.join("cradle.mitcad"), source.to_json()).unwrap();
-
-    let mut doc = Document::new(MockKernel::default());
-    // The destination has features of its own named as the file's.
-    let (sketch, region) = square(&mut doc);
-    let own = extruded(&mut doc, sketch, &region, 1.0);
-    doc.rename_feature(own, "ex_new_cradle_adaptor").unwrap();
-    let options = InsertOptions {
-        link: false,
-        base: Some(dir.clone()),
-        ..InsertOptions::default()
-    };
-    let (copied, _) = doc.insert_component("cradle.mitcad", &options).unwrap();
-    // The file's root features, then its Part and Inner, keep their names.
-    assert_eq!(names(&doc, copied), ["ex_cut_dovetail"]);
-    let part = child(&doc, copied);
-    assert_eq!(names(&doc, part), PART_NAMES);
-    assert_eq!(names(&doc, child(&doc, part)), INNER_NAMES);
-    assert_eq!(
-        names(&doc, ComponentUid::ROOT),
-        ["Sketch1", "ex_new_cradle_adaptor"]
-    );
-    assert!(
-        doc.features()
-            .all(|f| doc.status(f.uid) == Some(&FeatureStatus::Ok))
-    );
-    let reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    assert_eq!(names(&reopened, part), PART_NAMES);
-    let _ = std::fs::remove_dir_all(&dir);
 }

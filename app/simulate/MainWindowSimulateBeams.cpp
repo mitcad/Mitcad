@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Beams and shells in the Simulate workspace (mitcad#3280; app/COMMANDS.md "The
 // Simulate workspace: beams and shells"; core/model-api/src/reference/simulation.md
-// "Simulation studies: beams, shells and mixed models"): the Beam or Shell
+// "Simulation: beams, shells and mixed models"): the Beam or Shell
 // panel models the picked bodies of a static study as beams (along their
 // long axis, pinned ends or not, their elements) or shells (on their
 // mid-surface, of a thickness), or as solids again. Its OK is one

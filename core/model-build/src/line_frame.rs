@@ -25,7 +25,7 @@
 //! - **One edit.** `build_edit` with `set` on any member, or on the
 //!   frame's component, makes every member in another row (`config`), of
 //!   another part (`part`) or with other option values (`parameters`):
-//!   each one as a single member's edit does it (`edge.rs`), kept along
+//!   together, as several components are (`part_swap.rs`), each kept along
 //!   its line with its alignment, turn and direction, then the joints'
 //!   sections kept anew (`conditions.rs`), all in one undo step. A source
 //!   no part uses any more goes with that step. With `corners`
@@ -33,14 +33,15 @@
 //!   placing treats it, and the treatment recorded with the frame; without
 //!   it the joints stay as they are, mixed ones too. What the treatment
 //!   cannot make comes back in words, as the placing's `warnings` say it
-//!   (mitcad#5983).
+//!   (mitcad#5983). With `connection` (mitcad#7472, `connection.rs`)
+//!   every joint takes that connection in place of what connects it, or
+//!   none; a joint that cannot take it comes back in words too.
 //!
 //! Members placed along sketch lines before (flat in the host, no frame
 //! record) keep working as they were: each is edited and removed alone.
 
 use serde::{Deserialize, Serialize};
 
-use crate::BuildRole;
 use crate::conditions::Corners;
 use crate::lines::AlongLines;
 use crate::place::{EditInput, refuse};
@@ -301,6 +302,12 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                     self.assembly().name(component)
                 )));
             }
+            if input.connection.is_some() {
+                return Err(refuse(format!(
+                    "{} is in no frame along sketch lines: connect it where it meets another profile",
+                    self.assembly().name(component)
+                )));
+            }
             if input.corners.is_some() {
                 return Err(refuse(format!(
                     "{} is in no frame along sketch lines: `corners` treats every joint of such a frame; \
@@ -311,6 +318,12 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
             return Ok(None);
         };
         if !input.set && !own_component {
+            if input.connection.is_some() {
+                return Err(refuse(format!(
+                    "`connection` joins every joint of {}: give `set`, or connect one junction",
+                    def.name
+                )));
+            }
             if input.corners.is_some() {
                 return Err(refuse(format!(
                     "`corners` treats every joint of {}: give `set`, or change one joint with `joint`",
@@ -348,27 +361,12 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
             )));
         }
         let swap = input.part.is_some() || input.config.is_some() || !input.parameters.is_empty();
-        if !swap && input.corners.is_none() {
+        if !swap && input.corners.is_none() && input.connection.is_none() {
             return Err(refuse(format!(
-                "name the part (`part`), the size (`config`) or the corners (`corners`) of the members of {}",
+                "name the part (`part`), the size (`config`), the corners (`corners`) or the connection \
+                 (`connection`) of the members of {}",
                 def.name
             )));
-        }
-        // The other part checked before anything changes: a profile cut
-        // to length, in the row named.
-        if let Some(part) = &input.part {
-            let mut part = part.clone();
-            if input.config.is_some() {
-                part.config = input.config.clone();
-            }
-            let source = self.source_use(&part)?;
-            if source.meta.role != BuildRole::Profile || source.meta.length.is_none() {
-                return Err(refuse(format!(
-                    "{} is no profile cut to length: the members of {} are",
-                    source.def.label(),
-                    def.name
-                )));
-            }
         }
         let members = self.lines_frame_members(lead);
         let label = format!("Edit {}", def.name);
@@ -376,25 +374,14 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         // Back to before the command when a member or a joint of the frame
         // fails (mitcad#6778).
         let warnings = self.taken_back_if_failed(|doc| {
-            for member in members.iter().filter(|_| swap) {
-                let one = EditInput {
-                    component: member.to_string(),
-                    config: input.config.clone(),
-                    part: input.part.clone(),
-                    parameters: input.parameters.clone(),
-                    ..EditInput::default()
-                };
-                if crate::edge::AlongEditCrateOps::edit_along(doc, *member, &one)?.is_none() {
-                    let name = doc.assembly().name(*member);
-                    return Err(refuse(format!(
-                        "{name} is no longer along its sketch line: edit it on its own"
-                    )));
-                }
-            }
-            // The joints keep the members' sections anew (mitcad#2200,
-            // mitcad#2234), each member's once all of them changed.
-            for member in members.iter().filter(|_| swap) {
-                crate::conditions::ConditionsCrateOps::refresh_joints(doc, *member, false)?;
+            // The members in their new part and size together, their joints
+            // keeping the sections anew (mitcad#7465).
+            let mut said = Vec::new();
+            if swap {
+                let change = crate::part_swap::Change::of(input);
+                said =
+                    crate::part_swap::PartSwapCrateOps::swap_parts(doc, &members, change, &label)?
+                        .words();
             }
             // Every joint treated anew (mitcad#5893), in the same undo step,
             // at the members' sizes after the swap: as the placing treats
@@ -421,8 +408,20 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
                     Ok((label.clone(), ()))
                 })?;
             }
-            doc.merge_undo(depth, &label);
-            Ok(warnings)
+            // Every joint connected anew (mitcad#7472), where the members
+            // stand now; those that cannot be, named.
+            if let Some(connection) = &input.connection {
+                warnings.extend(crate::connection::connect_members(
+                    doc,
+                    &members,
+                    connection.as_ref(),
+                )?);
+            }
+            if doc.undo_depth() > depth {
+                doc.merge_undo(depth, &label);
+            }
+            said.extend(warnings);
+            Ok::<_, ModelError>(said)
         })?;
         let mut changed = vec!["frame".to_owned()];
         if input.part.is_some() {
@@ -436,6 +435,9 @@ impl<K: Kernel> LineFrameCrateOps<K> for Document<K> {
         }
         if input.corners.is_some() {
             changed.push("corners".to_owned());
+        }
+        if input.connection.is_some() {
+            changed.push("connection".to_owned());
         }
         Ok(Some((changed, warnings)))
     }

@@ -22,6 +22,13 @@ holds: `--answers` shows the comment step's null and the update's
 `"held": true` with the joint in `broken`, the design saved with `--save`
 is the one opened and the opened file is untouched.
 
+A linked file renamed outside MitCad (mitcad#7826): the same assembly with
+a component pattern of the linked part and a sketch that projects its hole.
+`missing_links` names the part; `set_link_path` with the file under its new
+name changes the link's path and nothing else of the design, and one undo
+gives the old path back. Given a box without the hole, it holds as
+`update_link` does, the design unchanged.
+
   python3 link-update-pending-test.py --cli <mitcad-cli> --work <folder>
 """
 
@@ -159,9 +166,10 @@ def comparable(design):
                                              "parameters")}
 
 
-def lost_hole(cli, work):
-    """A joint on a linked hole that the file no longer has."""
-    here = Folder(cli, os.path.join(work, "hole"))
+def pinned_hole(cli, folder):
+    """A linked part with a hole (`part.mitcad`) and a pin joined into it, in
+    `joined.mitcad`; also the uid of the link's feature and the hole's face."""
+    here = Folder(cli, folder)
     here.call(["run", here.script("holed.json", box(10, hole=True)), "--save", "part.mitcad"],
               "holed part")
     here.call(["run", here.script("asm.json", [
@@ -187,6 +195,12 @@ def lost_hole(cli, work):
         {"expect": {"query": {"query": "joints"},
                     "result": {"joints": [{"name": "OnPin", "state": "placed", "solved": True}]}}},
     ]), "--open", "asm.mitcad", "--save", "joined.mitcad"], "join")
+    return here, feature, hole
+
+
+def lost_hole(cli, work):
+    """A joint on a linked hole that the file no longer has."""
+    here, _, _ = pinned_hole(cli, os.path.join(work, "hole"))
     # The hole taken out of the linked file.
     here.call(["run", here.script("plain.json", box(10)), "--save", "part.mitcad"], "plain part")
     saved = raw(here.path("joined.mitcad"))
@@ -221,6 +235,72 @@ def lost_hole(cli, work):
     print("ok   update_link held: --answers shows held and the joint, the design unchanged")
 
 
+def link_paths(design):
+    return {c["uid"]: c["link"]["path"] for c in design.get("components", [])
+            if isinstance(c.get("link"), dict)}
+
+
+def renamed_file(cli, work):
+    """The linked file renamed outside MitCad, and given back to its link."""
+    here, feature, hole = pinned_hole(cli, os.path.join(work, "renamed"))
+    part = next(o["uid"] for o in read(here.path("joined.mitcad"))["occurrences"]
+                if o.get("component") == "C1")
+    here.call(["run", here.script("use.json", [
+        {"cmd": "add_feature", "def": {"type": "rectangular_pattern",
+                                       "objects": {"type": "components", "occurrences": [part]},
+                                       "direction1": {"axis": "x", "quantity": 3, "distance": 200},
+                                       "distance_type": "extent"}},
+        {"cmd": "sketch.create"},
+    ]), "--open", "joined.mitcad", "--answers", "use-answers.json", "--save", "used.mitcad"],
+        "pattern and sketch")
+    sketch = read(here.path("use-answers.json"))[1]["uid"]
+    here.call(["run", here.script("project.json", [
+        {"cmd": "sketch.project", "sketch": sketch, "source": hole, "body": f"{feature}.b0",
+         "occurrence": part, "linked": True},
+    ]), "--open", "used.mitcad", "--save", "used.mitcad"], "projection")
+    os.makedirs(here.path("stock"))
+    os.rename(here.path("part.mitcad"), here.path("stock/bolt.mitcad"))
+    used = read(here.path("used.mitcad"))
+    check(link_paths(used) == {"C1": "part.mitcad"}, f"the link: {link_paths(used)}")
+
+    missing, _ = here.query("missing", {"query": "missing_links"}, "used.mitcad", keep=True)
+    check([(l["component"], l["path"]) for l in missing["links"]] == [("C1", "part.mitcad")],
+          f"the renamed file is not listed as missing: {missing}")
+
+    def give(name, path, more=(), **options):
+        """set_link_path's answer, and the design saved after it."""
+        step = {"cmd": "set_link_path", "component": "C1", "path": path,
+                "design": here.path("used.mitcad"), "hold_if_breaking": True}
+        here.call(["run", here.script(f"{name}.json", [step, *more]), "--open", "used.mitcad",
+                   "--keep-links", "--answers", f"{name}-answers.json",
+                   "--save", f"{name}.mitcad"], name)
+        return read(here.path(f"{name}-answers.json"))[0], read(here.path(f"{name}.mitcad"))
+
+    answer, found = give("found", "stock/bolt.mitcad", [
+        {"expect": {"query": {"query": "joints"},
+                    "result": {"joints": [{"name": "OnPin", "state": "placed", "solved": True}]}}}])
+    check(answer["updated"] == [] and answer["held"] is False and answer["broken"] == [],
+          f"set_link_path of the same design: {answer}")
+    check(link_paths(found) == {"C1": "stock/bolt.mitcad"}, f"the new path: {link_paths(found)}")
+    for component in found["components"]:
+        if component["uid"] == "C1":
+            component["link"]["path"] = "part.mitcad"
+    check(comparable(found) == comparable(used),
+          "set_link_path changed more of the design than the link's path")
+    left, _ = here.query("left", {"query": "missing_links"}, "found.mitcad", keep=True)
+    check(left["links"] == [], f"still missing: {left}")
+    _, undone = give("undone", "stock/bolt.mitcad", [{"cmd": "undo"}])
+    check(comparable(undone) == comparable(used), "one undo does not give the old link back")
+    print("ok   a renamed file's link takes the new path; joint, pattern and projection stay")
+
+    here.call(["run", here.script("plain.json", box(10)), "--save", "stock/plain.mitcad"], "plain")
+    answer, held = give("held", "stock/plain.mitcad")
+    check(answer["held"] is True and any(b.get("name") == "OnPin" for b in answer["broken"]),
+          f"set_link_path of another design did not hold: {answer}")
+    check(comparable(held) == comparable(used), "the held set_link_path changed the design")
+    print("ok   another design that breaks the joint is held, the design unchanged")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--cli", required=True)
@@ -232,6 +312,7 @@ def main():
     cli = os.path.abspath(args.cli)
     taller_box(cli, work)
     lost_hole(cli, work)
+    renamed_file(cli, work)
     return 0
 
 

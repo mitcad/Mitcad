@@ -20,8 +20,7 @@
 # as a 3D sketch point's, also with hints kept out of the message band
 # (mitcad#6314). The reported design:
 # ui-jointed-component-sketch-reported-test.sh. The script also runs on
-# Windows (tools/ui-windows-jointed-component-sketch-test.ps1) and macOS
-# (tools/ui-macos-jointed-component-sketch-test.sh).
+# Windows and macOS.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-jointed-component-sketch-test.sh
@@ -32,7 +31,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-joint-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-jointed-component-sketch.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-jointed-component-sketch.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 "$cli" run "$here/ui-scripts/jointed-component-sketch.json" --save "$work/axle.mitcad" \

@@ -30,13 +30,9 @@ root=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 STATS="$here/ui-image-stats.py"
 SHOTS=${1:-}
-# The design and the screen dumps in build/ui-half-way-highlight/
-# (overwritten by the next run).
-WORK=$root/build/ui-half-way-highlight
-mkdir -p "$WORK"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$WORK"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-half-way-highlight.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_LOG_ORIENTATION_CUBE=1
 unset GTK_THEME MITCAD_TEST_COLOR_SCHEME
 FACING='face F1.b0/F1:top'

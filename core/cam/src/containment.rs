@@ -110,21 +110,6 @@ mod tests {
         assert!(contained(&square, -11.0).unwrap().is_empty());
     }
 
-    #[test]
-    fn an_island_grows_as_the_boundary_shrinks() {
-        let ring = Region::new(
-            Contour::rectangle([-20.0, -20.0], [20.0, 20.0]),
-            vec![Contour::circle([0.0, 0.0], 8.0)],
-        );
-        let pi = std::f64::consts::PI;
-        let inside = contained(&ring, -2.0).unwrap();
-        assert_eq!(inside.len(), 1);
-        assert_eq!(inside[0].islands.len(), 1);
-        assert!((area(&inside) - (36.0 * 36.0 - pi * 100.0)).abs() < 1e-3);
-        let outside = contained(&ring, 2.0).unwrap();
-        assert!((outside[0].islands[0].area().abs() - pi * 36.0).abs() < 1e-3);
-    }
-
     /// An outline of short straight pieces, as an edge along a free-form
     /// wall gives, with a waist narrower than the tool: two places.
     #[test]

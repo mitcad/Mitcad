@@ -59,7 +59,7 @@ cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
 # The test's folder is the compositor's runtime folder too (mktemp: mode
 # 0700, as Wayland wants it): its sockets are $work/wl-<layout>.
-work=$(mktemp -d "$root/build/ui-key-position-wayland.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-key-position-wayland.XXXXXX") || exit 2
 WESTON_PID=""
 stop_weston() {
   if [ -n "$WESTON_PID" ]; then

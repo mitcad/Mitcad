@@ -1,0 +1,13 @@
+# AddressSanitizer reports that are not MitCad's (tools/asan/run.sh,
+# docs/development.md "A build with AddressSanitizer"). One line each, with a
+# comment above it: the library and its version, and why the fault is its own.
+#
+#   interceptor_via_fun:<function of the library that makes the wrong call>
+#   interceptor_via_lib:<library that nothing of MitCad's is called through>
+#
+# A line hides every report with that function or library anywhere in the
+# stack, and Qt's event loop and OCCT's viewer are in the stacks of MitCad's
+# own faults. So Qt and OCCT get interceptor_via_fun only, and a driver's
+# library only for a report that does not come from memory MitCad gave it.
+#
+# None are known.

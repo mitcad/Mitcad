@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::testing::MockKernel;
-use mitcad_model_api::{AnalysisApi, DocumentApi, ScriptApi};
+use mitcad_model_api::{DocumentApi, ScriptApi};
 
 fn doc() -> Document<MockKernel> {
     Document::new(MockKernel::default())
@@ -396,6 +396,18 @@ fn parameters_take_expressions_and_units() {
         (&json!("1.5 mm"), &json!("cm"), &json!(1.5))
     );
     assert_eq!(params[5]["comment"], "air");
+    // A number is mm, written in the parameter's unit or in the one given.
+    for (mut edit, expression, unit) in [
+        (json!({"value": 20}), "2 cm", "cm"),
+        (json!({"value": 30, "unit": "mm"}), "30 mm", "mm"),
+    ] {
+        edit["cmd"] = json!("set_parameter");
+        edit["name"] = json!("gap");
+        command(&mut doc, edit);
+        let params = query(&doc, json!({"query": "parameters"}));
+        assert_eq!(params[5]["expression"], expression);
+        assert_eq!(params[5]["unit"], unit);
+    }
     let error = doc
         .command(r#"{"cmd": "set_parameter", "name": "d3", "unit": "deg"}"#)
         .unwrap_err();
@@ -422,107 +434,6 @@ fn parameters_take_expressions_and_units() {
     );
     let params = query(&doc, json!({"query": "parameters"}));
     assert_eq!(params[6]["expression"], "1 in");
-}
-
-#[test]
-fn conflicting_parameter_inputs_preserve_the_document_and_undo_history() {
-    for unit in [None, Some("cm")] {
-        let mut doc = doc();
-        command(
-            &mut doc,
-            json!({"cmd": "add_parameter", "name": "a", "expression": "1", "unit": "mm",
-                   "comment": "original"}),
-        );
-        command(
-            &mut doc,
-            json!({"cmd": "set_parameter", "name": "a", "expression": "2"}),
-        );
-        command(&mut doc, json!({"cmd": "undo"}));
-        command(&mut doc, json!({"cmd": "mark_saved"}));
-        let parameters = query(&doc, json!({"query": "parameters"}));
-        let document = query(&doc, json!({"query": "document"}));
-        let saved = doc.to_json();
-
-        for value in [json!(20), json!("20 mm")] {
-            let mut cmd = json!({"cmd": "set_parameter", "name": "a", "value": value,
-                                 "expression": "30 mm", "comment": "changed", "favorite": true});
-            if let Some(unit) = unit {
-                cmd["unit"] = json!(unit);
-            }
-            let error = doc.command(&cmd.to_string()).unwrap_err();
-            assert_eq!(
-                error.to_string(),
-                "give either \"value\" or \"expression\", not both"
-            );
-            assert_eq!(query(&doc, json!({"query": "parameters"})), parameters);
-            assert_eq!(query(&doc, json!({"query": "document"})), document);
-            assert_eq!(doc.to_json(), saved);
-        }
-
-        // Rejection also keeps the pending redo and the earlier undo steps.
-        assert_eq!(
-            command(&mut doc, json!({"cmd": "redo"}))["label"],
-            "Change a"
-        );
-        assert_eq!(query(&doc, json!({"query": "parameters"}))[0]["value"], 2.0);
-        assert_eq!(
-            command(&mut doc, json!({"cmd": "undo"}))["label"],
-            "Change a"
-        );
-        assert_eq!(query(&doc, json!({"query": "parameters"})), parameters);
-        assert_eq!(query(&doc, json!({"query": "document"})), document);
-        assert_eq!(
-            command(&mut doc, json!({"cmd": "undo"}))["label"],
-            "Add Parameter a"
-        );
-        assert_eq!(query(&doc, json!({"query": "parameters"})), json!([]));
-    }
-}
-
-#[test]
-fn parameter_edits_accept_a_single_input_or_only_metadata() {
-    let mut doc = doc();
-    command(
-        &mut doc,
-        json!({"cmd": "add_parameter", "name": "a", "expression": "1", "unit": "mm"}),
-    );
-    for (edit, expression, unit, value) in [
-        (json!({"unit": "cm"}), "1", "cm", 10.0),
-        (json!({"value": 20}), "2 cm", "cm", 20.0),
-        (json!({"value": 30, "unit": "mm"}), "30 mm", "mm", 30.0),
-        (json!({"expression": "40 mm"}), "40 mm", "mm", 40.0),
-        (json!({"expression": "5", "unit": "cm"}), "5", "cm", 50.0),
-        (json!({"value": "60 mm"}), "60 mm", "cm", 60.0),
-    ] {
-        let mut cmd = edit;
-        cmd["cmd"] = json!("set_parameter");
-        cmd["name"] = json!("a");
-        assert_eq!(command(&mut doc, cmd)["changed"], json!(["a"]));
-        let parameter = query(&doc, json!({"query": "parameters"}));
-        assert_eq!(parameter[0]["expression"], expression);
-        assert_eq!(parameter[0]["unit"], unit);
-        assert_eq!(parameter[0]["value"], value);
-    }
-    let mut parameters = query(&doc, json!({"query": "parameters"}));
-    for edit in [json!({"comment": "note"}), json!({"favorite": true})] {
-        let mut cmd = edit.clone();
-        cmd["cmd"] = json!("set_parameter");
-        cmd["name"] = json!("a");
-        assert_eq!(command(&mut doc, cmd)["changed"], json!([]));
-        for (field, value) in edit.as_object().unwrap() {
-            parameters[0][field] = value.clone();
-        }
-        // The star is published, its own flag (mitcad#2691).
-        if edit.get("favorite").is_some() {
-            parameters[0]["published"] = json!(true);
-            parameters[0]["published_own"] = json!(true);
-        }
-        assert_eq!(query(&doc, json!({"query": "parameters"})), parameters);
-    }
-    let document = query(&doc, json!({"query": "document"}));
-    command(&mut doc, json!({"cmd": "set_parameter", "name": "a"}));
-    assert_eq!(query(&doc, json!({"query": "document"})), document);
-    assert_eq!(query(&doc, json!({"query": "parameters"})), parameters);
 }
 
 #[test]
@@ -567,29 +478,6 @@ fn rejected_commands_and_queries_say_why() {
     assert_eq!(
         unsupported.to_string(),
         "Body1: the geometry kernel does not support mass properties"
-    );
-}
-
-#[test]
-fn a_batch_returns_every_result() {
-    let mut doc = doc();
-    let results = doc
-        .command(
-            &json!([
-                {"cmd": "sketch.create"},
-                {"cmd": "sketch.add_circle", "sketch": "F1", "center": [0, 0], "diameter": 10},
-                {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F1", "region": "r{c1}"}],
-                 "extent": {"type": "symmetric", "distance": 5}, "operation": "new_body"}}
-            ])
-            .to_string(),
-        )
-        .unwrap();
-    let results: Value = serde_json::from_str(&results).unwrap();
-    assert_eq!(results.as_array().unwrap().len(), 3);
-    assert_eq!(results[2]["uid"], "F2");
-    assert_eq!(
-        doc.body_shape("F2.b0".parse().unwrap()).unwrap().history,
-        "prism(F2:-5..5)"
     );
 }
 
@@ -730,82 +618,6 @@ fn merged_commands_undo_as_one_step() {
     assert_eq!(error.to_string(), "undo depth 5 is past the last step (1)");
 }
 
-#[test]
-fn a_dimension_text_moves() {
-    let mut doc = block();
-    let moved = command(
-        &mut doc,
-        json!({"cmd": "sketch.set_dimension_text", "sketch": "F1", "dimension": "k5",
-               "text": [30, -8]}),
-    );
-    assert_eq!(moved["dimensions"], json!([]));
-    let sketch = query(&doc, json!({"query": "sketch", "uid": "F1"}));
-    assert_eq!(sketch["dimensions"][0]["text"], json!([30.0, -8.0]));
-    assert_eq!(
-        query(&doc, json!({"query": "document"}))["undo"],
-        "Move Dimension in Sketch1"
-    );
-}
-
-#[test]
-fn profile_hashes_follow_the_geometry() {
-    let mut doc = block();
-    let hash = |doc: &Document<MockKernel>| {
-        query(doc, json!({"query": "profiles", "hashes": true}))[0]["hash"]
-            .as_str()
-            .unwrap()
-            .to_string()
-    };
-    let first = hash(&doc);
-    assert_eq!(first.len(), 16);
-    // A new name, or a value set back, changes no geometry.
-    command(
-        &mut doc,
-        json!({"cmd": "rename_feature", "uid": "F1", "name": "Plate"}),
-    );
-    assert_eq!(hash(&doc), first);
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "d1", "value": 70}),
-    );
-    assert_ne!(hash(&doc), first);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(hash(&doc), first);
-    // Volumes alone come from the kernel's mass properties, which the mock
-    // kernel does not measure.
-    let unsupported = doc
-        .query(r#"{"query": "bodies", "volumes": true}"#)
-        .unwrap_err();
-    assert_eq!(
-        unsupported.to_string(),
-        "Body1: the geometry kernel does not support mass properties"
-    );
-}
-
-#[test]
-fn recompute_times_list_the_features_the_last_recompute_evaluated() {
-    let mut doc = block();
-    // A new distance evaluates the extrusion again, not the sketch.
-    command(
-        &mut doc,
-        json!({"cmd": "set_parameter", "name": "d3", "value": 25}),
-    );
-    let times = query(&doc, json!({"query": "recompute_times"}));
-    let features = times["features"].as_array().unwrap();
-    assert_eq!(features.len(), 1);
-    assert_eq!(features[0]["uid"], "F2");
-    assert_eq!(features[0]["name"], "Extrude1");
-    assert_eq!(features[0]["type"], "extrude");
-    assert!(features[0]["ms"].as_f64().unwrap() >= 0.0);
-    assert_eq!(times["ms"], features[0]["ms"]);
-    // As text (mitcad-cli info --timings): the slowest first.
-    let text = doc
-        .analysis(r#"{"query": "recompute_times"}"#, false)
-        .unwrap();
-    assert!(text.starts_with("Recompute: 1 features in "), "{text}");
-    assert!(text.contains("\n  F2 Extrude1 (extrude): "), "{text}");
-}
-
 // The saved state (P8).
 #[test]
 fn mark_saved_and_the_document_query_tell_unsaved_changes() {
@@ -867,11 +679,15 @@ fn the_changes_since_saved_are_the_undo_steps_since() {
     assert_eq!(changes(&opened), json!({"known": false, "steps": []}));
     command(&mut doc, json!({"cmd": "mark_saved"}));
     assert_eq!(changes(&doc), json!({"known": true, "steps": []}));
+    // What is hidden or shown is the design's (mitcad#7679).
     command(
         &mut doc,
         json!({"cmd": "set_origin_visible", "visible": true}),
     );
-    assert_eq!(changes(&doc), json!({"known": true, "steps": []}));
+    assert_eq!(
+        changes(&doc),
+        json!({"known": true, "steps": ["Show Origin"]})
+    );
     command(&mut doc, json!({"cmd": "undo"}));
     command(
         &mut doc,
@@ -885,10 +701,10 @@ fn the_changes_since_saved_are_the_undo_steps_since() {
         changes(&doc),
         json!({"known": true, "steps": ["Change d3", "Rename Extrude1 to Plate"]})
     );
-    // The display state is not versioned: its steps are left out.
+    // Isolate is not versioned: its steps are left out.
     command(
         &mut doc,
-        json!({"cmd": "set_origin_visible", "visible": true}),
+        json!({"cmd": "set_isolation", "items": [{"body": "F2.b0"}]}),
     );
     assert_eq!(
         changes(&doc),

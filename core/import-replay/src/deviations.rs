@@ -632,7 +632,8 @@ impl<K: ImportKernel> Importer<'_, K> {
         states: geometric::States,
         reason: &str,
     ) -> bool {
-        if !self.options.accept_deviations.accepts(index) {
+        // (Preserve Parametric History keeps every one, mitcad#7372.)
+        if !self.options.preserve_history && !self.options.accept_deviations.accepts(index) {
             return false;
         }
         let state = states.after;

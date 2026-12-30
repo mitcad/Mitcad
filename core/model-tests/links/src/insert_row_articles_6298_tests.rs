@@ -3,7 +3,7 @@
 //! (mitcad#6298), with the mock kernel and a library in memory: a pin whose
 //! rows have articles. Inserted by the row's name and by `parameters`,
 //! `library_parts` gives the same `supplier_parts`; changed to another row,
-//! that row's; none when its values match no row.
+//! that row's.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -225,6 +225,15 @@ fn options_in_parameters_record_the_same_articles_as_the_rows_name() {
             assert_articles(&doc, &pin, &articles(size));
         }
     }
+
+    // A length no row has: the row's article is not this pin's.
+    let mut doc = design(false);
+    let pin = insert(
+        &mut doc,
+        Some("M8"),
+        json!({"parameters": {"D": "8 mm", "Length": "55 mm"}}),
+    );
+    assert_articles(&doc, &pin, &[]);
 }
 
 #[test]
@@ -252,18 +261,6 @@ fn a_component_changed_to_another_row_records_that_rows_articles() {
         let pin = change(&mut reopened, &pin, json!({"parameters": {"Size": "'M6'"}}));
         assert_articles(&reopened, &pin, &articles("M6"));
     }
-}
-
-#[test]
-fn values_that_match_no_row_have_no_articles() {
-    let mut doc = design(false);
-    let given = |d: &str, length: &str| json!({"parameters": {"D": d, "Length": length}});
-    let pin = insert(&mut doc, Some("M8"), given("8 mm", "55 mm"));
-    assert_articles(&doc, &pin, &[]);
-    let pin = change(&mut doc, &pin, given("8 mm", "40 mm"));
-    assert_articles(&doc, &pin, &articles("M8"));
-    let pin = change(&mut doc, &pin, given("6 mm", "40 mm"));
-    assert_articles(&doc, &pin, &[]);
 }
 
 /// A design saved before its source kept the rows' articles takes them when

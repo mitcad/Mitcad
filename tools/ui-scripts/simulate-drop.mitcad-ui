@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Drop studies in the app (mitcad#7011, app/command-notes/drop.md), the input
-# script of tools/ui-simulate-drop-test.sh, app.ui-windows-simulate-drop and
-# app.ui-macos-simulate-drop, run in the Floating and the Docked layout on
-# tools/ui-scripts/simulate-drop.json (two bodies and their study DropTest1, made
-# by a script, with a value of its own for every setting, and a plastic case,
-# Body3, without a study), in a 1280 x 800 window:
+# script of tools/ui-simulate-drop-test.sh, run in the Floating and the Docked
+# layout on tools/ui-scripts/simulate-drop.json (two bodies and their study
+# DropTest1, made by a script, with a value of its own for every setting, and a
+# plastic case, Body3, without a study), in a 1280 x 800 window:
 #
 #   0. Collapse All, then only Simulation Studies opened: the study's row in
 #      sight on a small screen;

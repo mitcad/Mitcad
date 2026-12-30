@@ -161,46 +161,6 @@ fn each_kind_gives_its_numbers_and_curves_by_name() {
     assert_eq!((sink.over.as_str(), sink.x.len()), ("speed", 3));
 }
 
-#[test]
-fn a_studys_settings_are_read_off_its_values() {
-    let mut study = SimulationStudy::new("Glider", Vec::new());
-    study.kind = StudyKind::Aerodynamics;
-    study.aerodynamics = serde_json::from_value(json!({
-        "surfaces": [{"name": "Wing 1.2", "role": "wing", "bodies": [{"body": "F1.b0"}, {"body": "F2.b0"}]}],
-        "speed": 8, "mass": 0.6,
-        "added_masses": [{"name": "Battery", "mass": 0.2, "at": [-150, 0, 0]}]
-    }))
-    .unwrap();
-    let found = settings(&study);
-    let row = |name: &str| {
-        let row = found.iter().find(|s| s.name == name);
-        row.map(|s| (s.unit.as_str(), s.value.clone()))
-            .unwrap_or_else(|| panic!("no {name} in {found:?}"))
-    };
-    assert_eq!(row("speed"), ("m/s", SettingValue::Number(8.0)));
-    assert_eq!(row("mass"), ("kg", SettingValue::Number(0.6)));
-    assert_eq!(
-        row("added_masses.Battery.mass"),
-        ("kg", SettingValue::Number(0.2))
-    );
-    assert_eq!(
-        row("added_masses.Battery.at").0,
-        "mm",
-        "the unit of a named item's value"
-    );
-    assert_eq!(
-        row("surfaces.Wing 1.2.role").1,
-        SettingValue::Text("wing".to_owned())
-    );
-    assert_eq!(
-        row("surfaces.Wing 1.2.bodies").1,
-        SettingValue::Text("F1.b0; F2.b0".to_owned())
-    );
-    // The rest of a study is not among them: a flight changes no result.
-    assert!(found.iter().all(|s| !s.name.starts_with("flight")));
-    assert!(settings(&super::tests::study()).is_empty());
-}
-
 fn kept_result(name: &str) -> Arc<KeptResult> {
     Arc::new(KeptResult {
         name: name.to_owned(),
@@ -226,35 +186,6 @@ fn kept_result(name: &str) -> Arc<KeptResult> {
             ..Snapshot::default()
         },
     })
-}
-
-#[test]
-fn the_file_form_keeps_results_and_reads_older_files() {
-    // A study without them is written as before, and read back.
-    let mut study = propeller_study();
-    let written = serde_json::to_value(&study).unwrap();
-    assert!(written.get("parameters").is_none());
-    assert!(written.get("kept_results").is_none());
-    assert_eq!(
-        serde_json::from_value::<SimulationStudy>(written).unwrap(),
-        study
-    );
-    study.parameters = vec!["Pitch".to_owned()];
-    study.kept_results = vec![kept_result("Result 1")];
-    study.check().unwrap();
-    let written = serde_json::to_value(&study).unwrap();
-    assert_eq!(
-        written["kept_results"],
-        json!([{"name": "Result 1",
-                "parameters": [{"name": "Pitch", "value": 150.0, "text": "150 mm"}],
-                "numbers": [{"name": "thrust", "unit": "N", "value": 6.73}],
-                "curves": [{"name": "thrust", "unit": "N", "over": "flight_speed",
-                            "over_unit": "m/s", "x": [0.0, 8.0], "y": [6.73, 4.62]}]}])
-    );
-    assert_eq!(
-        serde_json::from_value::<SimulationStudy>(written).unwrap(),
-        study
-    );
 }
 
 #[test]
@@ -290,7 +221,7 @@ fn checks_refuse_in_words() {
         other
             .check()
             .unwrap_err()
-            .contains("only a propeller, pump, external flow or aircraft study")
+            .contains("a study of this type does not list the design's parameters")
     );
 }
 

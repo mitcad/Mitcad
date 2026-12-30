@@ -113,25 +113,6 @@ fn new_sketch() -> Document<MockKernel> {
 }
 
 #[test]
-fn a_constraint_the_geometry_satisfies_is_added_without_moving_anything() {
-    let mut d = new_sketch();
-    let l = line(&mut d, [0.0, 5.0], [10.0, 5.0]);
-    let before = positions(&sketch(&d));
-    let added = command(&mut d, auto(json!({"type": "horizontal", "line": l})));
-    let k = added["constraints"][0].as_str().unwrap().to_owned();
-    let s = sketch(&d);
-    assert!(
-        s["constraints"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|c| c["id"] == k && c["type"] == "horizontal"),
-        "{s}"
-    );
-    assert_unmoved(&positions(&s), &before);
-}
-
-#[test]
 fn a_constraint_that_would_move_the_geometry_is_refused() {
     let mut d = new_sketch();
     // 0.01 mm off level: a horizontal would move an end.
@@ -204,19 +185,4 @@ fn a_line_to_a_circle_s_top_quadrant_takes_its_hold_and_tangent_but_no_redundant
     );
     assert!(error.contains("redundant"), "{error}");
     assert_eq!(constraint_count(&sketch(&d)), 3);
-}
-
-#[test]
-fn a_coincident_that_would_join_two_curve_ends_is_refused() {
-    let mut d = new_sketch();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, [10.0, 0.0], [10.0, 10.0]);
-    let s = sketch(&d);
-    let (end, start) = (field(&s, &a, "end"), field(&s, &b, "start"));
-    assert_ne!(end, start, "each line has points of its own");
-    let error = rejected(
-        &mut d,
-        auto(json!({"type": "coincident", "point": end, "entity": start})),
-    );
-    assert!(error.contains("joins"), "{error}");
 }

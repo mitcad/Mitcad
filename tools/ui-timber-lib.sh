@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-# What the TIMBER group's UI tests share (mitcad#520: tools/ui-timber-test.sh,
+# What the TIMBER group's UI tests share (mitcad#520:
 # ui-timber-wall-test.sh, ui-timber-floor-roof-test.sh; each declares this
 # file in its "check-all sources" lines): a small library of synthetic
 # parts made here with mitcad-cli (a 48 x 98 timber member and a wood screw;
@@ -139,15 +139,6 @@ expect_inspect() {
   done
   ui_fail "$description: no 'Inspect $cmd:' line since the mark with: ${*:1:$#-1}"
 }
-# off_view: the mouse out of the view, over the ribbon above its middle
-# (window coordinates of the view: "View area x y w h").
-off_view() {
-  local area vx vy vw vh
-  area=$(grep -o "View area [0-9]* [0-9]* [0-9]* [0-9]*" "$UI_LOG" | tail -1)
-  [ -n "$area" ] || ui_fail "the app did not log its view area"
-  read -r _ _ vx vy vw vh <<< "$area"
-  xdotool mousemove $((X + (vx + vw / 2) * UI_SCALE)) $((Y + vy / 2 * UI_SCALE))
-}
 # mid_view: the mouse in the middle of the view.
 mid_view() {
   local area vx vy vw vh
@@ -172,9 +163,6 @@ no_inspect() {
     ui_fail "$2: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: " | head -1)"
   echo "ok   $2"
 }
-# last_end_a CMD: where the last "Inspect CMD:" line puts the preview's end
-# A ("; end A at x, y, z").
-last_end_a() { grep -F "Inspect $1: " "$UI_LOG" | tail -1 | sed -n 's/.*; end A at \([^;]*\);.*/\1/p'; }
 # no_ghost CMD TEXT DESCRIPTION: a moment after Place, no "Inspect CMD:
 # TEXT" line since the mark: nothing previewed at the default place on top
 # of what was just placed (mitcad#513).
@@ -184,35 +172,7 @@ no_ghost() {
     ui_fail "$3: $(tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: $2" | head -1)"
   echo "ok   $3"
 }
-# end_a_since CMD: the places of the preview's end A in the "Inspect CMD:"
-# lines since the mark, each once.
-end_a_since() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -F "Inspect $1: " | sed -n 's/.*; end A at \([^;]*\);.*/\1/p' | LC_ALL=C sort -u
-}
-# moved_once CMD WAS DESCRIPTION: after a click, the "Inspect CMD:" lines
-# since the mark put the preview's end A elsewhere than WAS, all at one
-# place: the preview moved once, to the click (mitcad#508).
-moved_once() {
-  local places=""
-  for _ in $(seq 1 30); do
-    places=$(end_a_since "$1")
-    [ -n "$places" ] && break
-    sleep 0.2
-  done
-  # A moment more: a preview still following the mouse would add places.
-  a_moment
-  places=$(end_a_since "$1")
-  [ -n "$places" ] || ui_fail "$3: no 'Inspect $1:' line with end A since the mark"
-  [ "$(printf '%s\n' "$places" | wc -l)" -eq 1 ] || ui_fail "$3: end A at more than one place: $(tr '\n' ' ' <<< "$places")"
-  [ "$places" != "$2" ] || ui_fail "$3: end A still at $2"
-  echo "ok   $3: end A at $places"
-}
 
-# new_bodies: the bodies made since the mark, separated by spaces.
-new_bodies() {
-  tail -n +$((UI_MARK + 1)) "$UI_LOG" | sed -n 's/^New body .* (\(F[0-9]*\.b[0-9]*\)): volume.*/\1/p' |
-    LC_ALL=C sort -u | tr '\n' ' '
-}
 # largest_bodies: every body of the largest volume made since the mark (a
 # wall's two plates), separated by spaces.
 largest_bodies() {
@@ -233,19 +193,6 @@ pickable() {
   done
 }
 
-# wall_faces TEXT: "x y" of each face of Wall 1's bodies ($WALL1) whose
-# name has TEXT that a click on Start picks now (after the last "Pick
-# places:"), sorted left to right.
-wall_faces() {
-  local start line
-  start=$(grep -n "Pick places:" "$UI_LOG" | tail -1 | cut -d: -f1)
-  tail -n +"${start:-1}" "$UI_LOG" | while IFS= read -r line; do
-    if [[ $line =~ ^Pick\ face\ (F[0-9]+\.b[0-9]+)/(.*)\ at\ ([0-9]+),([0-9]+)$ ]] &&
-      [[ " $WALL1 " == *" ${BASH_REMATCH[1]} "* && ${BASH_REMATCH[2]} == *"$1"* ]]; then
-      echo "${BASH_REMATCH[3]} ${BASH_REMATCH[4]}"
-    fi
-  done | sort -n
-}
 
 # stud_bodies: the 2304 mm studs (98 x 48: 10838016 mm3) made since the
 # mark, separated by spaces.

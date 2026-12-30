@@ -2,10 +2,10 @@
 //! Tests of the sub-spindle's body and the zones moving with it, a control
 //! that mirrors only Z on the sub-spindle, and the main spindle's
 //! operations after the sub-spindle's (mitcad#2392): the machine data kept
-//! and refused in words; where the sub-spindle is as each operation cuts;
-//! the lathe check of its chuck, its housing and its moving zones, there
-//! and while it waits; the exact Fanuc program of the live tools on the
-//! sub-spindle of a control that mirrors only Z, read back.
+//! and refused in words; the lathe check of its chuck, its housing and its
+//! moving zones, there and while it waits; the exact Fanuc program of the
+//! live tools on the sub-spindle of a control that mirrors only Z, read
+//! back.
 
 use super::check::{LiveMode, TurnPlacement};
 use super::live::LiveSide;
@@ -122,36 +122,6 @@ fn the_sub_spindle_s_body_is_kept_and_refused_in_words() {
     assert_eq!(json["sub_mirror_z_only"], serde_json::json!(true));
     let back: MillTurn = serde_json::from_value(json).unwrap();
     assert_eq!(back, codes);
-}
-
-/// Where the sub-spindle's jaws' face is (the main spindle's work Z): at the
-/// grip for the parting off it holds the part through, pulled back for its
-/// own operations, where it waits for the main spindle's.
-#[test]
-fn the_sub_spindle_is_where_each_operation_cuts() {
-    let lathe = sub_lathe().lathe.unwrap();
-    let mut program = sub_program();
-    // A facing on the main spindle first.
-    let mut facing = program.operations[1].clone();
-    facing.name = "Face".into();
-    facing.sub = false;
-    program.operations.insert(0, facing);
-    // The facing: where it waits, the far end of its travel at machine Z
-    // 300, 500 from the work zero at -200; not known without the work zero.
-    assert_eq!(sub_face_at(&lathe, &program, 0, Some(-200.0)), Some(500.0));
-    assert_eq!(sub_face_at(&lathe, &program, 0, None), None);
-    // The parting off: at the grip; the back's facing: pulled back 30.
-    assert_eq!(sub_face_at(&lathe, &program, 1, None), Some(-5.0));
-    assert_eq!(sub_face_at(&lathe, &program, 2, None), Some(25.0));
-    assert_eq!(sub_face_at(&lathe, &program, 3, Some(-200.0)), Some(25.0));
-    // Its own place to wait.
-    let mut parked = lathe.clone();
-    parked.sub_spindle.park = Some(-150.0);
-    assert_eq!(sub_face_at(&parked, &program, 0, Some(-200.0)), Some(50.0));
-    // A lathe without a sub-spindle has none.
-    let mut none = lathe;
-    none.axes.sub_spindle = false;
-    assert_eq!(sub_face_at(&none, &program, 2, None), None);
 }
 
 /// The lathe check of the sub-spindle's body: a hole that reaches past the

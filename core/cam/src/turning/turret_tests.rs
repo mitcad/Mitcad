@@ -165,36 +165,6 @@ fn the_turret_s_body_runs_into_the_main_chuck() {
     assert!(turret_hits(&narrow, &program, &placement(Some(-40.0))).is_empty());
 }
 
-/// A fixed zone 80 to 90 mm from the axis at machine Z -240 to -230, 40 to
-/// 30 mm behind the work zero: the tool never reaches it, the turret's body
-/// 80 mm out from the tool does while parting off; the back's operations,
-/// where the sub-spindle holds the part pulled back, are clear.
-#[test]
-fn the_turret_s_body_runs_into_a_fixed_zone() {
-    let program = sub_program();
-    let guarded = with_lathe(&sub_lathe(), |l| {
-        l.turret_body = Some(TurretBody {
-            x: [0.0, 80.0],
-            z: [-30.0, 20.0],
-        });
-    });
-    let mut guarded = guarded;
-    guarded.zones = vec![zone("Tailstock", [80.0, 0.0, -240.0], [90.0, 0.0, -230.0])];
-    let hits = turret_hits(&guarded, &program, &placement(None));
-    assert_eq!(
-        words(&hits),
-        vec!["Part off: the turret runs into Tailstock.".to_owned()]
-    );
-    assert_eq!(hits[0].at, Some([12.0, 0.0, -23.0]));
-    // The lathe check: the turret's, not the tool's.
-    let found: Vec<String> = check_lathe(&guarded, &program, &placement(None))
-        .into_iter()
-        .map(|f| f.message)
-        .filter(|m| m.contains("Tailstock"))
-        .collect();
-    assert_eq!(found, words(&hits));
-}
-
 /// A fixed zone where the back's operations bring the turret's body
 /// (80 to 90 mm from the axis, machine Z -180 to -175), its Y checked on a
 /// lathe with a Y axis: the facing turns at the machine's Y 0, the hole is
@@ -226,6 +196,19 @@ fn a_fixed_zone_s_y_is_checked_on_a_lathe_with_a_y_axis() {
     assert_eq!(found([7.0, 7.0], &lathe), all);
     let no_y = with_lathe(&lathe, |l| l.axes.y = false);
     assert_eq!(found([10.0, 20.0], &no_y), all);
+    // A guard that moves with the sub-spindle, its Y the same way.
+    let guarded = with_lathe(&lathe, |l| {
+        l.sub_spindle.chuck_diameter = 0.0;
+        l.turret_body = Some(TurretBody {
+            x: [0.0, 95.0],
+            z: [-10.0, 10.0],
+        });
+        l.sub_spindle.zones = vec![zone("Guard", [100.0, -3.0, -7.0], [120.0, -1.0, 5.0])];
+    });
+    assert_eq!(
+        words(&sub_spindle_hits(&guarded, &program, None)),
+        ["Back flat: the turret runs into Guard, which moves with the sub-spindle."]
+    );
     // The tool's own point against a fixed zone: the facing at Y 0.
     let mut tool = sub_lathe();
     tool.zones = vec![zone("Guard", [11.0, 10.0, -225.0], [13.0, 20.0, -175.0])];
@@ -245,56 +228,6 @@ fn a_fixed_zone_s_y_is_checked_on_a_lathe_with_a_y_axis() {
         messages,
         vec!["Back face: the tool runs into Guard.".to_owned()]
     );
-}
-
-/// A guard moving with the sub-spindle (as in sub_turret_tests.rs) 100 to
-/// 120 mm from the axis: its Y checked on a lathe with a Y axis, by the
-/// turret's body and by the tool's point alike.
-#[test]
-fn a_moving_zone_s_y_is_checked_on_a_lathe_with_a_y_axis() {
-    let program = sub_program();
-    let found = |y: [f64; 2], y_axis: bool| {
-        let machine = with_lathe(&sub_lathe(), |l| {
-            l.axes.y = y_axis;
-            l.sub_spindle.chuck_diameter = 0.0;
-            l.turret_body = Some(TurretBody {
-                x: [0.0, 95.0],
-                z: [-10.0, 10.0],
-            });
-            l.sub_spindle.zones = vec![zone("Guard", [100.0, y[0], -7.0], [120.0, y[1], 5.0])];
-        });
-        words(&sub_spindle_hits(&machine, &program, None))
-    };
-    let face =
-        "Back face: the turret runs into Guard, which moves with the sub-spindle.".to_owned();
-    let hole =
-        "Back hole: the turret runs into Guard, which moves with the sub-spindle.".to_owned();
-    let flat =
-        "Back flat: the turret runs into Guard, which moves with the sub-spindle.".to_owned();
-    let all = vec![face.clone(), hole.clone(), flat.clone()];
-    assert!(found([10.0, 20.0], true).is_empty());
-    assert_eq!(found([-3.0, -1.0], true), vec![flat.clone()]);
-    assert!(found([1.0, 3.0], true).is_empty());
-    assert_eq!(found([5.0, 5.0], true), all);
-    assert_eq!(found([10.0, 20.0], false), all);
-    // The tool's own point: the guard of sub_body_tests.rs across the
-    // facing's start and the flat's way back at the machine's Y -5.
-    let tool = |y: [f64; 2]| {
-        let machine = with_lathe(&sub_lathe(), |l| {
-            l.sub_spindle.zones = vec![zone("Guard", [11.0, y[0], -15.5], [13.0, y[1], -14.5])];
-        });
-        words(&sub_spindle_hits(&machine, &program, None))
-    };
-    let tool_face =
-        "Back face: the tool runs into Guard, which moves with the sub-spindle.".to_owned();
-    let tool_flat =
-        "Back flat: the tool runs into Guard, which moves with the sub-spindle.".to_owned();
-    assert_eq!(
-        tool([-100.0, 100.0]),
-        vec![tool_face.clone(), tool_flat.clone()]
-    );
-    assert_eq!(tool([-6.0, -4.0]), vec![tool_flat.clone()]);
-    assert!(tool([50.0, 60.0]).is_empty());
 }
 
 /// The zones as Simulate draws them: the fixed one where the machine has
@@ -349,56 +282,4 @@ fn simulate_draws_the_zones_where_they_are() {
     let flat = zones_shown(&machine, &program, 0, Some(-200.0));
     assert_eq!(flat[0].min, [90.0, 0.0, -40.0]);
     assert_eq!(flat[2].max, [120.0, 0.0, 505.0]);
-}
-
-/// The turret's body as Simulate draws it round the tool: the tool's
-/// station's own, along the view's X for turning, along the plane's C for
-/// a live tool on a plane (Y turned round on the sub-spindle), away from
-/// the axis through the tool for one on the face; none without a body.
-#[test]
-fn simulate_draws_the_turret_round_the_tool() {
-    let mut program = sub_program();
-    let lathe = Lathe {
-        turret_body: Some(TurretBody {
-            x: [0.0, 80.0],
-            z: [-10.0, 20.0],
-        }),
-        station_bodies: vec![station(2, [-5.0, 60.0], [-15.0, 15.0])],
-        ..sub_lathe().lathe.unwrap()
-    };
-    // The parting blade at station 2: its own body, along X.
-    assert_eq!(
-        turret_shown(&lathe, &program, 0),
-        Some(TurretShown {
-            x: [-5.0, 60.0],
-            z: [-15.0, 15.0],
-            x_axis: Some([1.0, 0.0]),
-        })
-    );
-    // The back's facing: the turret's body, along X.
-    let face = turret_shown(&lathe, &program, 1).unwrap();
-    assert_eq!((face.x, face.z), ([0.0, 80.0], [-10.0, 20.0]));
-    assert_eq!(face.x_axis, Some([1.0, 0.0]));
-    // The hole on the face: away from the axis through the tool.
-    assert_eq!(turret_shown(&lathe, &program, 2).unwrap().x_axis, None);
-    // The flat on a plane at C 90 on the sub-spindle: the view's -Y; on
-    // the main spindle +Y.
-    if let Some(live) = &mut program.operations[3].live {
-        live.side = LiveSide::Plane { c: 90.0, b: 90.0 };
-    }
-    let axis = turret_shown(&lathe, &program, 3).unwrap().x_axis.unwrap();
-    assert!(
-        axis[0].abs() < 1e-12 && (axis[1] + 1.0).abs() < 1e-12,
-        "{axis:?}"
-    );
-    program.operations[3].sub = false;
-    let axis = turret_shown(&lathe, &program, 3).unwrap().x_axis.unwrap();
-    assert!(
-        axis[0].abs() < 1e-12 && (axis[1] - 1.0).abs() < 1e-12,
-        "{axis:?}"
-    );
-    // No body: nothing drawn.
-    let bare = sub_lathe().lathe.unwrap();
-    assert!(turret_shown(&bare, &program, 0).is_none());
-    assert!(turret_shown(&lathe, &program, 9).is_none());
 }

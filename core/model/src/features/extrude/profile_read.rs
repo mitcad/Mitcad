@@ -118,7 +118,7 @@ fn found_key(sketch: &SketchOutput, regions: &[ProfileRegion]) -> Option<u128> {
 /// is for profiles of another component's sketch, whose placement was read
 /// too, and for a sketch on a curved face. (Not for references found under
 /// other keys either: their warning is the sketch's as it is.)
-pub(super) fn narrow<K: Kernel>(
+pub(in crate::features) fn narrow<K: Kernel>(
     ctx: &mut EvalContext<'_, K>,
     before: usize,
     profiles: &[ProfileRef],

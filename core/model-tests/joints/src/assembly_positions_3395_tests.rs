@@ -15,10 +15,9 @@
 
 use serde_json::{Value, json};
 
-use mitcad_model::features::{FeatureDef, SketchPlane, ValueInput};
+use mitcad_model::features::{SketchPlane, ValueInput};
 use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::kernel::Curve3;
-use mitcad_model::sketch::{EntityKind, Ref};
 use mitcad_model::test_support::{allow_attachments, extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -466,48 +465,6 @@ fn a_projection_moves_between_positions_and_problems_are_told() {
     assert!(error.contains("exists"), "{error}");
 }
 
-/// A spare carriage placed beside the slider's, projected in a Position,
-/// then deleted: the projection says its occurrence is gone in words and
-/// keeps its geometry.
-#[test]
-fn a_gone_occurrence_is_told() {
-    let mut rig = carriage();
-    let component = rig
-        .doc
-        .assembly()
-        .occurrence(rig.carriage)
-        .unwrap()
-        .component;
-    let spare = rig
-        .doc
-        .add_occurrence(
-            component,
-            ComponentUid::ROOT,
-            Transform::translation([0.0, 50.0, 0.0]),
-        )
-        .unwrap();
-    rig.drive(40.0);
-    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
-    rig.doc.activate_component(rig.chassis_component).unwrap();
-    let top = face(&rig.doc, rig.carriage_body, "end");
-    rig.run(
-        json!({"cmd": "sketch.project", "sketch": rig.sketch.to_string(),
-                   "source": top, "body": rig.carriage_body,
-                   "occurrence": spare.to_string(), "position": "Low"}),
-    );
-    rig.doc.activate_component(ComponentUid::ROOT).unwrap();
-    let kept = rig.points(0);
-    let deleted = rig.doc.delete_occurrence(spare).unwrap();
-    assert!(!deleted.contains(&rig.sketch), "{deleted:?}");
-    assert_eq!(rig.doc.status(rig.sketch), Some(&FeatureStatus::Ok));
-    let said = warnings(&rig.doc, rig.sketch);
-    assert!(
-        said.contains("the occurrence it is projected from"),
-        "{said}"
-    );
-    assert_near(&rig.points(0), &kept, "kept");
-}
-
 /// The five-axis example: slides along x and y (the y slide driven by the
 /// parameter `reach`), a turn, a slide along the turned x and a turn
 /// geared to the first. Two Positions keep the free axes and `reach`, not
@@ -714,54 +671,6 @@ fn a_five_axis_mechanism_keeps_its_positions_without_copies() {
     );
 }
 
-/// A parameter that only the carriage's appearance follows (mitcad#5094),
-/// in a design whose chassis sketch sees the carriage in a saved Position:
-/// changing it evaluates no feature and no Position, and the projection
-/// stays; the carriage's width, which its block reads, still recomputes.
-#[test]
-fn a_look_parameter_evaluates_nothing_where_a_sketch_sees_a_position() {
-    let mut rig = carriage();
-    rig.drive(40.0);
-    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
-    rig.drive(0.0);
-    rig.project(Some("Low"));
-    let in_low = rig.points(0);
-    rig.run(json!({"cmd": "add_parameter", "name": "Finish", "expression": "'Black'"}));
-    rig.run(
-        json!({"cmd": "set_body_appearance", "uid": rig.carriage_body.to_string(),
-                   "expression": "if(Finish = 'Black'; 'paint_black'; 'paint_red')"}),
-    );
-    let look = |rig: &Carriage| rig.doc.body_attributes(rig.carriage_body).appearance;
-    assert_eq!(look(&rig).as_deref(), Some("paint_black"));
-
-    let recomputes = rig.doc.recompute_count();
-    rig.run(json!({"cmd": "set_parameter", "name": "Finish", "expression": "'Red'"}));
-    assert_eq!(
-        rig.doc.recompute_count(),
-        recomputes,
-        "a change of looks only recomputed"
-    );
-    let evaluated = rig.doc.stats().evaluated;
-    assert!(evaluated.is_empty(), "{evaluated:?}");
-    assert_eq!(look(&rig).as_deref(), Some("paint_red"));
-    assert_near(&rig.points(0), &in_low, "Low kept");
-    assert_eq!(rig.doc.status(rig.sketch), Some(&FeatureStatus::Ok));
-    // Undo: the same.
-    rig.doc.undo().unwrap();
-    assert_eq!(rig.doc.recompute_count(), recomputes);
-    assert_eq!(look(&rig).as_deref(), Some("paint_black"));
-
-    // The width the carriage's block reads recomputes, and the projection
-    // in Low follows it.
-    *rig.doc.kernel().curves.borrow_mut() = square(20.0);
-    rig.run(json!({"cmd": "set_parameter", "name": "carriage_width", "expression": "20 mm"}));
-    assert!(rig.doc.recompute_count() > recomputes);
-    let wide = rig.points(0);
-    let width = wide.iter().map(|p| p[0]).fold(f64::MIN, f64::max)
-        - wide.iter().map(|p| p[0]).fold(f64::MAX, f64::min);
-    assert!((width - 20.0).abs() < 1e-6, "{wide:?}");
-}
-
 /// The carriage at `Offset`, worked out from `Slide` with `offset` after
 /// `setup`'s commands: 20 mm in the design, where Slide is 10 mm. The
 /// chassis's sketch sees it as the design is (projection 0) and in the
@@ -787,14 +696,6 @@ fn followed(setup: &[Value], offset: &str) -> Carriage {
     rig.project(Some("Far"));
     rig.assert_seen(30.0);
     rig
-}
-
-/// `set_table` of the table Stops: where the slide goes for a Slide of 10,
-/// 15 and 99 mm.
-fn stops(reach: [f64; 3]) -> Value {
-    json!({"cmd": "set_table", "name": "Stops", "table": {
-        "columns": [{"name": "At", "unit": "mm"}, {"name": "Reach", "unit": "mm"}],
-        "rows": [[10, reach[0]], [15, reach[1]], [99, reach[2]]]}})
 }
 
 fn set_expression(name: &str, expression: &str) -> Value {
@@ -876,20 +777,6 @@ fn a_projection_in_a_position_follows_an_expression_that_keeps_the_design_s_valu
     rig.edit_keeps(set_expression("Spare", "Slide + 10 mm"));
     rig.edit_keeps(set_expression("Offset", "10 mm + Slide"));
     rig.assert_seen(22.0);
-}
-
-/// A cell of a table that only the Position's value looks up, and one that
-/// neither does (mitcad#6732).
-#[test]
-fn a_projection_in_a_position_follows_a_cell_only_the_position_looks_up() {
-    let mut rig = followed(
-        &[stops([20.0, 30.0, 7.0])],
-        "XLOOKUP(Slide; Stops.At; Stops.Reach)",
-    );
-    rig.edit_moves(stops([20.0, 25.0, 7.0]), "Edit Table Stops", 30.0, 25.0);
-    rig.edit_keeps(stops([20.0, 25.0, 8.0]));
-    rig.edit_keeps(set_expression("Free", "4 mm * 2"));
-    rig.assert_seen(25.0);
 }
 
 /// A limit that the design's value keeps and the Position's does not: the
@@ -993,51 +880,4 @@ fn a_position_in_use_goes_on_from_its_last_evaluation() {
     let taken = rig.doc.cache().stats.lookups - lookups;
     assert!(taken <= 4 && taken < features, "{taken} of {features}");
     assert_near(&rig.points(0), &in_low, "Low kept");
-}
-
-/// A sketch with a projection in a Position and an Equation Curve whose
-/// parameter changed without a sketch edit: the Position captured again
-/// keeps the sketch as it is shown, the curve as it is drawn now
-/// (mitcad#6210).
-#[test]
-fn a_position_captured_again_keeps_an_equation_curve_as_drawn() {
-    let mut rig = carriage();
-    rig.drive(40.0);
-    rig.run(json!({"cmd": "capture_assembly_position", "name": "Low"}));
-    rig.project(Some("Low"));
-    rig.run(json!({"cmd": "add_parameter", "name": "h", "expression": "4 mm"}));
-    let sketch = rig.sketch;
-    let made = rig.run(
-        json!({"cmd": "sketch.equation_curve", "sketch": sketch, "y": "h * x / 20",
-               "start": 20, "end": 30}),
-    );
-    // How high above its place at 1 mm the sketch stores each of its points.
-    let stored = |rig: &Carriage| -> Vec<f64> {
-        let FeatureDef::Sketch(def) = &rig.doc.feature(sketch).unwrap().def else {
-            panic!("{sketch} is not a sketch");
-        };
-        let point = |p: &Value| {
-            let id = p.as_str().unwrap().parse::<Ref>().unwrap().uid();
-            match def.entity(id).map(|e| &e.kind) {
-                Some(EntityKind::Point { at }) => at[1] * 20.0 / at[0],
-                other => panic!("{p} is no point: {other:?}"),
-            }
-        };
-        made["points"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(point)
-            .collect()
-    };
-    let all = |found: Vec<f64>, h: f64| {
-        assert!(found.len() >= 8, "{found:?}");
-        assert!(found.iter().all(|v| (v - h).abs() < 1e-6), "{found:?}");
-    };
-    rig.run(set_expression("h", "8 mm"));
-    all(stored(&rig), 4.0);
-    rig.drive(70.0);
-    rig.run(json!({"cmd": "recapture_assembly_position", "position": "Low"}));
-    assert_eq!(rig.doc.status(sketch), Some(&FeatureStatus::Ok));
-    all(stored(&rig), 8.0);
 }

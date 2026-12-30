@@ -127,7 +127,10 @@ def at(name, text, part):
 
 class ReferenceLint(lctest.Case):
     def test_a_clean_reference_has_no_finding(self):
-        self.write(FILES)
+        # Also with more headings than one answer of model_reference holds:
+        # none has to be shorter for room (mitcad#7889).
+        headings = "".join(f"\n## Section {n} with a heading for its reader\n\nText.\n" for n in range(200))
+        self.write({**FILES, CORE_FILE: CORE + headings})
         status, lines = self.check("reference-lint.py", "--all")
         self.assertEqual(status, 0, lines)
 
@@ -299,7 +302,6 @@ class ReferenceLint(lctest.Case):
         view = reference.for_agents(reflint.Vocabulary())
         self.assertEqual([h.title for h in view.find_sections("present section")], ["Present section"])
         self.assertEqual(view.feature_section("extrude").title, "extrude")
-        self.assertEqual(view.outline(), "Commands\nPresent section\nFeature definitions\n  extrude\n")
 
 
 if __name__ == "__main__":

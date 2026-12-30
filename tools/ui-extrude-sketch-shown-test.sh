@@ -25,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-extrude-sketch-shown.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-extrude-sketch-shown.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 file=$work/sketches.mitcad
 # A window high enough that Extrude's panel does not scroll (mitcad#3642).

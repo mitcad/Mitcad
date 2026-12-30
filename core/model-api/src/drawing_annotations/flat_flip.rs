@@ -68,12 +68,12 @@ use mitcad_model::transform::Transform;
 use mitcad_model_drawing::P2;
 use mitcad_model_drawing::annotate::{self, Seen, SketchItem, ViewAnnotation};
 use mitcad_model_drawing::def::{
-    Drawing, DrawingSheet, DrawingUid, LocalSection, Subject, ViewDirection, ViewKind,
+    Drawing, DrawingSheet, DrawingUid, LocalSection, Subject, ViewDirection, ViewFrame, ViewKind,
 };
 use mitcad_model_drawing::sheet::text_width;
 use mitcad_vec3::{cross, dot, unit_div as unit};
 
-use super::{DrawingAnnotationsLocal, ViewAt, shown_seen};
+use super::{ViewAt, shown_seen, tangent_sides};
 use crate::ApiError;
 use crate::drawings::turned_breaks;
 use crate::prelude::*;
@@ -86,12 +86,11 @@ fn seen_on<K: Kernel>(
     annotation: &ViewAnnotation,
 ) -> Option<Vec<Seen>> {
     let points = view.true_distance(annotation.kind, annotation.along, &annotation.picks);
-    let seen = annotation
-        .picks
+    let seen = tangent_sides::found_of(doc, view, annotation)
+        .ok()?
         .iter()
-        .map(|p| doc.resolve_found(view, p).map(|f| shown_seen(points, &f)))
-        .collect::<Result<Vec<_>, _>>()
-        .ok()?;
+        .map(|f| shown_seen(points, f))
+        .collect();
     // Its reference edge after its picks (mitcad#5429).
     super::with_reference(doc, view, annotation, seen).ok()
 }
@@ -711,7 +710,7 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
             };
             let mut changed = base.clone();
             for si in 0..changed.sheets.len() {
-                let views: Vec<(u32, Subject)> = changed.sheets[si]
+                let views: Vec<(u32, Subject, ViewFrame)> = changed.sheets[si]
                     .views
                     .iter()
                     .filter(|v| matches!(v.kind, ViewKind::Base { .. }))
@@ -719,9 +718,9 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
                         matches!(&v.subject,
                             Some(Subject::FlatPattern { body: b, .. }) if *b == body)
                     })
-                    .filter_map(|v| v.subject.clone().map(|s| (v.id, s)))
+                    .filter_map(|v| v.subject.clone().map(|s| (v.id, s, v.frame)))
                     .collect();
-                for (id, subject) in views {
+                for (id, subject, frame) in views {
                     let Subject::FlatPattern { flipped, .. } = &subject else {
                         continue;
                     };
@@ -736,11 +735,8 @@ impl<K: Kernel> FlatFlipOps<K> for Document<K> {
                         reference_side: seen,
                         ..now.clone()
                     };
-                    let Some(shown) = self
-                        .subject_shown(changed.component, &subject)
-                        .ok()
-                        .and_then(|(shown, _)| shown.into_iter().next())
-                    else {
+                    // In the coordinates the view looks in (mitcad#7661).
+                    let Ok(shown) = self.flat_shown(changed.component, &subject, frame) else {
                         continue;
                     };
                     let (before, after) = (

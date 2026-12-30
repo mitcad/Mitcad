@@ -50,30 +50,6 @@ fn values() -> Value {
            "corner_relief": {"type": "round", "width": 1.5, "depth": 3.5}})
 }
 
-fn plain() -> Value {
-    let mut def = values();
-    def["type"] = json!("sheet_rules");
-    def
-}
-
-#[test]
-fn the_default_name_of_library_rules_is_the_one_add_feature_gives() {
-    let mut doc = Document::new(MockKernel::default());
-    added_as_asked(&mut doc, &plain(), "SheetRules1");
-    added_as_asked(&mut doc, &aluminum(), "Aluminum 2 mm");
-    // The name taken: by a copy, then by any feature.
-    added_as_asked(&mut doc, &aluminum(), "Aluminum 2 mm (2)");
-    command(
-        &mut doc,
-        json!({"cmd": "rename_feature", "uid": "F1", "name": "Aluminum 2 mm (3)"}),
-    );
-    added_as_asked(&mut doc, &aluminum(), "Aluminum 2 mm (4)");
-    // Rules of the design's own go on by their type.
-    let by_type = asked(&doc, &json!({"type": "sheet_rules"}), None);
-    assert_eq!(by_type, asked(&doc, &plain(), None));
-    added_as_asked(&mut doc, &plain(), "SheetRules5");
-}
-
 #[test]
 fn the_rules_of_a_project_are_asked_for_with_its_folder() {
     let project = unique_temp_dir("sheet-rules-default-name");

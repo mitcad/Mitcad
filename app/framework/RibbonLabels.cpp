@@ -86,6 +86,12 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"cut_sheet.nest", QT_TRANSLATE_NOOP("RibbonLabel", "Nest")},
     {"cut_sheet.cutting_paths", QT_TRANSLATE_NOOP("RibbonLabel", "Paths")},
     {"cut_sheet.post", QT_TRANSLATE_NOOP("RibbonLabel", "Program")},
+    // Sheet parts of solids and the saw plan (app/command-notes/saw-plan.md).
+    {"make.convert_sheet_parts", QT_TRANSLATE_NOOP("RibbonLabel", "To Sheet Parts")},
+    {"make.saw_plan", QT_TRANSLATE_NOOP("RibbonLabel", "Saw Plan")},
+    {"cut_sheet.saw_edit", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Plan")},
+    {"cut_sheet.saw_compute", QT_TRANSLATE_NOOP("RibbonLabel", "Compute")},
+    {"cut_sheet.saw_savings", QT_TRANSLATE_NOOP("RibbonLabel", "Savings")},
     // Manage's Libraries (mitcad#2774).
     {"tools.library_parts", QT_TRANSLATE_NOOP("RibbonLabel", "Components")},
     {"tools.publish_library", QT_TRANSLATE_NOOP("RibbonLabel", "Publish")},
@@ -130,6 +136,11 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"simulate.pump_point", QT_TRANSLATE_NOOP("RibbonLabel", "Operation")},
     {"simulate.pump_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
     {"simulate.airflow_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    // Loudspeaker studies (mitcad#7998).
+    {"simulate.loudspeaker_settings", QT_TRANSLATE_NOOP("RibbonLabel", "Settings")},
+    {"simulate.loudspeaker_fit", QT_TRANSLATE_NOOP("RibbonLabel", "Fit")},
+    {"simulate.loudspeaker_results", QT_TRANSLATE_NOOP("RibbonLabel", "Results")},
+    {"simulate.loudspeaker_save", QT_TRANSLATE_NOOP("RibbonLabel", "Save")},
     // Aerodynamics studies (mitcad#6073, mitcad#6077).
     {"simulate.aircraft_controls", QT_TRANSLATE_NOOP("RibbonLabel", "Controls")},
     {"simulate.aircraft_balance", QT_TRANSLATE_NOOP("RibbonLabel", "Balance")},
@@ -178,6 +189,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"build.timber", QT_TRANSLATE_NOOP("RibbonLabel", "Timber")},
     {"build.connector", QT_TRANSLATE_NOOP("RibbonLabel", "Connector")},
     {"build.end_cap", QT_TRANSLATE_NOOP("RibbonLabel", "End Cap")},
+    {"build.frame_plate", QT_TRANSLATE_NOOP("RibbonLabel", "Plate")},
     {"build.flip", QT_TRANSLATE_NOOP("RibbonLabel", "Flip")},
     {"build.rotate", QT_TRANSLATE_NOOP("RibbonLabel", "Rotate 90°")},
     {"build.cut_list", QT_TRANSLATE_NOOP("RibbonLabel", "Cut List")},
@@ -210,6 +222,8 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"assembly.policy", QT_TRANSLATE_NOOP("RibbonLabel", "Design Policy")},
     {"build.mount_setup", QT_TRANSLATE_NOOP("RibbonLabel", "Mount Setup")},
     {"build.piping", QT_TRANSLATE_NOOP("RibbonLabel", "Piping")},
+    {"build.piping_component", QT_TRANSLATE_NOOP("RibbonLabel", "Component")},
+    {"build.delete", QT_TRANSLATE_NOOP("RibbonLabel", "Delete")},
     {"build.piping_edit", QT_TRANSLATE_NOOP("RibbonLabel", "Edit Piping")},
     {"build.placement", QT_TRANSLATE_NOOP("RibbonLabel", "Placement")},
     {"build.swap_fastener", QT_TRANSLATE_NOOP("RibbonLabel", "Swap Fastener")},
@@ -273,6 +287,10 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"inspect.interference", QT_TRANSLATE_NOOP("RibbonLabel", "Interference")},
     {"inspect.manufacturing_check", QT_TRANSLATE_NOOP("RibbonLabel", "Make Check")},
     {"inspect.terrain_volume", QT_TRANSLATE_NOOP("RibbonLabel", "Terrain Volume")},
+    // Its name, Wing Parameter, is wider than the room, and "Wing" is the
+    // Wing command's on the Solid tab (mitcad#7926); Parameters is on Manage.
+    //: The caption of Wing Parameter under its toolbar icon, on the same tab as Wing: one parameter, in the singular.
+    {"inspect.wing_parameter", QT_TRANSLATE_NOOP("RibbonLabel", "Parameter")},
     {"inspect.zebra", QT_TRANSLATE_NOOP("RibbonLabel", "Zebra")},
     {"make.cam_chamfer_2d", QT_TRANSLATE_NOOP("RibbonLabel", "2D Chamfer")},
     {"make.cam_deburr", QT_TRANSLATE_NOOP("RibbonLabel", "Deburr")},
@@ -397,6 +415,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.gear_pair", QT_TRANSLATE_NOOP("RibbonLabel", "Gear Pair")},
     {"solid.helix_curve", QT_TRANSLATE_NOOP("RibbonLabel", "Helix Curve")},
     {"solid.kerf_cuts", QT_TRANSLATE_NOOP("RibbonLabel", "Kerf Cuts")},
+    {"solid.linear_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Face Distance")},
     {"solid.living_hinge", QT_TRANSLATE_NOOP("RibbonLabel", "Living Hinge")},
     {"solid.loft", QT_TRANSLATE_NOOP("RibbonLabel", "Loft")},
     {"solid.mesh_align", QT_TRANSLATE_NOOP("RibbonLabel", "Align Mesh")},
@@ -420,6 +439,7 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     {"solid.path_pattern", QT_TRANSLATE_NOOP("RibbonLabel", "Pattern on Path")},
     {"solid.plastic", QT_TRANSLATE_NOOP("RibbonLabel", "Plastic Feature")},
     {"solid.pulley", QT_TRANSLATE_NOOP("RibbonLabel", "Pulley")},
+    {"solid.radial_dimension", QT_TRANSLATE_NOOP("RibbonLabel", "Face Radius")},
     {"solid.replace_face", QT_TRANSLATE_NOOP("RibbonLabel", "Replace Face")},
     {"solid.rib", QT_TRANSLATE_NOOP("RibbonLabel", "Rib")},
     {"solid.router_edge", QT_TRANSLATE_NOOP("RibbonLabel", "Router Edge")},
@@ -616,7 +636,16 @@ const std::pair<const char*, const char*> kShortLabels[] = {
     // Open Linked Design (mitcad#6574) pinned to the toolbar: the whole name
     // is too wide under the icon.
     {"assemble.open_linked_design", QT_TRANSLATE_NOOP("RibbonLabel", "Open Linked")},
+    // Resolve Missing Links… (mitcad#7826) pinned there.
+    {"assemble.resolve_missing_links", QT_TRANSLATE_NOOP("RibbonLabel", "Missing Links")},
     {"view.toggle_transparent", QT_TRANSLATE_NOOP("RibbonLabel", "Transparent")},
+    // Switch to Design, … (mitcad#7828) pinned to the toolbar: the
+    // workspace's name; the whole name is too wide under the icon.
+    {"window.workspace_design", QT_TRANSLATE_NOOP("RibbonLabel", "Design")},
+    {"window.workspace_simulate", QT_TRANSLATE_NOOP("RibbonLabel", "Simulate")},
+    {"window.workspace_make", QT_TRANSLATE_NOOP("RibbonLabel", "Make")},
+    {"window.workspace_render", QT_TRANSLATE_NOOP("RibbonLabel", "Render")},
+    {"window.workspace_drawing", QT_TRANSLATE_NOOP("RibbonLabel", "Drawing")},
 };
 
 // Names at the edge of the room in English: whole under an icon in one

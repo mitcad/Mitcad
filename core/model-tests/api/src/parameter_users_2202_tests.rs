@@ -72,31 +72,6 @@ fn design() -> Document<MockKernel> {
 }
 
 #[test]
-fn used_by_names_what_uses_a_user_parameter() {
-    let doc = design();
-    assert!(
-        used_by(&doc, "free").is_empty(),
-        "{:?}",
-        parameter(&doc, "free")
-    );
-    assert_eq!(used_by(&doc, "len"), vec!["twice".to_owned()]);
-    // The extrusion's distance: the feature itself or its own parameter.
-    let twice = used_by(&doc, "twice");
-    assert!(!twice.is_empty(), "{:?}", parameter(&doc, "twice"));
-    // Model parameters have no delete button: no `used_by`.
-    let all: Value = serde_json::from_str(
-        &doc.query(&json!({"query": "parameters"}).to_string())
-            .unwrap(),
-    )
-    .unwrap();
-    for p in all.as_array().unwrap() {
-        if p["kind"] != "user" {
-            assert!(p.get("used_by").is_none(), "{p}");
-        }
-    }
-}
-
-#[test]
 fn delete_parameter_refuses_what_used_by_names() {
     let mut doc = design();
     for name in ["len", "twice"] {

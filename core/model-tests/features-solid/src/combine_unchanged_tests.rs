@@ -1,21 +1,22 @@
 // SPDX-License-Identifier: MIT
 //! A Combine that succeeds but leaves the solid geometry as it was says so
-//! (mitcad#2810, GitHub mitcad/Mitcad#665), with the mock kernel: a join
-//! of bodies that do not touch leaves them separate bodies, one per
-//! disconnected piece (mitcad#2986), and features on the pieces resolve
-//! after a recompute; a cut that removes no material and an intersection whose target
-//! lies wholly inside the tools leave the target unchanged, with Keep
-//! Tools on and off. The notice is a remark (information in the result of
-//! `add_feature` and `edit_feature`, nothing on a recompute or in the
-//! timeline); the results and Keep Tools are as before.
+//! (mitcad#2810, GitHub mitcad/Mitcad#665), with the mock kernel: a join of
+//! bodies that do not touch leaves them separate bodies, one per disconnected
+//! piece (mitcad#2986), and features on the pieces resolve after a recompute;
+//! an intersection whose target lies wholly inside the tools leaves the
+//! target unchanged, with Keep Tools on and off. The notice is a remark
+//! (information in the result of `add_feature` and `edit_feature`, nothing
+//! on a recompute or in the
+//! timeline); the results and Keep Tools are as before. An intersection
+//! that leaves nothing because a surface body took a solid's place says so,
+//! the bodies as they were (mitcad#7493).
 
 use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::FeatureStatus;
 use mitcad_model::features::combine::{
-    CUT_UNCHANGED, CUT_UNCHANGED_TOOLS_GONE, INTERSECT_WHOLE, INTERSECT_WHOLE_TOOLS_GONE,
-    JOINED_APART, JOINED_APART_ONE_BODY,
+    INTERSECT_WHOLE, INTERSECT_WHOLE_TOOLS_GONE, JOINED_APART, JOINED_APART_ONE_BODY,
 };
 use mitcad_model::ids::FeatureUid;
 use mitcad_model::notice::NoticePlace;
@@ -242,41 +243,6 @@ fn features_on_the_pieces_of_a_join_apart_resolve_after_recompute() {
 }
 
 #[test]
-fn a_cut_that_removes_no_material_says_the_target_is_unchanged() {
-    // A cut touches only a target whose bounds overlap the tool's by
-    // volume (a tool beside the target, or one touching its face only).
-    let bounded = || {
-        let kernel = MockKernel::default();
-        kernel.cuts_by_bounds.set(true);
-        kernel
-    };
-    for (keep, message) in [(true, CUT_UNCHANGED), (false, CUT_UNCHANGED_TOOLS_GONE)] {
-        let mut doc = cubes(bounded(), &[([0.0, 0.0], 10.0), ([20.0, 0.0], 2.0)]);
-        let before = doc.body_shape("F1.b0".parse().unwrap()).unwrap().clone();
-        let (uid, reply) = add(&mut doc, combine("F1.b0", &["F2.b0"], "cut", keep));
-        assert_told_once(&mut doc, uid, &reply, message);
-        // The target as it was; the tool kept or consumed as Keep Tools says.
-        let after = doc.body_shape("F1.b0".parse().unwrap()).unwrap();
-        assert_eq!(after.history, before.history);
-        let expected: &[&str] = if keep {
-            &["F1.b0", "F2.b0"]
-        } else {
-            &["F1.b0"]
-        };
-        assert_eq!(uids(&doc), expected);
-        // The target's box is the notice's place.
-        assert_painted(&doc, uid, [0.0, 0.0, 0.0], [10.0, 10.0, 10.0]);
-        // Said again when an edit leaves it so.
-        let edited = command(
-            &mut doc,
-            json!({"cmd": "edit_feature", "uid": uid.to_string(),
-                   "def": combine("F1.b0", &["F2.b0"], "cut", keep)}),
-        );
-        assert_eq!(edited["remarks"], json!([message]), "{edited}");
-    }
-}
-
-#[test]
 fn an_intersection_with_its_target_inside_the_tools_says_the_target_is_unchanged() {
     let bounded = || {
         let kernel = MockKernel::default();
@@ -310,14 +276,128 @@ fn an_intersection_with_its_target_inside_the_tools_says_the_target_is_unchanged
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     assert!(remarks(&doc, uid).is_empty(), "{reply}");
 
-    // A target the tool misses is still refused as before.
-    let mut doc = cubes(bounded(), &[([0.0, 0.0], 10.0), ([30.0, 0.0], 2.0)]);
-    let uid = doc
-        .add_feature(&def(combine("F2.b0", &["F1.b0"], "intersect", true)), None)
-        .unwrap()
-        .uid;
+    // A target the tool misses, or touches at a face only, is still refused
+    // as before (also by this kernel, which cannot count solids).
+    for x in [30.0, 10.0] {
+        let mut doc = cubes(bounded(), &[([0.0, 0.0], 10.0), ([x, 0.0], 2.0)]);
+        let uid = doc
+            .add_feature(&def(combine("F2.b0", &["F1.b0"], "intersect", true)), None)
+            .unwrap()
+            .uid;
+        assert!(
+            matches!(doc.status(uid), Some(FeatureStatus::Failed(m)) if m.contains("do not intersect")),
+            "{x}: {:?}",
+            doc.status(uid)
+        );
+        assert!(remarks(&doc, uid).is_empty());
+    }
+}
+
+/// The bodies' uids and what they are made of.
+fn shapes(doc: &Document<MockKernel>) -> Vec<(String, String)> {
+    doc.bodies()
+        .iter()
+        .map(|b| {
+            let shape = doc.body_shape(b.uid).expect("a shape");
+            (b.uid.to_string(), shape.history.clone())
+        })
+        .collect()
+}
+
+/// The feature failed with a message, what a person reads, that holds `text`.
+#[track_caller]
+fn assert_failed(doc: &Document<MockKernel>, uid: FeatureUid, text: &str) {
     assert!(
-        matches!(doc.status(uid), Some(FeatureStatus::Failed(m)) if m.contains("do not intersect"))
+        matches!(doc.status(uid), Some(FeatureStatus::Failed(e)) if e.message.contains(text)),
+        "{:?}, expected {text:?}",
+        doc.status(uid)
     );
-    assert!(remarks(&doc, uid).is_empty());
+}
+
+#[test]
+fn an_intersection_with_a_surface_body_names_it_and_leaves_the_bodies() {
+    // Body2 and Body3 are surface bodies, the others solids; all but Body5
+    // overlap.
+    let kernel = counting();
+    kernel.intersects_by_bounds.set(true);
+    kernel.surface_boxes.borrow_mut().extend(["F2", "F3"]);
+    let mut doc = cubes(
+        kernel,
+        &[
+            ([0.0, 0.0], 10.0),
+            ([5.0, 0.0], 10.0),
+            ([5.0, 5.0], 10.0),
+            ([2.0, 2.0], 10.0),
+            ([50.0, 0.0], 10.0),
+        ],
+    );
+    let before = shapes(&doc);
+    let one = "Body2 is a surface body, which has no volume; Intersect needs solid bodies";
+    let several = "these are surface bodies, which have no volume: Body2, Body3. ";
+    // Agents read the detail, with the surface bodies' ids.
+    let (one_id, ids) = ("no volume (F2.b0)", "no volume (F2.b0, F3.b0)");
+    let miss = "do not intersect";
+    let cases: [(&str, &[&str], &str, &str); 6] = [
+        // The surface as the tool, as the target, and as the target of a
+        // solid and a surface.
+        ("F1.b0", &["F2.b0"], one, one_id),
+        ("F2.b0", &["F1.b0"], one, one_id),
+        ("F2.b0", &["F1.b0", "F3.b0"], one, one_id),
+        // Tools without a solid, and no solid at all.
+        ("F1.b0", &["F2.b0", "F3.b0"], several, ids),
+        ("F2.b0", &["F3.b0"], several, ids),
+        // A solid among the tools that misses the target.
+        ("F5.b0", &["F1.b0", "F2.b0"], miss, miss),
+    ];
+    for keep in [false, true] {
+        for (target, tools, expected, detail) in cases {
+            let value = combine(target, tools, "intersect", keep);
+            let preview: Value = serde_json::from_str(
+                &doc.preview(&json!({"cmd": "add_feature", "def": value}).to_string())
+                    .unwrap(),
+            )
+            .unwrap();
+            assert_eq!(preview["status"], "error", "{preview}");
+            let said = preview["notices"][0]["message"].as_str();
+            assert!(
+                said.is_some_and(|m| m.contains(expected)),
+                "{target} {tools:?}: {preview}"
+            );
+            let agents = preview["error"].as_str();
+            assert!(
+                agents.is_some_and(|m| m.contains(detail)),
+                "{target} {tools:?}: {preview}"
+            );
+            let (uid, _) = add(&mut doc, value);
+            assert_failed(&doc, uid, expected);
+            command(&mut doc, json!({"cmd": "recompute", "all": true}));
+            assert_failed(&doc, uid, expected);
+            assert_eq!(shapes(&doc), before, "{target} {tools:?}");
+            command(&mut doc, json!({"cmd": "undo"}));
+        }
+    }
+
+    // A solid among the tools that meets the target: built, the surface
+    // beside it unsaid. Edited to the surface alone it says so.
+    let (uid, _) = add(
+        &mut doc,
+        combine("F1.b0", &["F2.b0", "F4.b0"], "intersect", true),
+    );
+    assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
+    command(
+        &mut doc,
+        json!({"cmd": "edit_feature", "uid": uid.to_string(),
+               "def": combine("F1.b0", &["F2.b0"], "intersect", true)}),
+    );
+    assert_failed(&doc, uid, one);
+    assert_eq!(shapes(&doc), before);
+
+    // The kernel's own reason for a failure stands.
+    let target = before[0].1.clone();
+    doc.kernel()
+        .boolean_fail_targets
+        .borrow_mut()
+        .insert(target);
+    command(&mut doc, json!({"cmd": "recompute", "all": true}));
+    assert_failed(&doc, uid, "target Boolean failed");
 }

@@ -13,8 +13,7 @@
 #      view's panel offers Show All Lines, pressed while a job of the test's
 #      own holds the model (mitcad#6319): nothing is sent meanwhile, and once
 #      the job has ended the line shows again, one undo step.
-# Run by tools/ui-drawing-edge-line-test.sh (Linux) and
-# tools/ui-windows-drawing-edge-line-test.ps1 (Windows).
+# Run by tools/ui-drawing-edge-line-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '

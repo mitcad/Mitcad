@@ -5,13 +5,11 @@
 # check-all sources: tools/ui-scripts/drafting-snaps.mitcad-ui tools/ui-scripts/drafting-snaps.json
 # 2D drafting snaps on a drawing's sheet (mitcad#4738) through the real
 # UI, the shared input script tools/ui-scripts/drafting-snaps.mitcad-ui
-# (also run by tools/ui-windows-drafting-snaps-test.ps1 and
-# tools/ui-macos-drafting-snaps-test.sh) on the design that mitcad-cli
-# makes (tools/ui-scripts/drafting-snaps.json: Drawing1 with one A3 sheet
-# and lines in its paper space): Line's end snapped to an intersection,
-# a point tracked from two ends acquired by resting on them, and END typed
-# at the point prompt snapping the next click to an end only and the
-# click after to the running snaps again.
+# on the design that mitcad-cli makes (tools/ui-scripts/drafting-snaps.json:
+# Drawing1 with one A3 sheet and lines in its paper space): Line's end snapped
+# to an intersection, a point tracked from two ends acquired by resting on
+# them, and END typed at the point prompt snapping the next click to an end
+# only and the click after to the running snaps again.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-snaps-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-snaps.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-snaps.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-snaps.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work

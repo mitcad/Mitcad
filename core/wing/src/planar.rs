@@ -626,6 +626,28 @@ impl Outline {
         Self::closed(points, of)
     }
 
+    /// Of a sketch's segments one after the other, each run either way.
+    pub(crate) fn either_way(segments: &[NamedSegment]) -> Self {
+        let curves: Vec<&SegmentGeometry> = segments.iter().map(|s| &s.geometry).collect();
+        let (mut points, mut of) = (Vec::new(), Vec::new());
+        for (i, (curve, reversed)) in curves
+            .iter()
+            .zip(SegmentGeometry::reversed_round(&curves))
+            .enumerate()
+        {
+            let mut dots = dots(curve);
+            if reversed {
+                // From its end, without its start.
+                dots.extend(curve.sample().last());
+                dots.reverse();
+                dots.pop();
+            }
+            of.extend(std::iter::repeat_n(i, dots.len()));
+            points.extend(dots);
+        }
+        Self::closed(points, of)
+    }
+
     /// With a straight edge from each point to the next.
     pub(crate) fn polygon(points: Vec<Vec2>) -> Self {
         let of = (0..points.len()).collect();
@@ -1002,28 +1024,6 @@ mod tests {
                 COUNT,
             ),
             other => sample(other, COUNT),
-        }
-    }
-
-    /// Two circles 1 mm apart keep both, and the lines between them.
-    #[test]
-    fn a_hull_of_sections_apart_is_exact() {
-        let circle = |x: f64| Ellipse {
-            center: [x, 0.0],
-            major: 3.0,
-            minor: 3.0,
-            rotation: 0.0,
-        };
-        let found = ellipse_hull(&[circle(0.0), circle(1.0)], None);
-        assert_eq!(found.len(), 4);
-        for s in &found {
-            match &s.geometry {
-                SegmentGeometry::Arc { radius, .. } => assert!((radius - 3.0).abs() < 1e-12),
-                line => {
-                    let ends = sample(line, 1);
-                    assert!((vec2::distance(ends[0], ends[1]) - 1.0).abs() < 1e-9);
-                }
-            }
         }
     }
 

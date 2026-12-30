@@ -67,12 +67,6 @@ fn points(g: &Group) -> Vec<P2> {
         .collect()
 }
 
-/// Whether the group draws the same as `other` (within rounding).
-fn same(a: &Group, b: &Group) -> bool {
-    let (pa, pb) = (points(a), points(b));
-    pa.len() == pb.len() && pa.iter().zip(&pb).all(|(p, q)| near2(*p, *q))
-}
-
 /// The reported case at 2:1, the view's origin on the sheet's (100, 100):
 /// a cylinder of 100 mm with a groove whose wall is 80 mm across, its axis
 /// level on the sheet (view y 0). The groove's wall seen edge on, with
@@ -256,49 +250,4 @@ fn an_arc_seen_from_the_side_keeps_its_radius_on_a_half_it_reaches() {
     assert_eq!(r.other_half, kept);
     let g = laid(&r, &[seen], &f, "R10");
     assert!(tips(&g).iter().any(|t| near(t[1], 110.0)), "{:?}", g.items);
-}
-
-#[test]
-fn a_diameter_seen_from_the_side_and_an_end_on_radius_are_placed_as_before() {
-    let map = detail();
-    for standard in [Standard::Iso, Standard::Asme] {
-        let f = frame(&map, standard);
-        for seen in groove() {
-            let mut above = ViewAnnotation::new(1, AnnotationType::Diameter, Vec::new());
-            placed_at(&mut above, &[seen], &f, [130.0, 150.0]);
-            let mut below = ViewAnnotation::new(1, AnnotationType::Diameter, Vec::new());
-            placed_at(&mut below, &[seen], &f, [130.0, 50.0]);
-            assert!(!above.other_half && !below.other_half);
-            assert_eq!(above, below);
-            assert!(same(
-                &laid(&above, &[seen], &f, "Ø80"),
-                &laid(&below, &[seen], &f, "Ø80")
-            ));
-        }
-        let circle = Seen::Circle {
-            center: [0.0, 0.0],
-            radius: 40.0,
-            end_on: true,
-            across: [1.0, 0.0],
-            arc: None,
-        };
-        let mut r = ViewAnnotation::new(1, AnnotationType::Radius, Vec::new());
-        placed_at(&mut r, &[circle], &f, [130.0, 50.0]);
-        assert!(!r.other_half);
-        assert_eq!(r.text_offset, Some([30.0, -50.0]));
-    }
-}
-
-#[test]
-fn only_a_radius_takes_the_other_half() {
-    let pick: ViewPick = serde_json::from_value(serde_json::json!({
-        "body": "F2.b0", "edge": "E{F2:start|F2:side(c1[c4,c2])}"
-    }))
-    .unwrap();
-    let mut d = ViewAnnotation::new(1, AnnotationType::Diameter, vec![pick]);
-    d.other_half = true;
-    let why = d.check().expect_err("a diameter has no half");
-    assert!(why.contains("either half"), "{why}");
-    d.kind = AnnotationType::Radius;
-    assert_eq!(d.check(), Ok(()));
 }

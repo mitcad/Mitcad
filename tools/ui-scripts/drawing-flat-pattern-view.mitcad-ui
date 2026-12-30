@@ -13,9 +13,9 @@
 #      false.
 #   4. Selected again (mitcad#4696): its panel has Flip; checked, it sends
 #      flipped true and the view is drawn seen from the blank's other side.
-# Run by tools/ui-drawing-flat-pattern-view-test.sh (Linux),
-# tools/ui-windows-drawing-flat-pattern-view-test.ps1 (Windows) and
-# tools/ui-macos-drawing-flat-pattern-view-test.sh (macOS).
+#   5. Create Drawing of Flat Pattern… in the Flat Pattern row's menu: a new
+#      drawing named for it, with the blank placed.
+# Run by tools/ui-drawing-flat-pattern-view-test.sh (Linux).
 wait-idle
 mark
 dblclick-logged '^Browser Root/Drawings/Drawing1 at '
@@ -89,6 +89,26 @@ wait-idle
 mark
 click-logged '^Drawing panel drawingViewFlatFlip at '
 wait-log '^Drawing command: (?=.*"cmd":"edit_drawing_view")(?=.*"flipped":true)'
+expect-no-log '^Drawing command refused'
+wait-idle
+
+# 5. Create Drawing of Flat Pattern… from the Flat Pattern row
+# (mitcad#2446).
+mark
+command drawing.close
+wait-log '^Drawing closed'
+wait-idle
+expect-ever '^Browser Root/Bodies/Plate/Flat Pattern at ' 30
+wait-idle
+mark
+context-menu-logged '^Browser Root/Bodies/Plate/Flat Pattern at ' 'Create Drawing of Flat Pattern…'
+focus-dialog '^Create Drawing$'
+wait-log '^Create Drawing dialog opened'
+button '^OK$'
+focus-main
+wait-log '^Drawing created: D[0-9]+ Plate Flat Pattern Drawing'
+wait-log '^Drawing command: (?=.*"cmd":"add_drawing_view")(?=.*"type":"flat_pattern")(?=.*"body":"F3[.]b0")'
+wait-log '^Drawing Flat Pattern placed: view 1 of F3[.]b0$'
 expect-no-log '^Drawing command refused'
 wait-idle
 expect-never 'TestDriver: FAIL'

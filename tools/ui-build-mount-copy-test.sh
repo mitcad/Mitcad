@@ -14,7 +14,7 @@
 # the side-middle test's synthetic profile and a screw of its own, both in
 # a library fetched from a local git repository: a mount opened by its
 # hole, its joint, its component and its Timeline cell; nothing changed
-# until a side is confirmed, after Esc or by a click on an end face; one
+# until a side is confirmed, after Esc or on an end face too small; one
 # bracket and a set of three with their screws copied to the second
 # profile, the copy edited and undone, the source as it was. In the Docked
 # layout, then in the Floating one (its own card with the default button).
@@ -27,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-build-mount-copy.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-build-mount-copy.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_LIBRARIES_DIR=$work/cache
 lib=$work/test-profiles

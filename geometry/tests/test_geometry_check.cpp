@@ -31,12 +31,14 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <limits>
 #include <memory>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include <BRepAdaptor_Curve.hxx>
@@ -53,7 +55,9 @@
 #include <BRepPrimAPI_MakeTorus.hxx>
 #include <BRep_Builder.hxx>
 #include <BRep_Tool.hxx>
+#include <Geom_BSplineCurve.hxx>
 #include <Geom_BezierSurface.hxx>
+#include <NCollection_Array1.hxx>
 #include <NCollection_Array2.hxx>
 #include <Precision.hxx>
 #include <TopExp.hxx>
@@ -65,6 +69,9 @@
 #include <TopoDS_Shell.hxx>
 #include <TopoDS_Solid.hxx>
 #include <TopoDS_Vertex.hxx>
+#include <gp_Ax3.hxx>
+#include <gp_Dir.hxx>
+#include <gp_Pln.hxx>
 #include <gp_Pnt.hxx>
 #include <gp_Vec.hxx>
 
@@ -75,6 +82,7 @@
 #include "mitcad/geometry/input_check.hpp"
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/transform.hpp"
+#include "test_time_scale.hpp"
 
 namespace test {
 namespace {
@@ -677,6 +685,129 @@ void test_cancelled() {
   }
 }
 
+// A source that says yes a while after the check began or, with
+// `from_other_threads`, after another thread than the one that made it first
+// asked (the check's passes on this thread are over then and the kernel's
+// checker runs; without another thread after ten times the while). It
+// remembers when it first said yes.
+class TimedSource final : public CancelSource {
+public:
+  using Clock = std::chrono::steady_clock;
+
+  TimedSource(double after, bool from_other_threads)
+      : m_after(after), m_others(from_other_threads), m_maker(std::this_thread::get_id()), m_made(Clock::now()) {}
+
+  bool cancel_requested() const noexcept override {
+    const double now = seconds();
+    double none = -1.0;
+    if (m_others && std::this_thread::get_id() != m_maker) {
+      m_begun.compare_exchange_strong(none, now);
+    }
+    const double begun = m_others ? m_begun.load() : 0.0;
+    if (!(begun >= 0.0 && now >= begun + m_after) && !(now >= 10.0 * m_after)) {
+      return false;
+    }
+    none = -1.0;
+    m_said.compare_exchange_strong(none, now);
+    return true;
+  }
+
+  double seconds() const noexcept { return std::chrono::duration<double>(Clock::now() - m_made).count(); }
+  // When it first said yes, in seconds() (-1: never).
+  double said() const noexcept { return m_said.load(); }
+
+private:
+  double m_after;
+  bool m_others;
+  std::thread::id m_maker;
+  Clock::time_point m_made;
+  mutable std::atomic<double> m_begun{-1.0};
+  mutable std::atomic<double> m_said{-1.0};
+};
+
+// `check`, asked to stop as `source` says, throws Cancelled within three
+// seconds of its first yes (times the machine's time scale): the kernel asks
+// every few milliseconds, the rest is for a busy machine.
+template <class Check>
+void stops_soon(const char* what, const TimedSource& source, Check&& check) {
+  bool cancelled = false;
+  {
+    const CancelScope scope(source);
+    try {
+      check();
+    } catch (const Cancelled&) {
+      cancelled = true;
+    }
+  }
+  const double ended = source.seconds();
+  std::printf("%s: %s after %.3f s, told to stop at %.3f s\n", what, cancelled ? "cancelled" : "ran to its end", ended,
+              source.said());
+  CHECK(cancelled);
+  CHECK(source.said() >= 0.0);
+  CHECK(mitcad::test_time::within(ended - source.said(), 3.0, std::string(what) + " after the cancel"));
+}
+
+// Bodies whose check spends its time inside one step of the kernel, on its
+// threads (mitcad#7907: such a step went on after the cancel until it was
+// done, on all cores). The check returns soon after it is told to stop, so
+// nothing of it computes any longer: the kernel's threads belong to the
+// step that returned.
+void test_cancel_stops_the_kernel() {
+  // OCCT's checker: seven combs (below eight faces the check's own passes
+  // use this thread alone) of 1500 slim teeth along the diagonal of the
+  // plane's axes, where the box of each long edge meets those of all the
+  // others and each pair is intersected. In the world's axes the boxes of
+  // two teeth are apart, so that the gaps are found at once.
+  std::vector<TopoDS_Shape> combs;
+  for (int c = 0; c < 7; ++c) {
+    const double z = 10.0 * c;
+    BRepBuilderAPI_MakePolygon outline;
+    for (int k = 0; k < 1500; ++k) {
+      for (const gp_Pnt& p : {gp_Pnt(0.05 * k, 0, z), gp_Pnt(0.05 * k, 200, z), gp_Pnt(0.05 * k + 0.025, 200, z),
+                              gp_Pnt(0.05 * k + 0.025, 0, z)}) {
+        outline.Add(p);
+      }
+    }
+    outline.Add(gp_Pnt(75, 0, z));
+    outline.Add(gp_Pnt(75, -1, z));
+    outline.Add(gp_Pnt(0, -1, z));
+    outline.Close();
+    const gp_Pln plane(gp_Ax3(gp_Pnt(0, 0, z), gp_Dir(0, 0, 1), gp_Dir(1, 1, 0)));
+    BRepBuilderAPI_MakeFace face(plane, outline.Wire(), true);
+    CHECK(face.IsDone());
+    combs.push_back(face.Face());
+  }
+  const Shape teeth = named(compound(combs));
+  GeometryCheckLimits quick;
+  quick.intersections = false;
+  quick.gap = 0.001;
+  stops_soon("the checker of seven combs", TimedSource(0.5, true), [&] { check_geometry(teeth, quick); });
+
+  // The gaps between two bodies: sheets drawn up from two curves with 1500
+  // corners each that wind beside each other. The distance of two such edges
+  // is searched for between each piece of the one and each of the other.
+  const auto sheet = [](double y) {
+    constexpr int kAlong = 1500;
+    NCollection_Array1<gp_Pnt> poles(1, kAlong);
+    NCollection_Array1<double> knots(1, kAlong);
+    NCollection_Array1<int> times(1, kAlong);
+    for (int i = 0; i < kAlong; ++i) {
+      poles(i + 1) = gp_Pnt(0.5 * i, y + std::sin(0.9 * i), std::cos(0.7 * i));
+      knots(i + 1) = i;
+      times(i + 1) = i == 0 || i == kAlong - 1 ? 2 : 1;
+    }
+    const occ::handle<Geom_BSplineCurve> curve = new Geom_BSplineCurve(poles, knots, times, 1);
+    const TopoDS_Edge edge = BRepBuilderAPI_MakeEdge(curve).Edge();
+    return std::make_shared<Shape>(named(BRepPrimAPI_MakePrism(edge, gp_Vec(0, 0, 5)).Shape()));
+  };
+  const std::vector<ShapePtr> bodies = {sheet(0.0), sheet(3.0)};
+  const std::vector<Affine> places = {Affine(), Affine()};
+  GeometryCheckLimits near_by;
+  near_by.gap = 2.0;
+  stops_soon("the gaps between two winding sheets", TimedSource(0.5, false),
+             [&] { check_gaps_between(bodies, places, near_by); });
+}
+
 } // namespace
 } // namespace test
 
@@ -691,6 +822,7 @@ MITCAD_BUNDLED_TEST(geometry_check) {
   test::guarded("test_gaps_between_bodies", test::test_gaps_between_bodies);
   test::guarded("test_folded_face", test::test_folded_face);
   test::guarded("test_cancelled", test::test_cancelled); // mitcad#7139
+  test::guarded("test_cancel_stops_the_kernel", test::test_cancel_stops_the_kernel); // mitcad#7907
   if (test::failures == 0) {
     std::puts("test_geometry_check: all checks passed");
   }

@@ -209,6 +209,28 @@ pub fn check_folder(dir: &Path, manifest: &Manifest, cache: Option<&LibraryCache
     for c in &manifest.components {
         build::check_references(c, &c.id, &mut resolve, &mut out);
     }
+    // Ways of joining profiles (mitcad#7472): their parts and pictures.
+    super::connections::check_references(manifest, &mut resolve, &mut out);
+    for entry in &manifest.connections {
+        let id = entry["id"].as_str().unwrap_or_default();
+        let path = entry["preview"].as_str().unwrap_or_default();
+        if path.is_empty() || !valid_path(path) {
+            continue;
+        }
+        match fs::read(dir.join(path)) {
+            Ok(data) if !data.starts_with(b"\x89PNG") => out
+                .errors
+                .push(format!("connection {id}: {path} is not a PNG image")),
+            Ok(data) if data.len() > MAX_PREVIEW => out.errors.push(format!(
+                "connection {id}: {path} is larger than {} KB",
+                MAX_PREVIEW >> 10
+            )),
+            Ok(_) => {}
+            Err(_) => out
+                .errors
+                .push(format!("connection {id}: {path} is not in the folder")),
+        }
+    }
     out
 }
 
@@ -507,6 +529,10 @@ pub(super) fn add_command(command: &Value) -> Result<Value, VcsError> {
         not_sectioned: old.not_sectioned,
         parts: design_parts,
         piping,
+        // Metric or inch (mitcad#7713): kept the same way.
+        unit_system: old.unit_system,
+        // Its standards' regions (mitcad#7833): kept the same way.
+        standards_regions: old.standards_regions,
     };
     match manifest.components.iter_mut().find(|c| c.id == id) {
         Some(old) => *old = component.clone(),

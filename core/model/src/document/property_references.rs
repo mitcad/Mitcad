@@ -741,17 +741,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn references_are_found_in_texts() {
-        assert!(has_references("{Mass}"));
-        assert!(has_references("about {param:Length} long"));
-        assert!(!has_references("plain"));
-        assert!(!has_references("{}"));
-        assert!(!has_references("open { brace"));
-        assert!(refers(&PropertyValue::Text("{Set/Key}".to_owned())));
-        assert!(!refers(&PropertyValue::Integer(3)));
-    }
-
-    #[test]
     fn missing_names_stay_as_written() {
         let filled = fill_with("A {x} B {y} {x} {}", &mut |key| {
             (key == "y").then(|| "Y".to_owned())

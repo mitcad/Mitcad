@@ -11,19 +11,16 @@
 # side picked in the view, the direction asked for, Normal to Faces without
 # the direction's rows, OK; reopened from the timeline with its projection.
 #
-# Runs headless on Xvfb (see ui-test-lib.sh). Its work folder,
-# build/ui-projected-curve-normal, is written over by each run.
+# Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-projected-curve-normal-test.sh
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
-work=$root/build/ui-projected-curve-normal
-mkdir -p "$work"
-# Without the design locks of a run stopped while its design was open (mitcad#6030).
-ui_clear_design_locks "$work"
-trap 'ui_cleanup' EXIT
+mkdir -p "$root/build"
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-projected-curve-normal.XXXXXX") || exit 2
+trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/projected-curve-normal.mitcad-ui
 design=$work/projected-curve-normal.mitcad

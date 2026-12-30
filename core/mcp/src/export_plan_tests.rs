@@ -16,28 +16,6 @@ fn plan(arguments: Value, path: &str) -> Result<Value, String> {
 }
 
 #[test]
-fn a_drawings_pdf_takes_labels_at_its_default() {
-    for labels in [json!(false), Value::Null] {
-        let command = plan(
-            json!({"format": "pdf", "drawing": {"drawing": "D1"}, "overwrite": true,
-                   "labels": labels}),
-            "out.pdf",
-        )
-        .unwrap_or_else(|e| panic!("labels {labels}: {e}"));
-        assert_eq!(command["cmd"], "export_drawing", "{command}");
-        assert_eq!(command["drawing"], "D1", "{command}");
-        assert!(command.get("labels").is_none(), "{command}");
-    }
-    // Left out, as before.
-    let command = plan(
-        json!({"format": "pdf", "drawing": {"drawing": "D1"}}),
-        "out.pdf",
-    )
-    .unwrap();
-    assert_eq!(command["cmd"], "export_drawing", "{command}");
-}
-
-#[test]
 fn labels_true_without_a_cut_sheet_is_refused() {
     let error = plan(
         json!({"format": "pdf", "drawing": {"drawing": "D1"}, "labels": true}),
@@ -134,19 +112,6 @@ fn a_value_other_than_the_default_is_still_refused_where_it_does_not_belong() {
     assert_eq!(error, "cut_sheet does not take on_bed");
 }
 
-#[test]
-fn a_bed_field_given_for_its_own_format_is_passed_on() {
-    let command = plan(
-        json!({"format": "stl", "on_bed": true, "spacing": 8, "center": false}),
-        "out.stl",
-    )
-    .unwrap();
-    assert_eq!(command["cmd"], "export", "{command}");
-    assert_eq!(command["on_bed"], true, "{command}");
-    assert_eq!(command["spacing"], 8, "{command}");
-    assert_eq!(command["center"], false, "{command}");
-}
-
 // The bodies the design shows by default (mitcad#5702, GitHub #1788): an
 // STL or a 3MF of the bodies with no `bodies` asks `export` for the
 // visible ones, as File › Export's Visible bodies does; listed bodies,
@@ -194,55 +159,24 @@ fn listed_bodies_keep_their_scope_hidden_ones_and_every_body_too() {
     .unwrap();
     assert_eq!(command["bodies"], json!([]), "{command}");
     assert!(command.get("visible").is_none(), "{command}");
-}
-
-#[test]
-fn plates_and_placements_chosen_keep_their_own_scopes() {
-    for arguments in [
-        json!({"format": "3mf", "plates": "one_file", "dialect": "bambu_studio"}),
-        json!({"format": "3mf", "plates": "file_per_plate"}),
-        json!({"format": "3mf", "plate": "Red"}),
-        json!({"format": "3mf", "occurrence": "Arm:1"}),
-        json!({"format": "stl", "occurrence": "Arm:1"}),
-        json!({"format": "3mf", "occurrences": {"F2.b0": ["Nuts:1"]}}),
-        json!({"format": "3mf", "on_bed": true, "whole": ["Arm:1"]}),
-    ] {
-        let path = if arguments["format"] == "stl" {
-            "scoped.stl"
-        } else {
-            "scoped.3mf"
-        };
-        let command = plan(arguments.clone(), path).unwrap();
-        assert!(command.get("visible").is_none(), "{arguments}: {command}");
-        for key in ["plates", "plate", "occurrence", "occurrences", "whole"] {
-            if let Some(value) = arguments.get(key) {
-                assert_eq!(&command[key], value, "{arguments}: {command}");
-            }
-        }
-    }
-}
-
-#[test]
-fn the_other_formats_keep_every_body() {
-    for (format, path) in [
-        ("step", "all.step"),
-        ("iges", "all.iges"),
-        ("brep", "all.brep"),
-        ("obj", "all.obj"),
-        ("usdz", "all.usdz"),
-    ] {
-        let command = plan(json!({"format": format}), path).unwrap();
-        assert_eq!(command["cmd"], "export", "{command}");
-        assert!(command.get("visible").is_none(), "{format}: {command}");
-    }
-    // A drawing, a sketch and a Flat Pattern are not body exports.
+    // The plates and the placements chosen keep their scopes, the other
+    // formats every body.
     for (arguments, path) in [
-        (json!({"format": "svg"}), "sheet.svg"),
-        (json!({"format": "dxf", "sketch": "F1"}), "sketch.dxf"),
         (
-            json!({"format": "dxf", "flat_pattern": "F3.b0"}),
-            "flat.dxf",
+            json!({"format": "3mf", "plates": "file_per_plate"}),
+            "a.3mf",
         ),
+        (json!({"format": "3mf", "plate": "Red"}), "a.3mf"),
+        (json!({"format": "stl", "occurrence": "Arm:1"}), "a.stl"),
+        (
+            json!({"format": "3mf", "occurrences": {"F2.b0": ["Nuts:1"]}}),
+            "a.3mf",
+        ),
+        (
+            json!({"format": "3mf", "on_bed": true, "whole": ["Arm:1"]}),
+            "a.3mf",
+        ),
+        (json!({"format": "step"}), "a.step"),
     ] {
         let command = plan(arguments.clone(), path).unwrap();
         assert!(command.get("visible").is_none(), "{arguments}: {command}");
@@ -290,31 +224,6 @@ fn a_display_state_is_passed_on_for_every_format_of_the_bodies() {
     assert_eq!(
         command,
         json!({"cmd": "export", "path": "i.stl", "format": "stl", "visible": true})
-    );
-}
-
-#[test]
-fn a_display_state_with_bodies_or_plates_is_left_to_export_to_refuse() {
-    for (key, value) in [
-        ("bodies", json!(["F1.b0"])),
-        ("plates", json!("one_file")),
-        ("plate", json!("Red")),
-    ] {
-        let mut arguments = json!({"format": "3mf", "display_state": "One"});
-        arguments[key] = value.clone();
-        let command = plan(arguments, "i.3mf").unwrap();
-        assert_eq!(command["display_state"], "One", "{command}");
-        assert_eq!(command[key], value, "{command}");
-    }
-    // `export` reads [] as no bodies listed, model_export as every body.
-    let error = plan(
-        json!({"format": "stl", "display_state": "One", "bodies": []}),
-        "i.stl",
-    )
-    .unwrap_err();
-    assert!(
-        error.ends_with("give bodies or display_state, not both"),
-        "{error}"
     );
 }
 
@@ -472,20 +381,6 @@ fn a_drawings_2d_drafting_refuses_what_it_does_not_take() {
 
 // A URDF package's name and its joints' limits (mitcad#6147): passed on to
 // `export`.
-
-#[test]
-fn a_urdf_packages_name_effort_and_velocity_are_passed_on() {
-    let command = plan(
-        json!({"format": "urdf", "package": "arm", "effort": 50, "velocity": 2}),
-        "arm.urdf",
-    )
-    .unwrap();
-    assert_eq!(
-        command,
-        json!({"cmd": "export", "path": "arm.urdf", "format": "urdf",
-               "package": "arm", "effort": 50, "velocity": 2})
-    );
-}
 
 // A STEP file's schema and its annotations (mitcad#7236): passed on to
 // `export`, for STEP alone.

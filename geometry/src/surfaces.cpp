@@ -1739,18 +1739,31 @@ std::vector<OpenBoundary> open_boundaries(const Shape& body) {
   });
 }
 
-std::vector<OpenBoundaryEdges> open_boundary_edges(const Shape& body) {
-  return detail::run("open boundaries", [&] {
-    std::vector<OpenBoundaryEdges> boundaries;
+std::vector<OpenBoundaryEdges> open_boundary_edges(const Shape& body) { return open_boundary_index(body)->boundaries; }
+
+std::shared_ptr<const OpenBoundaryIndex> open_boundary_index(const Shape& body) {
+  if (auto kept = std::static_pointer_cast<const OpenBoundaryIndex>(body.kept_openings())) {
+    return kept;
+  }
+  std::shared_ptr<const OpenBoundaryIndex> made = detail::run("open boundaries", [&] {
+    auto index = std::make_shared<OpenBoundaryIndex>();
+    index->of_edge.assign(static_cast<std::size_t>(body.edge_count()), -1);
     const detail::EdgeFaces edge_faces(body);
+    std::map<NameList, int> along; // how many boundaries run along these faces so far
     for (std::vector<int>& loop : free_loops(body)) {
       OpenBoundaryEdges boundary;
       boundary.faces = loop_faces(body, edge_faces, loop);
       boundary.edges = std::move(loop);
-      boundaries.push_back(std::move(boundary));
+      for (const int e : boundary.edges) {
+        index->of_edge[static_cast<std::size_t>(e)] = static_cast<int>(index->boundaries.size());
+      }
+      index->among_same_faces.push_back(along[boundary.faces]++);
+      index->boundaries.push_back(std::move(boundary));
     }
-    return boundaries;
+    return std::shared_ptr<const OpenBoundaryIndex>(std::move(index));
   });
+  body.keep_openings(made);
+  return made;
 }
 
 ShapePtr patch_loop(const std::string& feature, const Shape& body, const PatchLoop& loop) {

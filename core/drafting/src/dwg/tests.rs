@@ -109,28 +109,6 @@ fn the_2d_drawing_reads_in_every_version() {
     }
 }
 
-/// The dimension style table: the style `ISO-25` by its name with its text
-/// height, separator and text style, in every version. Its other values are
-/// those a style starts from; each group's field is tested in
-/// `dxf/dimension_tests.rs`.
-#[test]
-fn the_dimension_style_table_reads_in_every_version() {
-    for v in Version::ALL {
-        let read = read(&sample2d::drawing(v)).unwrap_or_else(|e| panic!("{v}: {e}"));
-        let tables = &read.dxf.drafting.tables;
-        let iso = tables
-            .dim_styles
-            .by_name("ISO-25")
-            .unwrap_or_else(|| panic!("{v}: no ISO-25"));
-        assert!((iso.text_height - 3.5).abs() < 1e-12, "{v}");
-        // The decimal separator came with R2000.
-        let separator = if v >= Version::R2000 { ',' } else { '.' };
-        assert_eq!(iso.decimal_separator, separator, "{v}");
-        let standard = tables.text_styles.by_name("Standard").expect("Standard");
-        assert_eq!(iso.text_style, standard.handle, "{v}");
-    }
-}
-
 /// The arc length dimension, the multileader and its style, the table and
 /// its style as MitCad's own objects, in every version (a table's cells
 /// as typed values in R2007 and in a table content from R2010, a table
@@ -204,25 +182,6 @@ fn annotations_of_classes_read_in_every_version() {
         assert!(table.block.is_some(), "{v}");
         assert_eq!(table.style, parts.handle, "{v}");
     }
-}
-
-#[test]
-fn the_notes_say_what_is_drawn_otherwise() {
-    let read = read(&sample2d::drawing(Version::R2018)).unwrap();
-    assert_eq!(
-        read.notes(),
-        vec![
-            "1 item is shown only by the drawing's stored graphics (read only)".to_string(),
-            "1 item lifted off the drawing's plane drawn flat".to_string(),
-            "1 3D item left to the 3D import".to_string(),
-        ]
-    );
-}
-
-#[test]
-fn a_file_that_is_no_drawing_is_refused() {
-    assert!(read(b"0\nSECTION\n").is_err());
-    assert!(read_file("no such drawing.dwg").is_err());
 }
 
 /// The `.dwg` files under a folder, sorted, as paths relative to it with

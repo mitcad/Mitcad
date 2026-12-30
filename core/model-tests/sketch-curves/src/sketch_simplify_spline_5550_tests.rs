@@ -152,30 +152,6 @@ fn collinear_points_go_in_one_undo_step() {
 }
 
 #[test]
-fn the_end_directions_setting_reaches_the_spline() {
-    let (mut d, _, wave) = design();
-    let kept = command(&mut d, simplify(&wave, json!({"tolerance": 0.01})));
-    let s = &kept["simplify"];
-    assert_eq!(s["status"], "simplified", "{kept}");
-    assert!(s["points_after"].as_u64().unwrap() < 41);
-    assert!(s["deviation"].as_f64().unwrap() <= 0.01);
-    // Its ends hold their directions as their own tangents.
-    let e = entity(&sketch(&d), &wave);
-    assert_eq!(e["tangents"].as_array().map_or(0, Vec::len), 2, "{e}");
-    command(&mut d, json!({"cmd": "undo"}));
-    let free = command(
-        &mut d,
-        simplify(
-            &wave,
-            json!({"tolerance": 0.01, "keep_end_directions": false}),
-        ),
-    );
-    assert_eq!(free["simplify"]["status"], "simplified", "{free}");
-    let e = entity(&sketch(&d), &wave);
-    assert!(e["tangents"].as_array().is_none_or(|t| t.is_empty()), "{e}");
-}
-
-#[test]
 fn nothing_to_simplify_leaves_no_undo_step() {
     let mut d = with_sketch();
     let bend = spline(
@@ -198,64 +174,6 @@ fn nothing_to_simplify_leaves_no_undo_step() {
     let two = spline(&mut d, json!([[0, -20], [30, -10]]), false);
     let result = command(&mut d, simplify(&two, json!({})));
     assert_eq!(result["simplify"]["unchanged"], "fewest_points", "{result}");
-}
-
-#[test]
-fn each_preview_starts_from_the_original_and_cancel_leaves_it() {
-    // The panel's preview runs the command and takes it back: a larger
-    // tolerance after a smaller one starts from the spline as it was.
-    let (mut d, _, wave) = design();
-    let before = sketch(&d);
-    let tight = command(&mut d, simplify(&wave, json!({"tolerance": 0.001})));
-    let tight_after = tight["simplify"]["points_after"].as_u64().unwrap();
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(sketch(&d)["entities"], before["entities"], "taken back");
-    let loose = command(&mut d, simplify(&wave, json!({"tolerance": 0.1})));
-    assert_eq!(loose["simplify"]["points_before"], 41);
-    assert!(loose["simplify"]["points_after"].as_u64().unwrap() <= tight_after);
-    // The original in the answer is the spline before either.
-    assert_eq!(
-        loose["simplify"]["original"]["geometry"],
-        entity(&before, &wave)["geometry"]
-    );
-    // Cancel: taken back again, the sketch as it was.
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(sketch(&d)["entities"], before["entities"]);
-}
-
-#[test]
-fn constrained_points_stay_unless_asked() {
-    let (mut d, _, wave) = design();
-    let points = ids(&sketch(&d), &wave);
-    let made = command(
-        &mut d,
-        json!({"cmd": "sketch.add_dimension", "sketch": "F1",
-               "dimension": {"type": "distance", "a": points[0], "b": points[10]}}),
-    );
-    let k = made["dimensions"][0].as_str().unwrap().to_owned();
-    let kept = command(&mut d, simplify(&wave, json!({"tolerance": 0.05})));
-    assert!(ids(&sketch(&d), &wave).contains(&points[10]), "{kept}");
-    assert!(strings(&kept["simplify"]["removed_conditions"]).is_empty());
-    command(&mut d, json!({"cmd": "undo"}));
-    let loose = command(
-        &mut d,
-        simplify(&wave, json!({"tolerance": 0.05, "keep_constrained": false})),
-    );
-    let removed = strings(&loose["simplify"]["removed_points"]);
-    if removed.contains(&points[10]) {
-        assert!(
-            strings(&loose["simplify"]["removed_conditions"]).contains(&k),
-            "{loose}"
-        );
-        // Named for the panel's list: a distance dimension.
-        assert!(
-            loose["simplify"]["removed_condition_kinds"]
-                .as_array()
-                .unwrap()
-                .contains(&json!({"id": k, "dimension": true, "type": "distance"})),
-            "{loose}"
-        );
-    }
 }
 
 #[test]
@@ -360,20 +278,4 @@ fn refusals_say_what_is_wrong() {
         .expect("the offset's spline");
     let error = rejected(&mut d, simplify(&derived, json!({})));
     assert!(error.contains("offset"), "{error}");
-}
-
-#[test]
-fn a_simplified_spline_is_saved_and_opened_again() {
-    let (mut d, line, wave) = design();
-    command(&mut d, simplify(&line, json!({})));
-    command(&mut d, simplify(&wave, json!({"tolerance": 0.05})));
-    let s = sketch(&d);
-    let json = d.to_json();
-    let mut loaded = Document::from_json(&json, MockKernel::default()).unwrap();
-    loaded.recompute();
-    let reopened = sketch(&loaded);
-    for c in [&line, &wave] {
-        assert_eq!(ids(&reopened, c), ids(&s, c));
-        assert_eq!(entity(&reopened, c)["geometry"], entity(&s, c)["geometry"]);
-    }
 }

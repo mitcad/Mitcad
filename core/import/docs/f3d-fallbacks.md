@@ -1354,3 +1354,39 @@ face is taken, a cut beside the faulty edge is still refused). The bundle check 
 `cli.f3d_cleaned_stored_states` shows its outcome, which the test now
 expects parametric and verified. Its port test is `geometry.port.5263`
 (`geometry/tests/port/p5263-closed-loop-guide-and-spline-seam.cpp`).
+
+## Preserve parametric history (mitcad#7372)
+
+With `Options::preserve_history` there are no fallbacks
+(`Options::falls_back`): an item that does not give its state stays with
+its definition (`core/import-replay/src/preserve.rs`).
+
+- **While the replay's bodies are the file's** (`Importer::in_step`) an
+  item is replayed and checked as always. A result that deviates is kept
+  and carried, so that the items after it are still compared.
+- **Once they are not** (an item before it failed, or gave something
+  else), the design alone cannot tell which definition is the file's nor
+  what its picks are. The item is then tried on the file's stored state
+  before it, in a trial (`Importer::trial`): the stored bodies come in as a
+  base feature, the item runs on them, and everything is undone. Only the
+  definition is taken out of the trial, its picks renamed (`Found`,
+  `preserve/names.rs`): the face of the design the stored face lies on;
+  the face a failed rounding or bevel will make, by the faces beside it;
+  the face a failed item made in its own trial. A pick that is none of
+  them, or that two would fit, gets `FaceName::unresolved`, a name no
+  geometry has.
+- **The definition is added for good** (`Importer::keep`), built or
+  failing: `Outcome::Failed` with the feature's error, else `Parametric`
+  with the note that its result is not the file's or was not compared.
+- **A placeholder** (`Importer::unsupported`) stands for an item no
+  definition is read for and for one that was not tried: the kernel hung on
+  it, the import was stopped, or its time or memory ran out.
+- **Stored bodies come in** only where they are the item's own translation
+  (`Importer::stored_in_file`: a base feature, bodies pasted or derived
+  from a design that is not at hand).
+
+Limits: a sketch made by projecting faces and a 3D sketch lifted off its
+plane edit the design while they are translated, so their trials are not
+taken along, and the item is read on the design as it is. An item after a
+gap costs a trial on a stored state, which a long timeline with an early
+failure pays for each item.

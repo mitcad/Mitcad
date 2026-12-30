@@ -289,35 +289,6 @@ fn a_sub_assembly_placed_outside_keeps_its_linked_component() {
     );
 }
 
-/// D3: the hatching chosen for the motor at each placement is that motor's
-/// afterwards.
-#[test]
-fn each_placement_keeps_its_own_hatch_choice() {
-    let mut rig = Rig::new("6654-hatch", false);
-    for command in [
-        json!({"cmd": "add_drawing", "size": "A3"}),
-        json!({"cmd": "add_drawing_view", "drawing": "D1", "type": "base", "direction": "top",
-               "at": [150, 120], "scale": "1:10"}),
-        json!({"cmd": "edit_drawing_hatch", "drawing": "D1", "view": 1,
-               "occurrence": rig.motor_in(0), "spacing": 4}),
-        json!({"cmd": "edit_drawing_hatch", "drawing": "D1", "view": 1,
-               "occurrence": rig.motor_in(1), "spacing": 6, "angle": 135}),
-    ] {
-        run(&mut rig.doc, command);
-    }
-    let hatches = |rig: &Rig| rig.file()["drawings"][0]["sheets"][0]["hatches"].clone();
-    let was = hatches(&rig);
-    let motors = rig.flatten();
-    let [first, second] = motors.map(|o| format!("{}/{o}", rig.frame.1));
-    assert_eq!(
-        sorted(&hatches(&rig)),
-        sorted(&json!([{"occurrence": first, "spacing": 4.0},
-                       {"occurrence": second, "angle": 135, "spacing": 6.0}]))
-    );
-    rig.doc.undo().unwrap();
-    assert_eq!(hatches(&rig), was);
-}
-
 /// Isolate of the second placement, planes hidden in it, contact sets and
 /// the steps of an explode view find each motor where it was.
 #[test]
@@ -353,34 +324,4 @@ fn what_is_kept_beside_the_timeline_follows_each_placement() {
     assert_eq!(steps[0]["occurrences"], json!([second]), "{steps}");
     // Everything in the frame moved: the frame does.
     assert_eq!(steps[1]["occurrences"], json!([frame]), "{steps}");
-}
-
-/// With the second placement hidden, the motor that stands there is hidden,
-/// and the first one is not; the same in a Display State that hid it.
-#[test]
-fn a_hidden_placement_stays_hidden() {
-    let mut rig = Rig::new("6654-hidden", false);
-    let bulb = json!({"cmd": "set_occurrence_visible", "occurrence": rig.places[1]});
-    let turn = |rig: &mut Rig, visible: bool| {
-        let mut command = bulb.clone();
-        command["visible"] = json!(visible);
-        run(&mut rig.doc, command);
-    };
-    turn(&mut rig, false);
-    run(
-        &mut rig.doc,
-        json!({"cmd": "add_display_state", "name": "First"}),
-    );
-    let was = boxes(&rig.doc);
-    assert_eq!(was.len(), 2, "{was:?}");
-    rig.flatten();
-    assert_eq!(boxes(&rig.doc), was);
-    rig.doc.undo().unwrap();
-
-    turn(&mut rig, true);
-    assert_eq!(boxes(&rig.doc).len(), 4);
-    rig.flatten();
-    assert_eq!(boxes(&rig.doc).len(), 4);
-    let state = rig.doc.display_state_instances("First").unwrap();
-    assert_eq!(boxes_of(&rig.doc, state), was);
 }

@@ -6,20 +6,17 @@
 # check-all sources: app/main.cpp
 # Preferences › Display › Toolbar labels (mitcad#1936, GitHub
 # mitcad/Mitcad#356) through the real UI, the shared input script
-# tools/ui-scripts/ribbon-labels.mitcad-ui (also run by
-# tools/ui-windows-ribbon-labels-test.ps1 and
-# tools/ui-macos-ribbon-labels-test.sh), in the Floating and the Docked
+# tools/ui-scripts/ribbon-labels.mitcad-ui, in the Floating and the Docked
 # layout: Labels under icons by default in both (the toolbar panel,
-# mitcad#1990, the Docked layout's too since mitcad#2082); Labels under
-# icons makes the rows higher
-# and puts Sketch, Extrude, Revolve and Hole under the SOLID tab's Create
-# buttons, Create and Modify stay whole in a wide window and the groups
-# fold from the right in a narrow one (in the toolbar panel a collapsed
-# group keeps its first command's label under its icon, mitcad#5503);
-# Icons only again. The toolbar is
-# lower with Icons only than with labels, also after another tab and the
-# Render workspace (mitcad#2092, GitHub mitcad/Mitcad#478); a third run
-# starts Floating again with Icons only kept and Icon size 150 %.
+# mitcad#1990, the Docked layout's too since mitcad#2082); Labels under icons
+# makes the rows higher and puts Sketch, Extrude, Revolve and Hole under the
+# SOLID tab's Create buttons, Create and Modify stay whole in a wide window and
+# the groups fold from the right in a narrow one (in the toolbar panel a
+# collapsed group keeps its first command's label under its icon, mitcad#5503);
+# Icons only again. The toolbar is lower with Icons only than with labels, also
+# after another tab and the Render workspace (mitcad#2092, GitHub
+# mitcad/Mitcad#478); a third run starts Floating again with Icons only kept
+# and Icon size 150 %.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-ribbon-labels-test.sh

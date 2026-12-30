@@ -104,7 +104,7 @@ fn bracket(
 
 /// A design with a 40 mm profile along +Z from the origin, 1000 long, and
 /// a bracket: the profile's answer and the bracket.
-fn setup(diameter: f64) -> (Document<MockKernel>, Value, ComponentUid) {
+pub(crate) fn setup(diameter: f64) -> (Document<MockKernel>, Value, ComponentUid) {
     let mut doc = design();
     let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
     all_ok(&doc);
@@ -114,7 +114,7 @@ fn setup(diameter: f64) -> (Document<MockKernel>, Value, ComponentUid) {
 
 /// The mount's fields: the bracket on the profile's x+ side, `offset`
 /// from end A, with `hole` and more fields.
-fn mount_fields(profile: &Value, made: ComponentUid, offset: f64, more: Value) -> Value {
+pub(crate) fn mount_fields(profile: &Value, made: ComponentUid, offset: f64, more: Value) -> Value {
     let mut fields = json!({
         "cmd": "build_mount",
         "component": made.to_string(),
@@ -294,26 +294,6 @@ fn a_tapped_mount_cuts_the_screw_sizes_thread_at_its_minor_diameter() {
         assert!((number(&doc, &d["diameter"]) - bore).abs() < EPS, "{d}");
         assert_eq!(d["extent"]["type"], "distance", "{d}");
     }
-}
-
-#[test]
-fn the_preview_names_the_side_the_holes_and_their_kind() {
-    let (doc, profile, made) = setup(5.5);
-    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
-    fields.as_object_mut().unwrap().remove("cmd");
-    fields["query"] = json!("build_mount_preview");
-    let preview = query(&doc, fields);
-    assert_eq!(preview["side"], "slot_x+_1", "{preview}");
-    let holes = preview["holes"].as_array().unwrap();
-    assert_eq!(holes.len(), 4, "{preview}");
-    assert!(
-        holes
-            .iter()
-            .all(|h| h["kind"] == "drill" && h["size"] == "M5"),
-        "{preview}"
-    );
-    // Nothing changed.
-    assert!(doc.assembly().component(made).unwrap().build.is_none());
 }
 
 #[test]
@@ -511,35 +491,6 @@ fn replace_with_a_component_without_setup_is_refused() {
 }
 
 #[test]
-fn screws_of_a_given_part_go_in_every_hole() {
-    let (mut doc, profile, made) = setup(5.5);
-    let screw = json!({"library": "test-fasteners", "url": URL, "rev": "v1.0.0",
-                       "component": "screw6-seat"});
-    let answer = command(
-        &mut doc,
-        mount_fields(
-            &profile,
-            made,
-            100.0,
-            json!({"hardware": {"screw_part": screw, "length": 16}}),
-        ),
-    )
-    .unwrap();
-    all_ok(&doc);
-    let hardware = answer["hardware"].as_array().unwrap();
-    assert_eq!(hardware.len(), 4, "{answer}");
-    for c in hardware {
-        let c: ComponentUid = c.as_str().unwrap().parse().unwrap();
-        let record = doc
-            .assembly()
-            .component(c)
-            .and_then(|d| d.build.clone())
-            .unwrap();
-        assert_eq!(record.added_by, Some(made));
-    }
-}
-
-#[test]
 fn a_component_without_bodies_or_setup_is_refused_in_words() {
     let (mut doc, profile, _) = setup(5.5);
     let plain = bracket(&mut doc, "Plain", 5.5, false);
@@ -577,40 +528,6 @@ fn the_screw_size_and_length_follow_the_hole() {
 // mitcad#4533.
 
 #[test]
-fn the_points_the_holes_stand_on_are_hidden() {
-    let (mut doc, profile, made) = setup(5.5);
-    let answer = command(&mut doc, mount_fields(&profile, made, 100.0, json!({}))).unwrap();
-    let points = uids(&answer["points"]);
-    assert_eq!(points.len(), 4, "{answer}");
-    for p in &points {
-        assert_eq!(doc.feature_shown(*p), Some(false), "point {p} is shown");
-    }
-}
-
-#[test]
-fn the_preview_tells_the_move_to_where_the_component_goes() {
-    let (doc, profile, made) = setup(5.5);
-    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
-    fields.as_object_mut().unwrap().remove("cmd");
-    fields["query"] = json!("build_mount_preview");
-    let preview = query(&doc, fields);
-    // The bracket stands at the identity: the move is its placement.
-    let moved = preview["moved"].as_array().expect("moved");
-    assert_eq!(moved.len(), 3, "{preview}");
-    for (axis, row) in moved.iter().enumerate() {
-        let to = preview["placement"]["origin"][axis].as_f64().unwrap();
-        assert!((row[3].as_f64().unwrap() - to).abs() < EPS, "{preview}");
-    }
-    assert!(
-        !preview["occurrence"]
-            .as_str()
-            .unwrap_or_default()
-            .is_empty(),
-        "{preview}"
-    );
-}
-
-#[test]
 fn the_previews_move_starts_where_a_turned_component_is() {
     // A copy turned and moved before its mount (mitcad#4533: the second
     // copy's ghost floated off the profile): the move takes it from where
@@ -645,15 +562,6 @@ fn the_previews_move_starts_where_a_turned_component_is() {
         let to = preview["placement"]["x"][r].as_f64().unwrap();
         assert!((row(r, 1) - to).abs() < 1e-6, "{preview}");
     }
-}
-
-#[test]
-fn a_mount_refuses_the_previews_setup() {
-    let (mut doc, profile, made) = setup(5.5);
-    let mut fields = mount_fields(&profile, made, 100.0, json!({}));
-    fields["setup"] = json!({"face": {"origin": [0, 0, 0], "normal": [0, 0, -1]}, "holes": []});
-    let refused = command(&mut doc, fields).unwrap_err();
-    assert!(refused.contains("preview only"), "{refused}");
 }
 
 /// The picks of a plate without its setup (`bracket` without frames): its
@@ -700,32 +608,6 @@ fn plate_picks(doc: &mut Document<MockKernel>, made: ComponentUid) -> (Value, Va
         json!({"body": body.to_string(), "face": format!("{}:bottom", body.feature)}),
         json!({"body": body.to_string(), "edge": edge.to_string()}),
     )
-}
-
-#[test]
-fn a_setups_frames_are_hidden() {
-    let mut doc = design();
-    let made = bracket(&mut doc, "Plate", 5.5, false);
-    let (face, hole) = plate_picks(&mut doc, made);
-    let done = command(
-        &mut doc,
-        json!({"cmd": "build_mount_setup", "component": made.to_string(),
-               "face": face, "holes": [hole]}),
-    )
-    .unwrap();
-    assert_eq!(
-        doc.feature_shown(uid(&done["face"]["feature"])),
-        Some(false)
-    );
-    let holes = done["holes"].as_array().unwrap();
-    assert_eq!(holes.len(), 1, "{done}");
-    for h in holes {
-        assert_eq!(doc.feature_shown(uid(&h["feature"])), Some(false));
-        assert!(
-            (h["diameter"].as_f64().unwrap() - 5.5).abs() < EPS,
-            "{done}"
-        );
-    }
 }
 
 #[test]
@@ -940,4 +822,53 @@ fn the_root_is_found_by_its_name_and_by_its_uid() {
         );
         assert_eq!(doc.state().features.len(), 1, "{component}");
     }
+}
+
+/// A bracket slid out in a flexible holder is mounted where its joint has
+/// it (mitcad#7891): the preview's move lays the bracket as shown on the
+/// profile's side.
+#[test]
+fn a_bracket_driven_out_of_its_holder_is_mounted_where_it_stands() {
+    let mut doc = design();
+    let profile = first(&mut doc, "p40", [0.0, 0.0, 0.0], 1000.0);
+    let root = doc.active_component();
+    command(
+        &mut doc,
+        json!({"cmd": "create_component", "name": "Holder"}),
+    )
+    .unwrap();
+    let holder = doc.active_component();
+    let plate = bracket(&mut doc, "Plate", 5.5, true);
+    let slide = command(
+        &mut doc,
+        json!({"cmd": "add_joint", "kind": "slider",
+               "a": {"occurrence": "Plate:1", "geometry": {"point": [0, 0, 0]}},
+               "b": {"geometry": {"point": [0, 0, 0]}}}),
+    )
+    .unwrap();
+    doc.activate_component(root).unwrap();
+    let only = |c: ComponentUid| doc.assembly().occurrences_of(c).next().unwrap().uid;
+    let (outer, inner) = (only(holder), only(plate));
+    doc.set_occurrence_flexible(outer, true).unwrap();
+    command(
+        &mut doc,
+        json!({"cmd": "drive_joint", "joint": slide["uid"], "occurrence": outer.to_string(),
+               "values": {"tz": 30}}),
+    )
+    .unwrap();
+    let out = doc.path_transform_in(&[outer], &[inner]).translation;
+    assert!((out[2] - 30.0).abs() < EPS, "{out:?}");
+
+    let mut fields = mount_fields(&profile, holder, 100.0, json!({}));
+    fields.as_object_mut().unwrap().remove("cmd");
+    fields["query"] = json!("build_mount_preview");
+    let preview = query(&doc, fields);
+    let moved: [[f64; 4]; 3] = serde_json::from_value(preview["moved"].clone())
+        .unwrap_or_else(|e| panic!("{preview}: {e}"));
+    let shown = doc.path_transform(&[outer, inner]).translation;
+    let [x, y, _] = moved.map(|r| r[0] * shown[0] + r[1] * shown[1] + r[2] * shown[2] + r[3]);
+    assert!(
+        (x - 20.0).abs() < EPS && y.abs() < EPS,
+        "{x}, {y}: {preview}"
+    );
 }

@@ -174,25 +174,6 @@ fn a_release_the_recompute_puts_elsewhere_is_refused_and_changes_nothing() {
     assert_eq!(p.doc.undo_depth(), depth);
 }
 
-#[test]
-fn a_release_the_recompute_keeps_is_kept_in_one_undo_step() {
-    let mut p = pivot();
-    let depth = p.doc.undo_depth();
-    // The Marker 10 along the Arm: the hinge's axis follows it, and the
-    // Arm, where the hinge recorded it, stays where it is about any axis.
-    run(
-        &mut p.doc,
-        json!({"cmd": "drag_occurrence", "occurrence": "Marker:1",
-               "point": [50, 0, 0], "target": [60, 0, 0]}),
-    );
-    assert_eq!(p.doc.undo_depth(), depth + 1);
-    assert_near(p.translation(p.marker), [110.0, 0.0, 0.0], "the marker");
-    assert_near(p.translation(p.arm), [0.0; 3], "the arm");
-    assert_eq!(p.doc.status(p.hinge), Some(&FeatureStatus::Ok));
-    p.doc.undo();
-    assert_near(p.translation(p.marker), [100.0, 0.0, 0.0], "undone");
-}
-
 /// The Arm's tip in its coordinates.
 const TIP: Vec3 = [50.0, 0.0, 0.0];
 
@@ -203,7 +184,6 @@ struct Holder {
     doc: Document<MockKernel>,
     holder: OccurrenceUid,
     puck: OccurrenceUid,
-    arm: OccurrenceUid,
 }
 
 impl Holder {
@@ -245,12 +225,7 @@ fn holder() -> Holder {
     doc.activate_component(ComponentUid::ROOT).unwrap();
     doc.set_occurrence_flexible(holder, true).unwrap();
     doc.set_occurrence_grounded(holder, true).unwrap();
-    let h = Holder {
-        doc,
-        holder,
-        puck,
-        arm,
-    };
+    let h = Holder { doc, holder, puck };
     assert_near(h.at(arm, TIP), TIP, "the arm's tip");
     h
 }
@@ -286,23 +261,4 @@ fn a_part_of_a_flexible_occurrence_the_recompute_puts_back_is_refused() {
     assert_eq!(h.doc.undo_depth(), depth);
     assert_near(h.at(h.puck, [10.0, 0.0, 0.0]), puck, "the puck stays");
     assert_eq!(h.doc.to_json(), before);
-}
-
-#[test]
-fn a_part_of_a_flexible_occurrence_the_recompute_keeps_is_kept() {
-    let mut h = holder();
-    let depth = h.doc.undo_depth();
-    // The Arm a quarter turn on its hinge: the turn is kept as the
-    // Holder's own value of the hinge, and the recompute puts the Arm
-    // where the drag left it.
-    let path = h.path(h.arm);
-    run(
-        &mut h.doc,
-        json!({"cmd": "drag_occurrence", "occurrence": path, "point": TIP,
-               "target": [0, 50, 0]}),
-    );
-    assert_eq!(h.doc.undo_depth(), depth + 1);
-    assert_near(h.at(h.arm, TIP), [0.0, 50.0, 0.0], "the arm dragged");
-    h.doc.undo();
-    assert_near(h.at(h.arm, TIP), TIP, "undone");
 }

@@ -3,8 +3,7 @@
 //! (mitcad#6158): folders not made yet are taken, an existing file only
 //! with `overwrite`, and a link out of the workspace or the folders for
 //! designs is refused wherever it stands in the package. The export itself
-//! is tested by `tools/cli/mcp-test.py` (headless) and
-//! `tools/ui-mcp-export-visible-test.sh` (live).
+//! is tested by `tools/cli/mcp-test.py` (headless).
 
 use std::fs;
 use std::path::{Path, PathBuf};

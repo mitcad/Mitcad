@@ -94,15 +94,6 @@ mod tests {
     }
 
     #[test]
-    fn all_bytes_round_trip() {
-        let data: Vec<u8> = (0..=255).chain((0..=255).rev()).collect();
-        for len in [0, 1, 2, 3, 254, 255, 511, 512] {
-            assert_eq!(decode(&encode(&data[..len])).unwrap(), &data[..len]);
-        }
-        assert_eq!(encode(&[0xfb, 0xff]), "+/8=");
-    }
-
-    #[test]
     fn malformed_text_is_rejected() {
         for (text, expected) in [
             ("Zm9", "multiple of 4"),

@@ -13,8 +13,7 @@
 #   4. A circle typed 0.2: 5.08 mm (d4).
 #   5. The design set to mm, a circle typed with the inch mark, .875":
 #      22.225 mm (d5; mitcad#1531).
-# Run by tools/ui-sketch-inch-entry-test.sh (Linux) and
-# tools/ui-windows-sketch-inch-entry-test.ps1 (Windows).
+# Run by tools/ui-sketch-inch-entry-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 

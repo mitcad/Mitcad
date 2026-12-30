@@ -7,7 +7,7 @@
 # block and one of a plate.
 #   1. Tools › Libraries lists Insert from Library… once, as its first
 #      entry; it opens the one window, titled Insert from Library, without
-#      tabs: its Source filter offers All sources, Installed and My own
+#      tabs: its Source filter offers All, Installed and My own
 #      (Community only while MitCad Cloud is on).
 #   2. The window's Library Sources… opens the Library Sources window (the
 #      menu's): the default source (the parts library alone, no community
@@ -18,7 +18,7 @@
 #   4. The window opened again from the menu: the Favorites group empty
 #      says how to star; the block starred, then Favorites lists it.
 #      Insert from Library and Community Library open the same window
-#      (Community Library with All sources while MitCad Cloud is off).
+#      (Community Library with every source while MitCad Cloud is off).
 #   5. The Floating layout (--chrome=floating): Tools › Libraries lists
 #      Insert from Library… once and opens the window.
 #
@@ -86,9 +86,9 @@ libraries_menu
 ui_mark
 ui_step "Insert from Library… (I)"        ui_key i
 ui_focus_dialog '^Insert from Library$'
-ui_expect_new "Library browser sources: All sources | Installed | My own" \
+ui_expect_new "Library browser sources: All | Installed | My own" \
   "one window, the Source filter without Community while MitCad Cloud is off"
-ui_expect_new "Library browser source: all" "All sources first"
+ui_expect_new "Library browser source: all" "All first"
 ui_expect_new "Part picker opened: 0 parts for Insert from Library" "one window, titled Insert from Library"
 
 echo "--- 2. Library Sources… from the window"
@@ -166,7 +166,7 @@ ui_mark
 ui_step "Community Library (command search)" ui_command "Community Library"
 ui_focus_dialog '^Insert from Library$'
 ui_expect_new "Community Library: MitCad Cloud is off, all sources shown" "Community Library while MitCad Cloud is off"
-ui_expect_new "Library browser source: all" "the same window with All sources"
+ui_expect_new "Library browser source: all" "the same window with every source"
 ui_step "close (Escape)"                   ui_key Escape
 ui_focus_main
 

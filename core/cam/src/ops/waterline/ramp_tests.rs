@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! Waterline finishing's Ramp (mitcad#6016) on synthetic parts: a cone in
-//! one descent, a box with a draft angle both ways round, two bosses that
-//! join below a saddle, a ledge, a slope limit and a boundary, and the
-//! refusals. Every cut is checked against the part with the drop-cutter.
+//! one descent, two bosses that join below a saddle, a ledge, a slope limit
+//! and a boundary, and the refusals. Every cut is checked against the part
+//! with the drop-cutter.
 
 use super::tests::op;
 use super::*;
@@ -100,14 +100,6 @@ fn on_the_wall(run: &[P3]) -> &[P3] {
     &run[2..run.len() - 1]
 }
 
-fn signed_area(points: &[P3]) -> f64 {
-    points
-        .windows(2)
-        .map(|w| w[0][0] * w[1][1] - w[1][0] * w[0][1])
-        .sum::<f64>()
-        / 2.0
-}
-
 /// A cone with its tip at the work zero, 1 mm out for 2 mm down, to 20 mm
 /// below it, 96 sides.
 fn cone() -> TriMesh {
@@ -172,6 +164,21 @@ fn a_cone_is_cut_in_one_descent_never_steeper_or_deeper_a_lap_than_set() {
         let first = wall.iter().position(|p| p[2] == -8.0).unwrap();
         assert!(turned[wall.len() - 1] - turned[first] > lap - 0.05);
     }
+    // Conventional: counter-clockwise round the walls, off them on the way
+    // in and out too.
+    let draft = 5.0_f64.to_radians().tan();
+    let surface = Surface::new(&drafted_box([10.0, 7.0], 0.0, -12.0, draft)).unwrap();
+    let mut o = op(0.0, -5.0, 1.0);
+    o.direction = Direction::Conventional;
+    o.ramp = ramp(3.0, None);
+    let path = waterline(&o, &surface, &tool).unwrap();
+    check(&path, &surface, SurfaceCutter::flat(3.0), 3.0);
+    let all = runs(&path);
+    let area: f64 = on_the_wall(&all[0].0)
+        .windows(2)
+        .map(|w| w[0][0] * w[1][1] - w[1][0] * w[0][1])
+        .sum();
+    assert!(area > 0.0, "{area}");
 }
 
 /// A box of half sizes `half` at `top` whose sides lean out by `draft` (mm
@@ -198,37 +205,6 @@ fn outside(p: P3, half: [f64; 2]) -> f64 {
     (p[0].abs() - half[0])
         .max(0.0)
         .hypot((p[1].abs() - half[1]).max(0.0))
-}
-
-#[test]
-fn a_box_with_a_draft_angle_is_cut_along_its_walls_both_ways_round() {
-    let draft = 5.0_f64.to_radians().tan();
-    let surface = Surface::new(&drafted_box([10.0, 7.0], 0.0, -12.0, draft)).unwrap();
-    let tool = Tool::flat_end_mill(1, 6.0);
-    for direction in [Direction::Climb, Direction::Conventional] {
-        let mut o = op(0.0, -5.0, 1.0);
-        o.direction = direction;
-        o.ramp = ramp(3.0, None);
-        let path = waterline(&o, &surface, &tool).unwrap();
-        check(&path, &surface, SurfaceCutter::flat(3.0), 3.0);
-        let runs = runs(&path);
-        assert_eq!(runs.len(), 1);
-        let wall = on_the_wall(&runs[0].0);
-        assert_eq!(wall.last().unwrap()[2], -5.0);
-        for p in wall.iter().filter(|p| p[2] <= -1.0) {
-            let by = -p[2] * draft;
-            let d = outside(*p, [10.0 + by, 7.0 + by]);
-            assert!((d - 3.0).abs() < 0.011, "{d} from the wall at {p:?}");
-        }
-        let area = signed_area(wall);
-        assert_eq!(area < 0.0, direction == Direction::Climb, "{area}");
-    }
-    // With stock to leave the walls keep it.
-    let mut o = op(0.0, -3.0, 1.0);
-    o.stock_to_leave = 0.4;
-    o.ramp = ramp(3.0, None);
-    let path = waterline(&o, &surface, &tool).unwrap();
-    check(&path, &surface, SurfaceCutter::flat(3.4), 3.0);
 }
 
 /// Two cones of 45 degrees, their tips at the work zero's height 16 mm

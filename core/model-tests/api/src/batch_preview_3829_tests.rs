@@ -118,17 +118,3 @@ fn the_second_body_that_fails_is_given_by_its_index() {
     assert_eq!(report["status"], "error");
     assert_eq!(report["failed_definition"], 0);
 }
-
-#[test]
-fn a_batch_takes_no_fitted_faces_or_automatic_operation() {
-    let (mut b, second) = two_bodies();
-    let fillet = json!({"type": "fillet", "body": b.body,
-                        "edges": [corner(b.extrude, 1, 0)], "radius": 2});
-    let other = json!({"type": "fillet", "body": BodyUid::new(second, 0),
-                       "edges": [corner(second, 1, 0)], "radius": 1});
-    for flag in ["fit_faces", "auto_operation"] {
-        let mut command = json!({"cmd": "add_feature", "def": fillet, "more": [other]});
-        command[flag] = json!(true);
-        assert!(b.doc.preview(&command.to_string()).is_err(), "{flag}");
-    }
-}

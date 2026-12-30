@@ -6,17 +6,16 @@
 # check-all sources: app/framework/CommandPanel.cpp app/framework/Command.hpp
 # A Flange on several edges with mitred corners (mitcad#1872, GitHub
 # mitcad/Mitcad#337) through the real UI, the shared input script
-# tools/ui-scripts/sheet-flange-edges.mitcad-ui (also run by
-# tools/ui-windows-sheet-flange-edges-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/sheet-flange-edges.json): three side faces of a
-# 40 x 30 sheet picked into one Flange show Miter, Own Corner Gap and
-# Corners and leave the keyboard in Length (mitcad#2098), Corner Gap 1 mm and Position Inside; one corner's own Miter
-# (mitcad#1877: a Corners row, its corner picked, Earlier Edge Runs Past);
-# Corner Gap 0 refused in words, the pointer over the message painting the
-# two walls and the corner; OK at 1 mm adds one flange whose body has the
-# volume cli.sheet_flange_edges gives for that corner's miter
-# (2267.5253779686504 mm3), and the flange edited again loads its three
-# edges, its gap and its corner's Miter.
+# tools/ui-scripts/sheet-flange-edges.mitcad-ui on a design that mitcad-cli
+# makes (tools/ui-scripts/sheet-flange-edges.json): three side faces of a 40 x
+# 30 sheet picked into one Flange show Miter, Own Corner Gap and Corners and
+# leave the keyboard in Length (mitcad#2098), Corner Gap 1 mm and Position
+# Inside; one corner's own Miter (mitcad#1877: a Corners row, its corner
+# picked, Earlier Edge Runs Past); Corner Gap 0 refused in words, the pointer
+# over the message painting the two walls and the corner; OK at 1 mm adds one
+# flange whose body has the volume cli.sheet_flange_edges gives for that
+# corner's miter (2267.5253779686504 mm3), and the flange edited again loads
+# its three edges, its gap and its corner's Miter.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sheet-flange-edges-test.sh
@@ -26,7 +25,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sheet-flange-edges.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sheet-flange-edges.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=50
 export MITCAD_TEST_INPUT=$here/ui-scripts/sheet-flange-edges.mitcad-ui

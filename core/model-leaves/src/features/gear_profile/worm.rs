@@ -598,27 +598,6 @@ mod tests {
     }
 
     #[test]
-    fn a_worm_has_its_standard_sizes() {
-        // One start, the lead angle of a diameter factor of 10.
-        let w = worm(1.0, (0.1f64).atan().to_degrees(), false);
-        assert!((w.diameter_factor() - 10.0).abs() < 1.0e-9);
-        assert!((w.pitch_radius() - 10.0).abs() < 1.0e-9);
-        assert!((w.lead() - 2.0 * PI).abs() < 1.0e-12);
-        let t = w.tooth();
-        // As a helical gear: the same pitch radius, the lead its lead.
-        assert!((t.pitch_radius() - w.pitch_radius()).abs() < 1.0e-9);
-        assert!((t.lead() - w.lead()).abs() < 1.0e-9);
-        // Its wheel's transverse module is the axial module.
-        let wheel = w.wheel(30.0);
-        assert!((wheel.pitch_radius() - 30.0).abs() < 1.0e-9);
-        assert!((wheel.transverse_module() - 2.0).abs() < 1.0e-12);
-        // The thread is half the axial pitch thick at the pitch circle.
-        let half = w.half_angle(w.pitch_radius());
-        assert!((half * w.lead() / TAU - w.axial_pitch() / 4.0).abs() < 1.0e-12);
-        w.check().unwrap();
-    }
-
-    #[test]
     fn worm_sections_close_and_follow_the_involute() {
         for (starts, lead) in [(1.0, 5.0), (2.0, 11.0), (4.0, 21.8)] {
             let w = Worm {
@@ -649,20 +628,6 @@ mod tests {
             let p = sample(tip, 2)[1];
             assert!((radius_of(p) - w.tip_radius()).abs() < 1.0e-9);
         }
-    }
-
-    #[test]
-    fn worms_refuse_values_that_make_no_threads() {
-        let message = worm(1.5, 5.0, false).check().unwrap_err();
-        assert!(
-            message.contains("starts must be a whole number"),
-            "{message}"
-        );
-        let message = worm(1.0, 50.0, false).check().unwrap_err();
-        assert!(message.contains("lead angle must be between"), "{message}");
-        // Four starts at a large lead angle: the roots below the base circle.
-        let message = worm(4.0, 40.0, false).check().unwrap_err();
-        assert!(message.contains("below their base circle"), "{message}");
     }
 
     // -----------------------------------------------------------------

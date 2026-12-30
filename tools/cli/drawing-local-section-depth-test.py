@@ -183,7 +183,7 @@ class Design:
         return self.query({"query": "drawing", "drawing": DRAWING})["sheets"][0]
 
     def edges(self):
-        items = self.query({"query": "edges", "body": BODY, "geometry": True})
+        items = self.query({"query": "edges", "body": BODY, "geometry": True, "most": 100000})
         if isinstance(items, dict):
             items = items["edges"]
         return [e for e in items if e.get("name") and "start" in e]

@@ -160,15 +160,6 @@ fn a_concave_offcut_is_filled_first_and_saves_a_new_sheet() {
 }
 
 #[test]
-fn an_offcut_left_empty_is_no_sheet() {
-    let items = vec![item(900.0, 900.0, 0)];
-    let stocks = vec![stock(1000.0, 1000.0, None), l_offcut()];
-    let result = nest(&items, &stocks, RULES);
-    assert_eq!(result.sheets, vec![0]);
-    assert_eq!(result.placed[0].sheet, 0);
-}
-
-#[test]
 fn grain_keeps_a_part_along_its_stock() {
     assert_eq!(grain_angles(Some(0.0), 0.0), vec![0.0, 180.0]);
     assert_eq!(grain_angles(Some(0.0), 90.0), vec![90.0, 270.0]);

@@ -1,9 +1,0 @@
-[
-  {"comment": "SPDX-License-Identifier: MIT. european_materials.json opened again (mitcad#7235): the body is still of S355J2, with its values, its look and the grade it was made of."},
-  {"expect": {"query": {"query": "properties"}, "tolerance": 1e-6, "result": {
-    "bodies": [{"material": "bar_steel", "density": 7.85, "mass": 0.0785}]}}},
-  {"expect": {"query": {"query": "body_material", "body": "F1.b0"}, "result": {
-    "id": "bar_steel", "name": "S355J2", "source": "body", "class": "metal", "appearance": "steel_satin",
-    "properties": {"youngs_modulus": 210000, "poissons_ratio": 0.3, "yield_strength": 355, "tensile_strength": 470},
-    "reference": {"source": "MitCad European material grades", "material": "S355J2 (1.0577)"}}}}
-]

@@ -1,12 +1,10 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT
 # The service's side of tools/ui-scripts/subscriber-library.mitcad-ui for its
-# wrappers on Linux and macOS (mitcad#6093, mitcad#7159): the stand-in's
+# wrapper (mitcad#6093, mitcad#7159): the stand-in's
 # scenario subscriber-libraries, precision-pins 1.0.0 in the library cache,
 # and what the steps ask for with a picture while they run. Dot-source it;
-# it is not a script. A function that fails says why and returns 1. The
-# Windows wrapper (tools/ui-windows-subscriber-library-test.ps1) does the
-# same in PowerShell.
+# it is not a script. A function that fails says why and returns 1.
 
 SERVER=""
 SERVICE=""

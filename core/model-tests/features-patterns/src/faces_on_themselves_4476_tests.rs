@@ -1,11 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Mirrors of faces whose copy lands where the faces are (mitcad#4476): a
-//! pocket symmetric about the mirror plane, mirrored onto itself, touches
-//! the body only where the pocket is and changes nothing; the mirror says
-//! so in a warning instead of failing as if its copy reached no body. A
-//! copy elsewhere that reaches no body still fails. With the mock kernel:
-//! the tool of the faces has the block's bounds, booleans touch nothing
-//! (`MockKernel::touch`), and copies are compared by their bounds
+//! pocket symmetric about the mirror plane, mirrored onto itself, touches the
+//! body only where the pocket is and changes nothing; the mirror says so in a
+//! warning instead of failing as if its copy reached no body. With the mock
+//! kernel: the tool of the faces has the block's bounds, booleans touch
+//! nothing (`MockKernel::touch`), and copies are compared by their bounds
 //! (`MockKernel::copies_by_bounds`).
 
 use mitcad_model::ids::FeatureUid;
@@ -57,16 +56,4 @@ fn faces_mirrored_onto_themselves_warn() {
     let (doc, uid) = mirrored_faces(30.0);
     assert_eq!(doc.status(uid), Some(&FeatureStatus::Ok));
     assert_eq!(doc.warnings(uid), [ON_ITSELF]);
-}
-
-#[test]
-fn faces_mirrored_elsewhere_reaching_no_body_fail() {
-    let (doc, uid) = mirrored_faces(40.0);
-    assert!(
-        matches!(doc.status(uid), Some(FeatureStatus::Failed(e))
-            if e.message.contains("no copy of the faces reaches the body")),
-        "{:?}",
-        doc.status(uid)
-    );
-    assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
 }

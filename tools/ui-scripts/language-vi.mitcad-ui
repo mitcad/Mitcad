@@ -21,7 +21,7 @@ expect-ever '^Language: vi [(]--language[)]$' 30
 wait-idle
 
 # 1. The tabs.
-expect-ribbon-labels 'Bắt đầu' 'Khối đặc' 'Bề mặt' Lưới 'Chi tiết dạng tấm' 'Cụm lắp' 'Dựng khung' Tĩnh 'Dao động riêng' 'Mất ổn định' Nhiệt 'Ứng suất nhiệt' 'Phi tuyến' Mỏi 'Thử rơi' 'Rung động' 'Tối ưu cấu trúc' 'Độ bền bản in' tr:Aircraft 'Cánh quạt' Bơm 'Dòng chảy ngoài' 'In 3D' Laze CNC 'Quản lý'
+expect-ribbon-labels 'Bắt đầu' 'Khối đặc' 'Bề mặt' Lưới 'Chi tiết dạng tấm' 'Cụm lắp' 'Dựng khung' Tĩnh 'Dao động riêng' 'Mất ổn định' Nhiệt 'Ứng suất nhiệt' 'Phi tuyến' Mỏi 'Thử rơi' 'Rung động' 'Tối ưu cấu trúc' 'Độ bền bản in' tr:Aircraft 'Cánh quạt' Bơm 'Dòng chảy ngoài' 'In 3D' Laze tr:Saw CNC 'Quản lý'
 
 # 2. The English name in the command search; Preferences opens in Vietnamese.
 command tools.search

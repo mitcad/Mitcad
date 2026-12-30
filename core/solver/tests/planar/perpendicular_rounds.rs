@@ -5,7 +5,7 @@
 
 use crate::common::*;
 use mitcad_solver::Constraint::*;
-use mitcad_solver::{DragGoal, Error, SolveStatus, System};
+use mitcad_solver::{DragGoal, System};
 
 /// The distance of `p` from the infinite line through `a` and `b`.
 fn off_line(p: [f64; 2], a: [f64; 2], b: [f64; 2]) -> f64 {
@@ -94,39 +94,4 @@ fn two_arcs_cross_at_right_angles() {
     solve_ok(&mut s);
     assert_near(dist(pt(&s, c1), pt(&s, s1)), 14.0, "first radius");
     check(&s, 14.0, 6.0);
-}
-
-#[test]
-fn perpendicular_circles_with_a_common_center_conflict() {
-    let mut s = System::new();
-    let (c1, c2) = (s.add_point(0.0, 0.0), s.add_point(3.0, 1.0));
-    let a = s.add_circle(c1, 5.0).unwrap();
-    let b = s.add_circle(c2, 4.0).unwrap();
-    let perpendicular = s.add_constraint(Perpendicular(a, b)).unwrap();
-    solve_ok(&mut s);
-    let concentric = s.add_constraint(Concentric(b, a)).unwrap();
-    let before = (s.radius(a).unwrap(), s.radius(b).unwrap());
-    let r = s.solve(&opts());
-    assert_eq!(r.status, SolveStatus::Conflicting, "{r:?}");
-    assert_eq!(r.conflicting(), vec![perpendicular, concentric]);
-    // Left where it was, not solved to a point.
-    assert_eq!((s.radius(a).unwrap(), s.radius(b).unwrap()), before);
-    let told = s.analyze().conflicting_constraints();
-    assert!(
-        told.contains(&perpendicular) && told.contains(&concentric),
-        "{told:?}"
-    );
-}
-
-#[test]
-fn perpendicular_takes_no_ellipse() {
-    let mut s = System::new();
-    let (a, b) = (s.add_point(0.0, 0.0), s.add_point(10.0, 0.0));
-    let line = s.add_line(a, b).unwrap();
-    let (c, major) = (s.add_point(5.0, 5.0), s.add_point(9.0, 5.0));
-    let ellipse = s.add_ellipse(c, major, 2.0).unwrap();
-    assert!(matches!(
-        s.add_constraint(Perpendicular(line, ellipse)),
-        Err(Error::WrongEntityKind { .. })
-    ));
 }

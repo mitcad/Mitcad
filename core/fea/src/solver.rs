@@ -44,12 +44,13 @@ use faer::sparse::{SparseColMatRef, SymbolicSparseColMatRef};
 use faer::{Conj, MatMut, Par, Side, Spec};
 
 use crate::amg::{Amg, NearNullSpace};
-use crate::compute::{self, ComputeChoice, InnerSolver, Precision, Rough};
+use crate::compute::{self, ComputeChoice, Footprint, InnerSolver, Precision, Rough};
 use crate::control::{Control, Stage};
 use crate::error::FeaError;
-use crate::parallel;
 use crate::sparse::CsrMatrix;
 use crate::supernodes::Sharing;
+use crate::system_note::SystemNote;
+use crate::{memory, parallel};
 
 /// The multiplications from which a factorisation by supernodes is shared
 /// among the cores (mitcad#7082): some tenths of a second on one. It depends
@@ -208,8 +209,10 @@ fn iterative_memory(a: &CsrMatrix) -> u64 {
     // the coarse matrices and the prolongators both ways (about one and a
     // half times it for elasticity, 16 to 20) and the smoothers' copies (6
     // to 8); and nine vectors (mitcad#6544). The hierarchy's set-up holds a
-    // product (`A P`) for a while instead of the smoothers, which this does
-    // not count.
+    // product (`A P`) for a while instead of the smoothers, once since
+    // mitcad#7364, which this does not count. Nor does it count a GPU's copy
+    // in the computer's memory: `compute::Footprint` does, when the
+    // hierarchy's size is known.
     (a.nnz() as u64) * 40 + (a.n as u64) * 8 * 9
 }
 
@@ -217,6 +220,33 @@ fn iterative_memory(a: &CsrMatrix) -> u64 {
 /// its unknowns (mitcad#6149, [`crate::memory_estimate`]).
 pub(crate) fn iterative_bytes(entries: f64, unknowns: f64) -> f64 {
     entries * 40.0 + unknowns * 72.0
+}
+
+/// Refuses a system neither solver can fit in the memory `settings` allow,
+/// by its size alone, before its matrix is made (mitcad#7364): a mesh several
+/// times too large took more memory to assemble than the refusal guards. The
+/// direct solver needs the triangle it is handed (four words for each entry)
+/// and a factor of at least as many entries, whatever the ordering.
+pub(crate) fn check_size(
+    unknowns: usize,
+    entries: usize,
+    settings: &SolverSettings,
+) -> Result<(), FeaError> {
+    let iterative = iterative_bytes(entries as f64, unknowns as f64) as u64;
+    let direct = entries as u64 / 2 * 32;
+    let (least, needed) = match settings.choice {
+        SolverChoice::Direct => (direct, direct),
+        SolverChoice::Iterative => (iterative, iterative),
+        SolverChoice::Auto => (direct.min(iterative), iterative),
+    };
+    if least > settings.memory_limit {
+        return Err(FeaError::TooLarge {
+            dofs: unknowns,
+            needed,
+            limit: settings.memory_limit,
+        });
+    }
+    Ok(())
 }
 
 /// The method that solves a model whose direct factor needs `direct` bytes
@@ -258,6 +288,19 @@ pub fn prepare_with(
     near: Option<&NearNullSpace>,
 ) -> Result<Prepared, FeaError> {
     let plan = Plan::of(&a, settings, control)?;
+    control.note(SystemNote::Method {
+        method: match plan {
+            Plan::Direct(_) => Method::Direct,
+            Plan::Iterative => Method::Iterative,
+        },
+        unknowns: a.n,
+        entries: a.nnz(),
+        needed: match &plan {
+            Plan::Direct(symbolic) => symbolic.factor_memory(),
+            Plan::Iterative => iterative_memory(&a),
+        },
+        allowed: settings.memory_limit,
+    });
     prepare_planned(a, &plan, settings, control, name, near)
 }
 
@@ -398,8 +441,8 @@ impl SymbolicLdlt {
     fn analyse_shared_from(a: &CsrMatrix, least: f64) -> Result<Self, FeaError> {
         let n = a.n;
         let mut col_ptr = Vec::with_capacity(n + 1);
-        let mut row_idx = Vec::with_capacity(a.nnz() / 2 + n);
-        let mut source = Vec::with_capacity(a.nnz() / 2 + n);
+        let mut row_idx = memory::with_room(a.nnz() / 2 + n)?;
+        let mut source = memory::with_room(a.nnz() / 2 + n)?;
         col_ptr.push(0);
         for row in 0..n {
             for entry in a.row_start[row]..a.row_start[row + 1] {
@@ -679,7 +722,7 @@ impl SparseLdlt {
         control.check()?;
         let since = Instant::now();
         let n = symbolic.n;
-        let mut values = vec![0.0; symbolic.factor_entries()];
+        let mut values = memory::zeros(symbolic.factor_entries())?;
         let failed = if let (Some(sharing), SymbolicCholeskyRaw::Supernodal(raw)) =
             (&symbolic.sharing, symbolic.symbolic.raw())
         {
@@ -688,7 +731,8 @@ impl SparseLdlt {
                 sharing.factor(raw, &symbolic.source, &a.vals, &mut values, stop)
             })
         } else {
-            let lower: Vec<f64> = symbolic.source.iter().map(|&entry| a.vals[entry]).collect();
+            let mut lower: Vec<f64> = memory::with_room(symbolic.source.len())?;
+            lower.extend(symbolic.source.iter().map(|&entry| a.vals[entry]));
             let mut workspace =
                 MemBuffer::try_new(symbolic.factor_scratch).map_err(|_| no_memory())?;
             let matrix = SparseColMatRef::new(
@@ -860,7 +904,12 @@ impl AmgPcg {
         let n = a.n;
         let amg = Arc::new(Amg::new(a, near, control)?);
         let max_iterations = settings.max_iterations.unwrap_or((10 * n).max(1000));
-        let chosen = compute::prepare(n, settings.compute, control, |backend| {
+        let footprint = Footprint {
+            held: amg.memory(),
+            copied: amg.copied_memory(),
+            allowed: settings.memory_limit,
+        };
+        let chosen = compute::prepare(n, settings.compute, footprint, control, |backend| {
             backend.sparse(&amg, control)
         })?;
         Ok(Self {

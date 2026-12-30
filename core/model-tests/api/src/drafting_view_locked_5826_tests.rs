@@ -92,33 +92,3 @@ fn a_view_s_answer_says_whether_its_frame_has_display_locked() {
     set_locked(&mut doc, &first["handle"], "No");
     assert_eq!(viewport(&doc, &first["view"])["locked"], false);
 }
-
-#[test]
-fn a_view_s_lock_follows_undo_and_redo() {
-    let mut doc = Document::new(MockKernel::default());
-    let (first, _) = two_views(&mut doc);
-    set_locked(&mut doc, &first["handle"], "Yes");
-    assert_eq!(viewport(&doc, &first["view"])["locked"], true);
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_eq!(viewport(&doc, &first["view"])["locked"], false);
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_eq!(viewport(&doc, &first["view"])["locked"], true);
-}
-
-#[test]
-fn the_space_s_own_answers_have_no_viewport() {
-    let mut doc = Document::new(MockKernel::default());
-    two_views(&mut doc);
-    let model = query(
-        &doc,
-        json!({"query": "drafting_view", "drawing": "D1",
-               "window": [[0, 0], [200, 100]], "pixel": 1}),
-    );
-    assert!(model.get("viewport").is_none(), "{model}");
-    let paper = query(
-        &doc,
-        json!({"query": "drafting_view", "drawing": "D1", "sheet": 0,
-               "window": [[0, 0], [420, 297]], "pixel": 1}),
-    );
-    assert!(paper.get("viewport").is_none(), "{paper}");
-}

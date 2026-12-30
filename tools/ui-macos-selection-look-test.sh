@@ -3,8 +3,8 @@
 # check-all sources: app/OcctViewer.cpp app/OcctViewer.hpp app/view/SelectionLook.cpp app/framework/TestDriver.cpp tools/cli
 # check-all sources: tools/ui-scripts/selection-look.mitcad-ui tools/ui-scripts/selection-look.json
 # The selection's look on macOS (mitcad#1803, mitcad#2063): the shared
-# input script of tools/ui-selection-look-test.sh at the screen's own
-# device pixel ratio, through the real UI. In the view's core profile
+# input script tools/ui-scripts/selection-look.mitcad-ui at the screen's
+# own device pixel ratio, through the real UI. In the view's core profile
 # OCCT drew every line 1 device pixel wide whatever its width; the
 # script's view-line-width steps read the view's pixels back: the
 # selected top edge at least 3 logical pixels wide at Normal and wider at

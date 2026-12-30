@@ -8,6 +8,9 @@
 #      it opens, Lid at its default, and Frame's fold is dropped.
 #   4. The list's card collapsed, then the timeline as the strip: the strip
 #      shows as always, and the card stays remembered as collapsed.
+#   5. wide.mitcad with the History list again, open, and only the Browser
+#      collapsed (mitcad#7577): both cards stay as wide as they were.
+# MitCad ends so; design-folds-wide.mitcad-ui is the next start.
 # Run by tools/ui-design-folds-test.sh (Linux).
 expect-ever 'View area' 30
 wait-idle
@@ -69,4 +72,32 @@ wait-log '^Timeline Base at '
 wait-idle
 expect-no-log '^Timeline card: expanded'
 expect-setting timeline/listCardCollapsed true
+
+# 5. Only the Browser collapsed.
+mark
+command tools.preferences.browser
+focus-dialog '^(Preferences|Settings)$'
+qt-choice timelinePresentation 'History list'
+key Return
+wait-log '^Preferences: timeline list$'
+focus-main
+wait-log '^Timeline panel: history list under the Browser$'
+wait-idle
+mark
+open-file "${MITCAD_TEST_WORK}/wide.mitcad"
+wait-log '^Browser Root/Bracket-for-the-left-side-motor-unit:1/Bodies at ' 30
+wait-idle
+collapse-card timelineDock false
+wait-log '^Timeline card: expanded, remembered$'
+wait-idle
+capture browserWidth '^Floating cards: .*browserDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
+capture listWidth '^Floating cards: .*timelineDock -?[0-9]+,-?[0-9]+ ([0-9]+)x'
+expect-near ${listWidth} ${browserWidth} 0 0
+expect-less 260 ${browserWidth}
+mark
+collapse-card browserDock true
+wait-log '^Browser card: collapsed, remembered$'
+wait-idle
+expect-log '^Floating cards: .*browserDock -?[0-9]+,-?[0-9]+ ${browserWidth}x.*timelineDock -?[0-9]+,-?[0-9]+ ${browserWidth}x'
+expect-no-log '^Floating cards: .*(browserDock|timelineDock) -?[0-9]+,-?[0-9]+ (?!${browserWidth}x)'
 expect-never 'Recompute failed|TestDriver: FAIL'

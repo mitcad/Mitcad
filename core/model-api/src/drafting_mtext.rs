@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! A multiline text as the in-place editor shows and gives it back
-//! (mitcad#5222; `reference/drafting.md` "2D drafting: rich multiline texts"): the
+//! (mitcad#5222; `reference/drafting.md` "Rich multiline texts"): the
 //! queries `drafting_mtext_format` (a multiline text's codes as
 //! paragraphs with their properties and spans with their formats) and
 //! `drafting_mtext_codes` (such paragraphs as codes again). Neither reads

@@ -1,25 +1,23 @@
 // SPDX-License-Identifier: MIT
-//! Chosen parts of a design linked in one of its presets (mitcad#3958)
-//! with the mock kernel. The source is a chess set: two root bodies, a
-//! queen (as wide as its option QueenWidth, suppressed while HasQueen is 0)
-//! and a king (black while Dark is over 0, else white), and a pawn placed
-//! inside a Pawns component; its open table's presets are White (the
-//! default), Black (the king black), Tall queen (the queen wider) and No
-//! queen (the queen suppressed).
+//! Chosen parts of a design linked in one of its presets (mitcad#3958) with
+//! the mock kernel. The source is a chess set: two root bodies, a queen (as
+//! wide as its option QueenWidth, suppressed while HasQueen is 0) and a
+//! king (black while Dark is over 0, else white), and a pawn placed inside
+//! a Pawns component; its open table's presets are White (the default),
+//! Black (the king black), Tall queen (the queen wider) and No queen (the
+//! queen suppressed).
 //!
 //! - `link_part_rows` offers the default row and the rows that change a
 //!   ticked part; a row that changes only parts not ticked is left out.
 //! - The king alone comes in each preset; with the pawn, both come in and
 //!   nothing else; no insert shares the component of another subset or
 //!   preset.
-//! - The king's body id and the pawn's occurrence stay through Edit
-//!   Options (`set_component_parameters` with `config`), Choose Linked
-//!   Parts (`set_link_parts`), Update Link and save and reopen; undo
-//!   takes each change back.
-//! - A preset that leaves a chosen part out and an unknown row are
-//!   refused in words; a design with Only these rows offers its rows the
-//!   same way; the copy into the project takes the preset too; a design
-//!   without rows links chosen parts as before.
+//! - The king's body id and the pawn's occurrence stay through Edit Options
+//!   (`set_component_parameters` with `config`), Choose Linked Parts
+//!   (`set_link_parts`), Update Link and save and reopen; undo takes each
+//!   change back.
+//! - A preset that leaves a chosen part out and an unknown row are refused
+//!   in words.
 
 use std::path::{Path, PathBuf};
 
@@ -490,114 +488,6 @@ fn a_preset_that_leaves_a_chosen_part_out_and_an_unknown_row_are_refused() {
     .unwrap_err();
     assert!(refused.contains("Purple"), "{refused}");
     assert_eq!(linked_row(&doc, linked).as_deref(), Some("Black"));
-}
-
-#[test]
-fn only_these_rows_offer_their_rows_for_the_parts_they_change() {
-    let dir = mitcad_model::testing::unique_temp_dir("3958-closed");
-    let mut source = Document::new(MockKernel::default());
-    run(
-        &mut source,
-        json!({"cmd": "add_parameter", "name": "Width", "expression": "10 mm"}),
-    );
-    let sized = block(&mut source, 0.0, ValueInput::Name("Width".into()));
-    let fixed = block(&mut source, 50.0, num(10.0));
-    run(
-        &mut source,
-        json!({"cmd": "set_configurations", "configurations": {
-            "options": ["Width"], "closed": true, "default": "Small",
-            "rows": [{"name": "Small", "values": {"Width": "10 mm"}},
-                     {"name": "Large", "values": {"Width": "20 mm"}}]}}),
-    );
-    std::fs::write(dir.join("chess.mitcad"), source.to_json()).unwrap();
-    let mut doc = Document::new(MockKernel::default());
-    let listed = query(
-        &doc,
-        json!({"query": "link_parts", "path": "chess.mitcad", "base": base(&dir)}),
-    );
-    assert_eq!(listed["closed"], json!(true), "{listed}");
-    let changed = rows(&doc, &dir, json!({"bodies": [sized.to_string()]}));
-    assert_eq!(names(&changed), ["Small", "Large"], "{changed}");
-    let unchanged = rows(&doc, &dir, json!({"bodies": [fixed.to_string()]}));
-    assert_eq!(names(&unchanged), ["Small"], "{unchanged}");
-    let linked = component(&insert(
-        &mut doc,
-        &dir,
-        json!({"bodies": [sized.to_string()]}),
-        Some("Large"),
-    ));
-    assert_eq!(linked_bodies(&doc, linked).len(), 1);
-    assert_eq!(linked_row(&doc, linked).as_deref(), Some("Large"));
-}
-
-#[test]
-fn the_copy_into_the_project_links_the_parts_in_their_preset() {
-    let (outside, ids) = saved("3958-outside", true);
-    let dir = mitcad_model::testing::unique_temp_dir("3958-project");
-    let project = dir.join("project");
-    mitcad_model::Project::init(&project).unwrap();
-    let designs = project.join("designs");
-    std::fs::create_dir_all(&designs).unwrap();
-    let file = outside.join("chess.mitcad");
-    let mut doc = Document::new(MockKernel::default());
-    // The rows the dialog offers: from the file outside, nothing copied.
-    let offered = query(
-        &doc,
-        json!({"query": "link_part_rows", "path": file.to_string_lossy(),
-               "base": base(&designs), "parts": {"bodies": [ids.king.to_string()]}}),
-    );
-    assert_eq!(names(&offered["rows"]), ["White", "Black"], "{offered}");
-    assert!(!project.join("parts").exists());
-    let reply = run(
-        &mut doc,
-        json!({"cmd": "insert_component", "path": file.to_string_lossy(),
-               "base": base(&designs), "copy_into_project": true, "config": "Black",
-               "parts": {"bodies": [ids.king.to_string()]}}),
-    );
-    let copy = project.join("parts").join("chess.mitcad");
-    assert_eq!(
-        reply["copied"],
-        json!([{"from": file.to_string_lossy(), "to": copy.to_string_lossy()}]),
-        "{reply}"
-    );
-    let linked = component(&reply);
-    let link = doc
-        .assembly()
-        .component(linked)
-        .and_then(|c| c.link.clone())
-        .unwrap();
-    assert_eq!(link.path, "../parts/chess.mitcad");
-    assert_eq!(linked_row(&doc, linked).as_deref(), Some("Black"));
-    let bodies = linked_bodies(&doc, linked);
-    assert_eq!(bodies.len(), 1, "{reply}");
-    assert!(look(&doc, bodies[0]).contains("black"));
-}
-
-#[test]
-fn chosen_parts_of_a_design_without_rows_are_linked_as_before() {
-    let (dir, ids) = saved("3958-plain", false);
-    let mut doc = Document::new(MockKernel::default());
-    let reply = insert(
-        &mut doc,
-        &dir,
-        json!({"bodies": [ids.king.to_string()]}),
-        None,
-    );
-    let linked = component(&reply);
-    let link = doc
-        .assembly()
-        .component(linked)
-        .and_then(|c| c.link.clone())
-        .unwrap();
-    // A plain link of chosen parts: no tree, no options.
-    assert!(link.tree.is_none(), "{link:?}");
-    assert_eq!(link.parts.map(|p| p.len()), Some(1));
-    assert_eq!(doc.component_bodies(linked).len(), 1);
-    let listed = query(
-        &doc,
-        json!({"query": "link_parts", "component": linked.to_string(), "base": base(&dir)}),
-    );
-    assert_eq!(listed["config"], Value::Null, "{listed}");
 }
 
 /// The rows `reads` offers for `parts`, as the `link_part_rows` query

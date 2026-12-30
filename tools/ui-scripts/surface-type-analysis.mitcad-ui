@@ -1,17 +1,14 @@
 # SPDX-License-Identifier: MIT
 # Surface Type Analysis (mitcad#5960), the shared input script of
 # tools/ui-surface-type-analysis-test.sh (Linux),
-# tools/ui-windows-surface-type-analysis-test.ps1 (Windows) and
-# tools/ui-macos-surface-type-analysis-test.sh (macOS), on
-# surface-type-analysis.json saved as surface-types.mitcad in the work
-# folder: five bodies, a 30 x 20 x 10 mm box (Body1: 6 planar faces,
-# 2200 mm2), a cylinder 20 mm across and 30 mm high (Body2: its side
-# 600 pi = 1885.0 mm2, its ends 200 pi = 628.3 mm2), a frustum of radius
-# 10 to 4 and 30 mm high (Body3: its side 14 pi sqrt(936) = 1345.6 mm2, its
-# ends 116 pi = 364.4 mm2), a sphere 30 mm across (Body4: 900 pi =
-# 2827.4 mm2) and a torus 40 mm across with a 10 mm section (Body5:
-# 400 pi^2 = 3947.8 mm2); 13198.6 mm2 in all. ASCII only: the Windows
-# runner copies it as ASCII.
+# on surface-type-analysis.json saved as surface-types.mitcad in the work
+# folder: five bodies, a 30 x 20 x 10 mm box (Body1: 6 planar faces, 2200 mm2),
+# a cylinder 20 mm across and 30 mm high (Body2: its side 600 pi = 1885.0 mm2,
+# its ends 200 pi = 628.3 mm2), a frustum of radius 10 to 4 and 30 mm high
+# (Body3: its side 14 pi sqrt(936) = 1345.6 mm2, its ends 116 pi = 364.4 mm2),
+# a sphere 30 mm across (Body4: 900 pi = 2827.4 mm2) and a torus 40 mm across
+# with a 10 mm section (Body5: 400 pi^2 = 3947.8 mm2); 13198.6 mm2 in all.
+# ASCII only: the Windows runner copies it as ASCII.
 #   1. Inspect > Surface Type Analysis with the shown bodies: per body its
 #      classes, in total 10 planar faces, 1 cylindrical, 1 conical, 1
 #      spherical and 1 toroidal, none spline or other; the view draws the

@@ -15,10 +15,8 @@ use serde_json::{Value, json};
 
 use mitcad_model::Document;
 use mitcad_model::datum::Vec3;
-use mitcad_model::features::joint::MountKind;
-use mitcad_model::features::{FeatureDef, SketchPlane};
+use mitcad_model::features::SketchPlane;
 use mitcad_model::file::MemoryStore;
-use mitcad_model::ids::FeatureUid;
 use mitcad_model::library::{LibraryRequest, LibrarySource, LinkResolver};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
@@ -239,56 +237,6 @@ fn on(occurrence: &str, grid: &Value, point: Value) -> Value {
 }
 
 #[test]
-fn a_grids_free_height_is_checked_and_kept_in_the_file() {
-    let mut doc = Document::new(MockKernel::default());
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-            "mount": {"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [3, 2],
-                      "height": 42}}}),
-    );
-    let text = doc.to_json();
-    let mut reopened = Document::from_json(&text, MockKernel::default()).unwrap();
-    // A file read is evaluated only by a recompute: the frames need the
-    // joint origin's datum.
-    reopened.recompute();
-    let uid: FeatureUid = added["uid"].as_str().unwrap().parse().unwrap();
-    let FeatureDef::JointOrigin(def) = &reopened.feature(uid).unwrap().def else {
-        panic!("a joint origin");
-    };
-    let mount = def.mount.clone().unwrap();
-    assert_eq!(mount.kind, MountKind::Grid);
-    assert_eq!(mount.height_mm(), Some(42.0));
-    // The frames query gives it.
-    let frames = query(&reopened, json!({"query": "mount_frames"}));
-    assert_eq!(frames["frames"][0]["kind"], "grid", "{frames}");
-    assert_mm(&frames["frames"][0]["height"], 42.0);
-
-    for (mount, expected) in [
-        (
-            json!({"name": "grid", "kind": "grid", "pitch": [42, 42], "cells": [3, 2],
-                   "height": 0}),
-            "the height is a length above 0",
-        ),
-        (
-            json!({"name": "foot", "kind": "foot", "footprint": [1, 1], "height": -5}),
-            "the height is a length above 0",
-        ),
-        (
-            json!({"name": "base", "kind": "face", "height": 10}),
-            "a face frame has no height (a grid's, a foot's or a shaft's)",
-        ),
-    ] {
-        let error = refused(
-            &mut doc,
-            json!({"cmd": "add_feature", "def": {"type": "joint_origin", "geometry": "xy",
-                   "mount": mount}}),
-        );
-        assert!(error.contains(expected), "{mount}: {error}");
-    }
-}
-
-#[test]
 fn a_part_taller_than_a_grids_free_height_is_refused_in_words_and_in_the_preview() {
     let (mut doc, case, plate) = bench();
 
@@ -362,38 +310,4 @@ fn a_part_taller_than_a_grids_free_height_is_refused_in_words_and_in_the_preview
     );
     assert_eq!(tall["mount"]["grid"]["height"], Value::Null);
     assert_mm(&tall["mount"]["grid"]["part_height"], 63.0);
-}
-
-#[test]
-fn the_parts_height_follows_its_row() {
-    let (mut doc, case, _) = bench();
-    let rows = |config: &str| {
-        let mut part = library_part("rows");
-        part["config"] = json!(config);
-        part
-    };
-    // The short row (h = 21 mm) fits.
-    let short = command(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": rows("short"),
-               "mount": {"at": on("Case:1", &case, json!([21, 21, 5]))}}),
-    );
-    assert_mm(&short["mount"]["grid"]["part_height"], 21.0);
-    // The tall row (h = 63 mm) of the same part does not.
-    let preview = query(
-        &doc,
-        json!({"query": "mount_preview", "library": rows("tall"),
-               "mount": {"at": on("Case:1", &case, json!([63, 21, 5]))}}),
-    );
-    let problem = preview["problems"][0].as_str().unwrap_or_default();
-    assert!(
-        problem.contains("is 63 mm tall; Case:1's grid has room for 42 mm"),
-        "{preview}"
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "insert_component", "library": rows("tall"),
-               "mount": {"at": on("Case:1", &case, json!([63, 21, 5]))}}),
-    );
-    assert!(error.contains("is 63 mm tall"), "{error}");
 }

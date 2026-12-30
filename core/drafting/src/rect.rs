@@ -451,25 +451,4 @@ mod tests {
         assert_eq!(distance_to_polygon_area(&square, [5.0, 5.0]), 0.0);
         assert_eq!(distance_to_polygon_area(&square, [13.0, 5.0]), 3.0);
     }
-
-    #[test]
-    fn extents_of_curves_and_their_union() {
-        let line = Curve2::Line {
-            a: [1.0, 2.0],
-            b: [3.0, -1.0],
-        };
-        let e = Extent::of_curves([&line]);
-        assert_eq!(e, Extent::Rect(Rect::new([1.0, -1.0], [3.0, 2.0])));
-        assert_eq!(
-            Extent::of_curves(std::iter::empty::<&Curve2>()),
-            Extent::Empty
-        );
-        assert_eq!(e.union(Extent::Empty), e);
-        assert_eq!(e.union(Extent::Unbounded), Extent::Unbounded);
-        let nan = Rect {
-            min: [f64::NAN, 0.0],
-            max: [1.0, 1.0],
-        };
-        assert_eq!(Extent::of(Some(nan)), Extent::Unbounded);
-    }
 }

@@ -1,10 +1,9 @@
 # SPDX-License-Identifier: MIT
 # The Simulate bar and card per study type (mitcad#5947, app/COMMANDS.md
 # "Simulate: the bar and the card per study type"), the input script of
-# tools/ui-simulate-bar-test.sh, tools/ui-windows-simulate-bar-test.ps1
-# and tools/ui-macos-simulate-bar-test.sh, run in the Floating and the
-# Docked layout on tools/ui-scripts/simulate.json (a block, a cylinder and
-# the material Shop steel), in a 1024 x 768 window:
+# tools/ui-simulate-bar-test.sh, run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate.json (a block, a cylinder and the material Shop
+# steel), in a 1024 x 768 window:
 #
 #   1. the bar per tab: Edit Study only in the Study menu, its place the
 #      type's settings or Copy Study, the types' own commands buttons, no

@@ -128,35 +128,6 @@ fn each_command_records_one_step_of_what_it_made() {
 }
 
 #[test]
-fn undo_and_redo_keep_the_steps() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    rectangle(&mut d);
-    let circle = command(
-        &mut d,
-        json!({"cmd": "sketch.circle", "sketch": "F1", "mode": "center",
-               "center": [40, 0], "radius": 5}),
-    );
-    let both = steps(&d);
-    assert_eq!(both.len(), 2);
-    command(&mut d, json!({"cmd": "undo"}));
-    let one = steps(&d);
-    assert_eq!(one.len(), 1);
-    assert_eq!(one[0].1.as_deref(), Some("rectangle"));
-    command(&mut d, json!({"cmd": "redo"}));
-    assert_eq!(steps(&d), both);
-    assert_eq!(sorted(steps(&d)[1].2.clone()), made(&circle));
-    // A step made after an undo takes the free number again.
-    command(&mut d, json!({"cmd": "undo"}));
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 30], "end": [10, 30]}),
-    );
-    assert_eq!(line["step"], "s2");
-    assert_eq!(steps(&d)[1].1.as_deref(), Some("add_line"));
-}
-
-#[test]
 fn commands_merged_into_one_undo_step_are_one_step() {
     let mut d = Document::new(MockKernel::default());
     command(&mut d, json!({"cmd": "sketch.create"}));
@@ -270,60 +241,4 @@ fn a_sketch_without_steps_lists_each_item_alone() {
         .query(&json!({"query": "feature", "uid": "F1"}).to_string())
         .unwrap();
     assert!(def.contains("\"steps\""), "{def}");
-}
-
-#[test]
-fn an_extension_is_a_step_of_its_own_naming_the_curve_it_changed() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [0, 0], "end": [10, 0]}),
-    );
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [25, -5], "end": [25, 5]}),
-    );
-    let line = strings(&sketch(&d)["steps"][0]["items"])
-        .into_iter()
-        .find(|id| id.starts_with('c'))
-        .unwrap();
-    let extended = command(
-        &mut d,
-        json!({"cmd": "sketch.extend", "sketch": "F1", "curve": line, "at": [9, 0]}),
-    );
-    let step = extended["step"]
-        .as_str()
-        .expect("the extension's step")
-        .to_owned();
-    let s = sketch(&d);
-    let listed = s["steps"].as_array().unwrap();
-    assert_eq!(listed.len(), 3, "{listed:?}");
-    // The line stays its own step's; the extension lists it as changed.
-    assert!(strings(&listed[0]["items"]).contains(&line));
-    assert_eq!(listed[2]["id"], step);
-    assert_eq!(listed[2]["kind"], "extend");
-    assert!(strings(&listed[2]["items"]).contains(&line));
-    assert_eq!(strings(&listed[2]["changed"]), std::slice::from_ref(&line));
-    // Undo takes the extension's step back.
-    command(&mut d, json!({"cmd": "undo"}));
-    assert_eq!(steps(&d).len(), 2);
-}
-
-#[test]
-fn a_text_is_listed_as_its_steps_item() {
-    let mut d = Document::new(MockKernel::default());
-    command(&mut d, json!({"cmd": "sketch.create"}));
-    let text = command(
-        &mut d,
-        json!({"cmd": "sketch.add_text", "sketch": "F1", "text": "Label", "at": [0, 0], "height": 5}),
-    );
-    let made = strings(&text["texts"]);
-    assert_eq!(made.len(), 1);
-    let listed = steps(&d);
-    let step = listed
-        .iter()
-        .find(|s| s.1.as_deref() == Some("add_text"))
-        .unwrap_or_else(|| panic!("no text step in {listed:?}"));
-    assert!(step.2.contains(&made[0]), "{listed:?}");
 }

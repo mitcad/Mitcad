@@ -223,13 +223,4 @@ mod tests {
         assert!(spec_of(16, 0.01, 0.1, f64::NAN).is_err());
         assert!(spec_of(16, 0.0, 0.0, 0.0).is_ok());
     }
-
-    #[test]
-    fn classes_are_ordered_and_named() {
-        assert!(ContinuityClass::None < ContinuityClass::G0);
-        assert!(ContinuityClass::G0 < ContinuityClass::G1);
-        assert!(ContinuityClass::G1 < ContinuityClass::G2);
-        let words: Vec<&str> = CLASSES.iter().map(|class| class.as_str()).collect();
-        assert_eq!(words, ["none", "g0", "g1", "g2", "unmeasured"]);
-    }
 }

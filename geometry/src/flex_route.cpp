@@ -2144,7 +2144,7 @@ std::string plain_name(const std::string& name, const std::string& feature) {
   return prefix + (given ? argument : "side" + argument) + tail;
 }
 
-// The swept solid with its faces named so.
+// The swept solid with its faces named so, and what was measured of it.
 ShapePtr plainly_named(const Shape& shape, const std::string& feature) {
   std::vector<Shape::NamedFace> faces;
   for (int i = 0; i < shape.face_count(); ++i) {
@@ -2158,6 +2158,7 @@ ShapePtr plainly_named(const Shape& shape, const std::string& feature) {
   }
   ShapePtr out = std::make_shared<Shape>(shape.occt(), faces);
   out->copy_notes(shape);
+  out->keep_measures_of(shape);
   return out;
 }
 
@@ -2541,6 +2542,7 @@ ShapePtr build_solid(const std::string& feature, const Path& path, const std::ve
     spec.path = path;
     spec.size = section.width;
     spec.thickness = std::max(section.wall, 0.0);
+    spec.caller_measures = swept_area > 0.0;
     try {
       return whole_solid(pipe(spec), least_volume(samples));
     } catch (const Cancelled&) {
@@ -2580,6 +2582,9 @@ ShapePtr build_solid(const std::string& feature, const Path& path, const std::ve
   spec.feature = feature;
   // (The item's warning tells where its route bends too tightly.)
   spec.bends_warned = true;
+  // (mitcad#7561) One turned inside out holds less than nothing, far from the
+  // least volume asked for below. (None is asked for along an outline.)
+  spec.caller_measures = swept_area > 0.0;
   spec.frame.origin = first.point;
   spec.frame.x_axis = first.tangent.Crossed(first.down);
   spec.frame.y_axis = first.down.Reversed();

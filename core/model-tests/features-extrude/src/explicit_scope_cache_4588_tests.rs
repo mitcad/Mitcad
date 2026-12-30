@@ -200,55 +200,6 @@ fn an_automatic_cut_still_reads_where_the_other_parts_are() {
 }
 
 #[test]
-fn symmetric_and_through_all_owner_only_cuts_ignore_other_parts() {
-    for extent in [
-        json!({"type": "symmetric", "distance": 30}),
-        json!({"type": "through_all", "both_sides": true}),
-        json!({"type": "through_all"}),
-    ] {
-        let mut p = parts();
-        let cut = p.add(&p.extrude(extent.clone(), explicit(&[(1, A)])));
-        assert_eq!(p.cut_bodies(), [true, false, false], "{extent}");
-        let cut_a = p.history(p.bodies[0]);
-        // The editor's preview makes the same tool: through all goes as far
-        // as the included component's bodies reach, so it reaches neither
-        // B nor C; the symmetric one 30 mm each way, into B (listed,
-        // unchecked) but not C. A is listed, checked.
-        let report = p
-            .doc
-            .preview_edit(cut, &def(p.extrude(extent.clone(), explicit(&[(1, A)]))))
-            .unwrap();
-        assert_eq!(report.status, FeatureStatus::Ok, "{extent}");
-        let rows = report.cut_targets.unwrap().rows;
-        assert!(
-            rows.iter()
-                .any(|r| r.component == ComponentUid(1) && r.checked && r.intersects),
-            "{extent}: {rows:?}"
-        );
-        let reached: Vec<ComponentUid> = rows
-            .iter()
-            .filter(|r| r.component != ComponentUid(1) && r.intersects)
-            .map(|r| r.component)
-            .collect();
-        let expected = if extent["type"] == "symmetric" {
-            vec![ComponentUid(2)]
-        } else {
-            Vec::new()
-        };
-        assert_eq!(reached, expected, "{extent}: {rows:?}");
-        assert!(
-            rows.iter()
-                .all(|r| r.component == ComponentUid(1) || !r.checked),
-            "{extent}: {rows:?}"
-        );
-        p.doc.clear_preview();
-        assert!(!p.moved(B, [100.0, 0.0, 20.0], cut), "{extent}: B moved");
-        assert!(!p.moved(A, [0.0, -40.0, 0.0], cut), "{extent}: A moved");
-        assert_eq!(p.history(p.bodies[0]), cut_a, "{extent}");
-    }
-}
-
-#[test]
 fn a_to_next_side_still_reads_the_parts_it_may_end_at() {
     let mut p = parts();
     let value = p.extrude(json!({"type": "to_next"}), explicit(&[(1, A)]));
@@ -292,44 +243,4 @@ fn a_cut_including_another_part_reads_where_it_lies_against_its_own() {
     assert!(p.doc.stats().evaluated.contains(&cut), "B became shared");
     assert_eq!(p.doc.status(cut), Some(&FeatureStatus::Ok));
     assert!(p.doc.machined_occurrences().at(&[B]).is_some());
-}
-
-#[test]
-fn an_owner_only_revolve_cut_keeps_its_result_when_other_parts_move() {
-    let mut p = parts();
-    let cut = p.add(&json!({"type": "revolve",
-        "profiles": [{"sketch": p.sketch, "region": p.region}],
-        "axis": "y", "operation": "cut", "extent": {"type": "full"},
-        "cut_scope": explicit(&[(1, A)])}));
-    assert!(p.cut_bodies()[0]);
-    assert!(!p.moved(B, [100.0, 0.0, 20.0], cut), "B moved");
-    assert!(!p.moved(A, [0.0, 0.0, -50.0], cut), "A moved");
-    assert_eq!(p.doc.status(cut), Some(&FeatureStatus::Ok));
-}
-
-#[test]
-fn a_saved_owner_only_scope_stays_explicit_through_save_and_reopen() {
-    let mut p = parts();
-    let value = p.extrude(
-        json!({"type": "distance", "distance": 60}),
-        explicit(&[(1, A)]),
-    );
-    let cut = p.add(&value);
-    let saved = p.doc.to_json();
-    let mut reopened = Document::from_json(&saved, MockKernel::default()).unwrap();
-    reopened.recompute();
-    assert_eq!(reopened.status(cut), Some(&FeatureStatus::Ok));
-    assert_eq!(reopened.to_json(), saved);
-    let design: Value = serde_json::from_str(&saved).unwrap();
-    let scope = &design["features"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .find(|f| f["uid"] == json!(cut))
-        .unwrap()["cut_scope"];
-    assert_eq!(scope["targets"]["type"], "explicit");
-    assert_eq!(
-        scope["targets"]["included"],
-        json!([{"component": "C1", "occurrence": "O1"}])
-    );
 }

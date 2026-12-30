@@ -7,15 +7,13 @@
 # highlight meshed the body's edge on the UI thread while the background
 # evaluation of a rolled-back join copied the same edge, which damaged the
 # heap (a join crashed later). Through the real UI, the input script
-# tools/ui-scripts/view-mesh-writes.mitcad-ui (also run by
-# tools/ui-windows-view-mesh-writes-test.ps1) on a design that mitcad-cli
-# makes (tools/ui-scripts/view-mesh-writes.json): edges and a face picked
-# in Fillet's input and at the idle point while the background evaluation
-# runs, the body's edges checked for 3D polygons after each. Then a
-# construction plane, a sketch's profile and its curves, which the view
-# meshes itself, drawn anew, hovered and picked while the background
-# evaluation runs (mitcad#1586): drawn from shapes of the view's own, none
-# of the body's, whose edges stay unmeshed.
+# tools/ui-scripts/view-mesh-writes.mitcad-ui on a design that mitcad-cli makes
+# (tools/ui-scripts/view-mesh-writes.json): edges and a face picked in Fillet's
+# input and at the idle point while the background evaluation runs, the body's
+# edges checked for 3D polygons after each. Then a construction plane, a
+# sketch's profile and its curves, which the view meshes itself, drawn anew,
+# hovered and picked while the background evaluation runs (mitcad#1586): drawn
+# from shapes of the view's own, none of the body's, whose edges stay unmeshed.
 #
 # The check is of the cause, not of a crash: the race itself shows only
 # now and then, and ThreadSanitizer does not reliably see it either (the
@@ -29,7 +27,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-view-mesh-writes.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-view-mesh-writes.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work MITCAD_TEST_STEP_MS=20
 export MITCAD_TEST_INPUT=$here/ui-scripts/view-mesh-writes.mitcad-ui

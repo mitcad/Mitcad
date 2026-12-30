@@ -76,10 +76,13 @@
 // kRustAllowed.
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
+#include <cstddef>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <iostream>
 #include <set>
 #include <sstream>
@@ -1265,52 +1268,124 @@ std::string readFile(const std::filesystem::path& path) {
   return text.str();
 }
 
+// How many files or folders are read at a time. The scan opens some 7000
+// files, on the check nodes over a network file system: one after another,
+// each waited for the one before, 5 to 35 s at 2 s of processor time
+// (mitcad#7684).
+constexpr std::size_t kReaders = 12;
+
+// `work` of each item, in the items' order, on kReaders threads.
+template <typename Item, typename Work>
+auto sideBySide(const std::vector<Item>& items, const Work& work) -> std::vector<decltype(work(items.front()))> {
+  std::vector<decltype(work(items.front()))> results(items.size());
+  std::atomic<std::size_t> next{0};
+  const auto reader = [&items, &work, &results, &next] {
+    for (std::size_t at = next++; at < items.size(); at = next++) {
+      results[at] = work(items[at]);
+    }
+  };
+  std::vector<std::future<void>> readers;
+  for (std::size_t i = 0; i < std::min(kReaders, items.size()); ++i) {
+    readers.push_back(std::async(std::launch::async, reader));
+  }
+  for (std::future<void>& running : readers) {
+    running.get(); // throws what the reader threw
+  }
+  return results;
+}
+
+// The wanted files under a folder, sorted, without the folders named in
+// `skipped`. An entry's kind comes with the listing, without a look at each.
+std::vector<std::filesystem::path> filesUnder(const std::filesystem::path& root, const std::set<std::string>& skipped,
+                                              bool (*wanted)(const std::filesystem::path&)) {
+  namespace fs = std::filesystem;
+  struct Listed {
+    std::vector<fs::path> folders;
+    std::vector<fs::path> files;
+  };
+  const auto list = [&skipped, wanted](const fs::path& folder) {
+    Listed listed;
+    for (const fs::directory_entry& entry : fs::directory_iterator(folder)) {
+      if (entry.is_directory()) {
+        // A symbolic link to a folder is not followed.
+        if (!entry.is_symlink() && !skipped.count(entry.path().filename().string())) {
+          listed.folders.push_back(entry.path());
+        }
+      } else if (wanted(entry.path()) && entry.is_regular_file()) {
+        listed.files.push_back(entry.path());
+      }
+    }
+    return listed;
+  };
+  std::vector<fs::path> files;
+  std::vector<fs::path> level = {root};
+  while (!level.empty()) {
+    std::vector<fs::path> below;
+    for (const Listed& listed : sideBySide(level, list)) {
+      below.insert(below.end(), listed.folders.begin(), listed.folders.end());
+      files.insert(files.end(), listed.files.begin(), listed.files.end());
+    }
+    level = std::move(below);
+  }
+  std::sort(files.begin(), files.end());
+  return files;
+}
+
+// A source of the app or the core, not a file of tests.
+bool uiSource(const std::filesystem::path& path) {
+  const std::string ext = path.extension().string();
+  const std::string stem = path.stem().string();
+  const bool test = stem == "tests" || stem == "testdata" ||
+                    (stem.size() > 6 && stem.compare(stem.size() - 6, 6, "_tests") == 0);
+  return ext == ".cpp" || ext == ".hpp" || ext == ".mm" || (ext == ".rs" && !test);
+}
+
+// A file read for the British spellings only.
+bool spellingSource(const std::filesystem::path& path) {
+  const std::string ext = path.extension().string();
+  return ext == ".md" || ext == ".cpp" || ext == ".hpp";
+}
+
+void scanRustFile(const std::string& file, const std::string& source, std::vector<Violation>& out) {
+  scanRust(file, source, out);
+  if (file.compare(0, 13, "core/mcp/src/") == 0) {
+    scanRustSpelling(file, source, out);
+  }
+}
+
+// A file to read, the name its findings have and the scan of its text.
+struct FileScan {
+  std::filesystem::path path;
+  std::string name;
+  void (*scanText)(const std::string&, const std::string&, std::vector<Violation>&);
+};
+
 // `spelling`: the Markdown files, and the folders of them and of C++ sources,
 // scanned for the British spellings only.
 std::vector<Violation> scan(const std::vector<std::string>& paths, const std::vector<std::string>& spelling) {
   namespace fs = std::filesystem;
-  std::vector<Violation> out;
+  std::vector<FileScan> scans;
   for (const std::string& given : paths) {
     const fs::path path = fs::path(given).lexically_normal();
     const fs::path base = path.has_parent_path() ? path.parent_path() : fs::path();
     if (fs::is_regular_file(path)) {
-      scanMarkdown(path.lexically_relative(base).generic_string(), readFile(path), out);
+      scans.push_back({path, path.lexically_relative(base).generic_string(), scanMarkdown});
       continue;
     }
     // Tests, developer tools and test support are not the user's texts.
     static const std::set<std::string> skipped = {"tests", "bin", "model-tests", "model-testkit", "fuzz"};
-    std::vector<fs::path> files;
-    for (auto it = fs::recursive_directory_iterator(path); it != fs::recursive_directory_iterator(); ++it) {
-      if (it->is_directory() && skipped.count(it->path().filename().string())) {
-        it.disable_recursion_pending();
-        continue;
-      }
-      const std::string ext = it->path().extension().string();
-      const std::string stem = it->path().stem().string();
-      const bool test = stem == "tests" || stem == "testdata" ||
-                        (stem.size() > 6 && stem.compare(stem.size() - 6, 6, "_tests") == 0);
-      if (it->is_regular_file() &&
-          (ext == ".cpp" || ext == ".hpp" || ext == ".mm" || (ext == ".rs" && !test))) {
-        files.push_back(it->path());
-      }
-    }
-    std::sort(files.begin(), files.end());
-    for (const fs::path& file : files) {
+    for (const fs::path& file : filesUnder(path, skipped, uiSource)) {
       const std::string name = file.lexically_relative(base).generic_string();
       if (file.extension() == ".rs") {
-        const std::string source = readFile(file);
-        scanRust(name, source, out);
-        if (name.compare(0, 13, "core/mcp/src/") == 0) {
-          scanRustSpelling(name, source, out);
-        }
+        scans.push_back({file, name, scanRustFile});
       } else if (file.filename() == "ModelMessageTemplates.cpp") {
         // The generated list of the model's message templates (mitcad#1284,
         // `mitcad-translations messages`) copies the Rust sources' texts:
         // their quoting is checked where they are written, their spelling
         // here, where they stand without the sources' other strings.
-        scanTemplates(name, readFile(file), out);
+        scans.push_back({file, name, scanTemplates});
       } else {
-        scanSource(name, readFile(file), out);
+        scans.push_back({file, name, scanSource});
       }
     }
   }
@@ -1319,13 +1394,7 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
     const fs::path base = path.has_parent_path() ? path.parent_path() : fs::path();
     std::vector<fs::path> files;
     if (fs::is_directory(path)) {
-      for (const fs::directory_entry& entry : fs::recursive_directory_iterator(path)) {
-        const std::string ext = entry.path().extension().string();
-        if (entry.is_regular_file() && (ext == ".md" || ext == ".cpp" || ext == ".hpp")) {
-          files.push_back(entry.path());
-        }
-      }
-      std::sort(files.begin(), files.end());
+      files = filesUnder(path, {}, spellingSource);
     } else if (fs::is_regular_file(path)) {
       files.push_back(path);
     } else {
@@ -1333,12 +1402,17 @@ std::vector<Violation> scan(const std::vector<std::string>& paths, const std::ve
     }
     for (const fs::path& file : files) {
       const std::string name = file.lexically_relative(base).generic_string();
-      if (file.extension() == ".md") {
-        scanMarkdownSpelling(name, readFile(file), out);
-      } else {
-        scanLiterals(name, readFile(file), out);
-      }
+      scans.push_back({file, name, file.extension() == ".md" ? scanMarkdownSpelling : scanLiterals});
     }
+  }
+  const auto scanned = sideBySide(scans, [](const FileScan& file) {
+    std::vector<Violation> found;
+    file.scanText(file.name, readFile(file.path), found);
+    return found;
+  });
+  std::vector<Violation> out;
+  for (const std::vector<Violation>& found : scanned) {
+    out.insert(out.end(), found.begin(), found.end());
   }
   return out;
 }
@@ -1369,6 +1443,11 @@ void scanPlantedNotes(std::vector<Violation>& out) {
   plant("first-panel.md", "# First panel\n\nIts `colour` is a key; the colour is not.\n");
   plant("second-panel.md", "# Second panel\n\nIts color.\n\nThe centre of its Mitcad...\n");
   plant("notes.txt", "The colour.\n");
+  // More files than are read at a time (mitcad#7684): the last one counts too.
+  for (std::size_t i = 0; i < 2 * kReaders; ++i) {
+    plant(("plain-" + std::to_string(i) + ".md").c_str(), "Its color.\n");
+  }
+  plant("the-last.md", "Its grey.\n");
   const std::vector<Violation> found = scan({}, {notes.string()});
   out.insert(out.end(), found.begin(), found.end());
   fs::remove_all(root);
@@ -1451,6 +1530,8 @@ void scanPlantedDescriptions(std::vector<Violation>& out) {
   plant(mcp / "catalog.rs", "const C: &str = \"A labelled, bevelled edge; bevelling it\";\n"); // 1: three
   plant(mcp / "planted_tests.rs", "const C: &str = \"the centre line\";\n");  // a test's file
   plant(other / "lib.rs", "const C: &str = \"the centre line\";\n");          // no description
+  fs::create_directories(mcp / "tests");
+  plant(mcp / "tests" / "planted.rs", "const C: &str = \"the centre line\";\n"); // a folder of tests
   const std::vector<Violation> found = scan({(root / "core").string()}, {});
   out.insert(out.end(), found.begin(), found.end());
   fs::remove_all(root);
@@ -1606,6 +1687,7 @@ int selfTest() {
       "spelling.md:23 per cent",        "spelling.md:26 neighbouring",
       "command-notes/first-panel.md:3 colour",
       "command-notes/second-panel.md:5 centre",
+      "command-notes/the-last.md:1 grey",
       "app/framework/ModelMessageTemplates.cpp:3 centre",
       "app/framework/ModelMessageTemplates.cpp:6 cancelled",
       "app/framework/ModelMessageTemplates.cpp:7 optimised",

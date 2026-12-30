@@ -167,6 +167,13 @@ pub struct LibraryWorld {
     pub libraries_shown: Option<bool>,
     /// The groups' answer leaves `former_paths` out, as an older service's.
     pub former_paths_untold: bool,
+    /// Fields the cards have besides the service's own: by a component's id
+    /// (mitcad#7833).
+    pub card_fields: BTreeMap<String, Value>,
+    /// The groups count under `unit_system` and `standards_region` when asked
+    /// (`components_shown`, mitcad#7833); false: they are not looked at, as
+    /// an older service does.
+    pub counts_by_choice: bool,
     /// Each account's subscription: its level and whether it is in force.
     pub subscriptions: BTreeMap<String, (String, bool)>,
 }
@@ -210,6 +217,16 @@ impl LibraryRow {
     fn current(&self) -> Option<&LibraryVersionRow> {
         self.versions.iter().rev().find(|v| v.state == "approved")
     }
+}
+
+/// Whether the pickers' Units and Standards filters on these choices show a
+/// card: one that says neither is always shown (mitcad#7833).
+fn card_shown(card: &Value, units: Option<&str>, region: Option<&str>) -> bool {
+    let other = |system: &str| Some(system) != units && system != "both";
+    let by_units = units.is_none() || !card["unit_system"].as_str().is_some_and(other);
+    let regions = card["standards_regions"].as_array();
+    let of = |name: &str| regions.is_some_and(|list| list.iter().any(|r| r == name));
+    by_units && region.is_none_or(|region| regions.is_none() || of(region) || of("international"))
 }
 
 fn not_found() -> Response {
@@ -665,7 +682,7 @@ impl World {
                 let preview = file_blob(current, &component.preview)
                     .map(|_| preview_url(&library.key, &component.id));
                 let votes = self.libraries.vote_state(me, &library.key, &component.id);
-                let card = json!({
+                let mut card = json!({
                     "library": {"key": library.key, "name": manifest.name,
                                 "official": library.official,
                                 "version": current.version, "access": current.access},
@@ -684,6 +701,10 @@ impl World {
                     "preview_url": preview, "viewer_url": null,
                     "updated_at": utc_text(current.reviewed.unwrap_or(current.created)),
                 });
+                let more = self.libraries.card_fields.get(&component.id);
+                for (field, value) in more.and_then(Value::as_object).into_iter().flatten() {
+                    card[field.as_str()] = value.clone();
+                }
                 out.push((index, card, groups));
             }
         }
@@ -823,6 +844,21 @@ impl World {
                         let mut group = json!({"id": g.id, "parent_id": g.parent, "name": g.name,
                                "depth": path.matches('/').count(), "path": path,
                                "synonyms": g.synonyms, "components": count});
+                        let asked = |name: &str| request.query.get(name).map(String::as_str);
+                        let units = asked("unit_system");
+                        let region = asked("standards_region");
+                        if self.libraries.counts_by_choice && (units.is_some() || region.is_some())
+                        {
+                            group["components_shown"] = json!(
+                                listed
+                                    .iter()
+                                    .filter(|(_, card, groups)| {
+                                        groups.iter().any(|group| self.in_group(group, &g.id))
+                                            && card_shown(card, units, region)
+                                    })
+                                    .count()
+                            );
+                        }
                         if !self.libraries.former_paths_untold {
                             group["former_paths"] = json!(g.former);
                         }

@@ -55,7 +55,7 @@ vertex drag, the handles and the other edits are as they were.
   side of positive values, the left of that edge seen from outside, as long
   as the way there at 1 (`forms::slideWay`).
 - Apply sends `form.slide`
-  ([the API reference](../../core/model-api/src/reference/sweeps-surfaces.md#form-an-edge-or-loop-slid-over-the-faces-beside-it)):
+  ([the API reference](../../core/model-api/src/reference/sweeps-surfaces.md#form-an-edge-or-loop-slid)):
   one undo step `Slide Edge in Form1`, the preview the same command with
   `preview`. A slide without one clear way (picks that branch, do not meet or
   have no single edge to follow) is refused by the model in words.
@@ -92,6 +92,4 @@ never one, a double-click or a box over it.
 `app/tests/form_cage.cpp` (`loopTests`, `boxTests`, `slideTests`), the
 model's `core/subdiv/src/slide.rs` and `a_loop_slides_as_one_step`
 (`core/model-tests/api/src/form_tests.rs`), and the UI test
-`tools/ui-form-pick-slide-test.sh` with its twins
-`tools/ui-windows-form-pick-slide-test.ps1` and
-`tools/ui-macos-form-pick-slide-test.sh`, Floating and Docked.
+`tools/ui-form-pick-slide-test.sh`, Floating and Docked.

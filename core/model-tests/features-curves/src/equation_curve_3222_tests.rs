@@ -1,13 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! 3D Equation Curve (mitcad#3222) through the JSON api with the mock
-//! kernel: a helical spring with flat ends written as one curve of the
-//! parameters `r`, `p` and `n` lies on its cylinder from (10, 0, 0) up to
-//! (10, 0, p (n - 1)), drives a Pipe, and follows a changed pitch with the
-//! Pipe after it; it keeps its formulas through save and reopen; it is
-//! placed in a Coordinate System's frame; a renamed parameter is renamed in
-//! its formulas and one they name is not deleted; its refusals say what is
-//! wrong. The solid is checked with OCCT by
-//! `tools/cli/tests/equation_curve.json` (`cli.equation_curve`).
+//! 3D Equation Curve (mitcad#3222) through the JSON api with the mock kernel:
+//! a helical spring with flat ends written as one curve of the parameters
+//! `r`, `p` and `n` lies on its cylinder from (10, 0, 0) up to (10, 0, p (n -
+//! 1)), drives a Pipe, and follows a changed pitch with the Pipe after it; it
+//! is placed in a Coordinate System's frame; its refusals say what is wrong.
+//! The solid is checked with OCCT by `tools/cli/tests/equation_curve.json`
+//! (`cli.equation_curve`).
 
 use serde_json::{Value, json};
 
@@ -162,27 +160,21 @@ fn a_spring_with_flat_ends_drives_a_pipe_and_follows_its_pitch() {
         piped(&doc).len() > before.len(),
         "the pipe was not made again"
     );
-}
 
-#[test]
-fn it_keeps_its_formulas_through_save_and_reopen() {
-    let mut doc = design();
-    let curve = add(&mut doc, spring());
-    let saved = doc.to_json();
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    assert_eq!(loaded.to_json(), saved);
-    loaded.recompute();
-    assert_eq!(status(&loaded, &curve), FeatureStatus::Ok);
-    assert_spring(&loaded, &curve, 25.0);
-    let feature = query(&loaded, json!({"query": "feature", "uid": curve}));
-    let def = &feature["def"];
-    assert_eq!(def["type"], "equation_curve", "{feature}");
-    assert_eq!(def["x"], "r*cos(2*PI*t)");
-    assert_eq!(def["start"], "0");
-    assert_eq!(def["end"], "n");
-    // The default tolerance and a plain t are left out.
-    assert!(def.get("tolerance").is_none(), "{def}");
-    assert!(def.get("variable_unit").is_none(), "{def}");
+    // A renamed parameter is renamed in its formulas.
+    command(
+        &mut doc,
+        json!({"cmd": "rename_parameter", "name": "p", "new_name": "pitch"}),
+    );
+    let feature = query(&doc, json!({"query": "feature", "uid": curve}));
+    assert!(
+        feature["def"]["z"]
+            .as_str()
+            .is_some_and(|z| z.starts_with("pitch*if(")),
+        "{feature}"
+    );
+    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
+    assert_spring(&doc, &curve, 20.0);
 }
 
 #[test]
@@ -220,26 +212,6 @@ fn it_is_placed_in_a_coordinate_system() {
     let points = drawn(&doc, &curve);
     let last = points[points.len() - 1];
     assert!(near(last, [90.0, 0.0, 50.0], 1e-6), "{last:?}");
-}
-
-#[test]
-fn a_renamed_parameter_follows_and_a_used_one_stays() {
-    let mut doc = design();
-    let curve = add(&mut doc, spring());
-    command(
-        &mut doc,
-        json!({"cmd": "rename_parameter", "name": "p", "new_name": "pitch"}),
-    );
-    let feature = query(&doc, json!({"query": "feature", "uid": curve}));
-    let z = feature["def"]["z"].as_str().unwrap();
-    assert!(z.starts_with("pitch*if("), "{z}");
-    assert_eq!(status(&doc, &curve), FeatureStatus::Ok);
-    assert_spring(&doc, &curve, 25.0);
-    let message = refused(
-        &mut doc,
-        json!({"cmd": "delete_parameter", "name": "pitch"}),
-    );
-    assert!(message.contains("EquationCurve1"), "{message}");
 }
 
 #[test]

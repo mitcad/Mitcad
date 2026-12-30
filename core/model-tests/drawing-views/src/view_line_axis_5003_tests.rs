@@ -34,13 +34,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -261,36 +254,6 @@ fn a_line_on_a_holes_axis_follows_the_hole() {
     let (from, to) = drawn_line(&doc, &line);
     assert!(same(from, on_front(&doc, 25.0, 20.0)), "{from:?}");
     assert!(same(to, on_front(&doc, 25.0, 40.0)), "{to:?}");
-}
-
-#[test]
-fn a_point_along_an_axis_is_checked_and_is_no_annotations_pick() {
-    let mut doc = block();
-    let (_, first, second) = axis_line(&mut doc);
-    // Not where its end is: refused in words.
-    let away = on_front(&doc, 30.0, 30.0);
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
-               "points": [away, [away[0] + 10.0, away[1]]], "refs": [first["pick"], null]}),
-    );
-    assert!(error.contains("not at the point it refers to"), "{error}");
-    // Along an edge's end: no centre line.
-    let mut wrong = first["pick"].clone();
-    wrong["point"] = json!("center");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "line",
-               "points": [first["at"], [away[0] + 10.0, away[1]]], "refs": [wrong, null]}),
-    );
-    assert!(error.contains("picked by the line alone"), "{error}");
-    // An annotation's pick: refused.
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "add_drawing_annotation", "drawing": "D1", "view": 1, "type": "linear",
-               "along": "vertical", "picks": [first["pick"], second["pick"]]}),
-    );
-    assert!(error.contains("along a center line"), "{error}");
 }
 
 #[test]

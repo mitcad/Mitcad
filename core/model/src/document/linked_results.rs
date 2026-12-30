@@ -18,9 +18,10 @@
 //! side cache): `update_links` answers it, since the recompute that follows
 //! it says nothing of it.
 //!
-//! The bodies the last evaluation could not build are kept beside the counts
-//! (`unbuilt_bodies.rs`, mitcad#6946): what read the design names them
-//! ([`Document::unbuilt_lines`]).
+//! The features that failed in the last evaluation are kept beside the counts
+//! (mitcad#6946, mitcad#7658, `crate::source_failures`): what read the
+//! design keeps them with its link and names them
+//! ([`Document::take_link_failures`]).
 //!
 //! A derived part's evaluation of its source
 //! (`features::derived_part::evaluate_source`) is not one of these reads:
@@ -30,11 +31,11 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
 use super::components::file_label;
-use super::unbuilt_bodies::{UnbuiltBody, unbuilt_bodies};
 use super::{DocState, Document, results_to_write};
 use crate::kernel::Kernel;
 use crate::monitor::Cancelled;
 use crate::recompute::{Cache, Recomputed, recompute};
+use crate::source_failures::{FailedFeature, failed_features};
 
 /// The least evaluation time of the results a read stores, unless
 /// [`Document::set_linked_min_time`] says otherwise: that of the
@@ -78,9 +79,9 @@ struct LinkedResults(Mutex<Kept>);
 struct Kept {
     min_time: Duration,
     work: LinkedWork,
-    /// The bodies the last evaluation could not build (mitcad#6946); None
-    /// when there was none since they were last taken.
-    unbuilt: Option<Vec<UnbuiltBody>>,
+    /// What failed in the last evaluation (mitcad#6946, mitcad#7658); None
+    /// when there was none since it was last taken.
+    failed: Option<Vec<FailedFeature>>,
 }
 
 impl Default for LinkedResults {
@@ -88,7 +89,7 @@ impl Default for LinkedResults {
         Self(Mutex::new(Kept {
             min_time: MIN_TIME,
             work: LinkedWork::default(),
-            unbuilt: None,
+            failed: None,
         }))
     }
 }
@@ -148,10 +149,10 @@ impl<K: Kernel> LinkedRead<'_, K> {
             work.errors = written.errors;
         }
         work.time = start.elapsed();
-        let unbuilt = unbuilt_bodies(state, &result);
+        let failed = failed_features(state, &result);
         let mut kept = results.kept();
         kept.work.add(work);
-        kept.unbuilt = Some(unbuilt);
+        kept.failed = Some(failed);
         drop(kept);
         Ok(result)
     }
@@ -195,10 +196,10 @@ impl<K: Kernel> Document<K> {
         std::mem::take(&mut self.side_cache::<LinkedResults>().kept().work)
     }
 
-    /// Whether a linked design was evaluated since its bodies that could not
-    /// be built were last taken (mitcad#7200).
+    /// Whether a linked design was evaluated since what failed there was last
+    /// taken (mitcad#7200).
     pub(super) fn linked_design_evaluated(&self) -> bool {
-        self.side_cache::<LinkedResults>().kept().unbuilt.is_some()
+        self.side_cache::<LinkedResults>().kept().failed.is_some()
     }
 
     /// Whether the last linked design read could not build a body it shows
@@ -206,15 +207,15 @@ impl<K: Kernel> Document<K> {
     pub(super) fn has_unbuilt_bodies(&self) -> bool {
         self.side_cache::<LinkedResults>()
             .kept()
-            .unbuilt
+            .failed
             .as_ref()
-            .is_some_and(|unbuilt| !unbuilt.is_empty())
+            .is_some_and(|failed| failed.iter().any(FailedFeature::loses_bodies))
     }
 
-    /// The bodies the last linked design read could not build
-    /// (mitcad#6946); none are kept after it. None when no linked design
+    /// The features that failed in the last linked design read
+    /// (mitcad#7658); none are kept after it. None when no linked design
     /// was evaluated since they were last taken.
-    pub(super) fn take_unbuilt_bodies(&self) -> Option<Vec<UnbuiltBody>> {
-        self.side_cache::<LinkedResults>().kept().unbuilt.take()
+    pub(super) fn take_failed_features(&self) -> Option<Vec<FailedFeature>> {
+        self.side_cache::<LinkedResults>().kept().failed.take()
     }
 }

@@ -136,7 +136,8 @@ inline io::MeshOptions checkedPlaneMeshOptions() { return viewMeshOptionsWith(tr
 // capital A had a face that did not end in 78 s, where a preview's faces
 // take milliseconds and the slowest seen (a plane of 84 wires by the
 // default insertion) half a second. The final tier, which also meshes
-// designs being opened, waits longer.
+// designs being opened, waits longer: a face a preview gave up gets that
+// time once, in the preview's refinement or at OK (mitcad#7825).
 constexpr double kPreviewFaceSeconds = 5.0;
 constexpr double kViewFaceSeconds = 60.0;
 
@@ -186,9 +187,12 @@ inline void setViewTessellation(const occ::handle<Prs3d_Drawer>& drawer) {
 // without end; the view would do it on the UI thread (mitcad#589). The
 // view then draws the faces that have a triangulation. Nor a stand-in of
 // the interactive tier (mitcad#635): its meshes are the preview's, and
-// the final ones are made for its body by a job.
+// the final ones are made for its body by a job. Nor a body whose preview
+// left faces for their time or a cancel (display_unfinished, mitcad#7825):
+// a job meshes those faces, or nothing does.
 inline bool viewMeshes(const geometry::Shape& shape) {
-  return !shape.display_interactive() && (!shape.display_meshed() || io::has_triangulation(shape.occt()));
+  return !shape.display_interactive() &&
+         ((!shape.display_meshed() && !shape.display_unfinished()) || io::has_triangulation(shape.occt()));
 }
 
 // Whether a body's drawers mesh it (their auto-triangulation): only a body

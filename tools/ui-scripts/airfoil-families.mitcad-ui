@@ -18,9 +18,7 @@
 # The areas and volumes are integrated from the families' formulas
 # (docs/airfoils.md) by a program of its own.
 # Run by tools/ui-airfoil-families-test.sh (Linux),
-# tools/ui-windows-airfoil-families-test.ps1 (Windows) and
-# tools/ui-macos-airfoil-families-test.sh (macOS), each in the Floating and
-# the Docked layout.
+# each in the Floating and the Docked layout.
 expect-ever 'Browser arrow Root/Origin at' 30
 wait-idle
 model-command '{"cmd":"add_parameter","name":"Spot","expression":"0.2","unit":""}'

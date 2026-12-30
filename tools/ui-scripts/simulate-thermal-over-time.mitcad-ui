@@ -2,11 +2,9 @@
 # Thermal studies over time in the Simulate workspace (mitcad#6152,
 # app/COMMANDS.md "The Simulate workspace: thermal studies over time"), the
 # input script of tools/ui-simulate-thermal-over-time-test.sh,
-# tools/ui-windows-simulate-thermal-over-time-test.ps1 and
-# tools/ui-macos-simulate-thermal-over-time-test.sh, run in the Floating and
-# the Docked layout on tools/ui-scripts/simulate-thermal-over-time.json (a
-# block with a heater inside and air around it, a steady study), in a
-# 1280 x 800 window:
+# run in the Floating and the Docked layout on
+# tools/ui-scripts/simulate-thermal-over-time.json (a block with a heater
+# inside and air around it, a steady study), in a 1280 x 800 window:
 #
 #   1. Thermal Settings: Over Time, 30 minutes from 20 °C;
 #   2. Heat Generation, opened from its Browser row: a table from a file
@@ -132,11 +130,11 @@ wait-log '^Simulation results panel: Thermal1, solved$'
 wait-log '^Simulation whole time: Highest of the whole time: 41([.][0-9])? °C at 10 min$'
 wait-log '^Simulation whole time: Lowest of the whole time: 20 °C at 0 min$'
 wait-log '^Panel Results note whole_time: Highest of the whole time: 41([.][0-9])?${nbsp}°C at 10${nbsp}min\s+Lowest of the whole time: 20${nbsp}°C at 0${nbsp}min\s'
-wait-log '^Simulation legend: Temperature at 30 min: 20[.][34] °C to 20[.][34] °C; '
+wait-log '^Simulation legend: Temperature at 30 min: 20[.][34][0-9]* °C to 20[.][34][0-9]* °C; '
 mark
 type-in '^Panel Results input time at ' '10'
 key Tab
-wait-log '^Simulation legend: Temperature at 10 min: (40[.]9|41([.][0-9])?) °C to 41([.][0-9])? °C; '
+wait-log '^Simulation legend: Temperature at 10 min: (40[.]9[0-9]*|41([.][0-9]+)?) °C to 41([.][0-9]+)? °C; '
 wait-idle
 screenshot '${MITCAD_TEST_WORK}/simulate-thermal-over-time-results-${MITCAD_TEST_LAYOUT}.png'
 mark

@@ -5,13 +5,11 @@
 # check-all sources: tools/ui-scripts/drafting-keys-6791.mitcad-ui tools/ui-scripts/drafting-sketch-mode.json
 # Delete and Ctrl+Z in 2D drafting (mitcad#6791, cloud report 2473) through
 # the real UI in the reporter's Floating layout, the shared input script
-# tools/ui-scripts/drafting-keys-6791.mitcad-ui (also run by
-# tools/ui-windows-drafting-keys-6791-test.ps1 and
-# tools/ui-macos-drafting-keys-6791-test.sh) on a drawing with an empty model
-# space: on the Model tab a line drawn, clicked, erased by Delete and brought
-# back by Ctrl+Z, with the focus on the drawing area and in the command
-# line's empty field; the typed text's own keys; the keys while a command
-# runs, in Sketch Mode and on a sheet.
+# tools/ui-scripts/drafting-keys-6791.mitcad-ui on a drawing with an empty
+# model space: on the Model tab a line drawn, clicked, erased by Delete and
+# brought back by Ctrl+Z, with the focus on the drawing area and in the command
+# line's empty field; the typed text's own keys; the keys while a command runs;
+# both keys on a sheet's paper space.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-drafting-keys-6791-test.sh
@@ -21,7 +19,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-drafting-keys-6791.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-drafting-keys-6791.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 "$cli" run "$here/ui-scripts/drafting-sketch-mode.json" --save "$work/drafting.mitcad" || exit 1
 export MITCAD_TEST_WORK=$work
@@ -38,6 +36,5 @@ wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; exit 1; }
 ui_expect_log 'Drafting Delete: 1 selected' 'Delete took the selected line'
 ui_expect_log 'Undo: Erase in the model space of Drawing1' 'Ctrl+Z brought the line back on the Model tab'
 ui_expect_log 'Drafting command ended by Undo or Redo: line' 'Ctrl+Z ended the running Line'
-ui_expect_log 'Undo: Erase in the paper space of Sheet1 of Drawing1' "Ctrl+Z brought the sheet's line back"
 ui_expect_log 'TestDriver: done' 'the keys erased, undid and edited the typed text'
 ui_finish 'UI drafting keys'

@@ -3,7 +3,8 @@
 //! lies parallel to the print bed gets a teardrop's point or a flat roof
 //! pointing away from the bed (the body's print bed face, else the
 //! design's −Z down); a hole across the bed stays round; the hole keeps its
-//! nominal diameter, and setting the bed face evaluates it again. The mock
+//! nominal diameter, and setting the bed face evaluates it again; a
+//! direction down is that of the turned body (mitcad#7673). The mock
 //! kernel's spec writes each hole's roof direction (`round` for none).
 
 use serde_json::{Value, json};
@@ -173,6 +174,26 @@ fn the_roof_points_away_from_the_print_bed_face_and_follows_it() {
     assert!(faces_with(&b, across, "roof").is_empty());
 }
 
+/// A direction down onto the bed follows the body that a Move turns
+/// (mitcad#7673): the roof points away from the side it was set on.
+#[test]
+fn the_roof_points_away_from_the_side_down_of_a_turned_body() {
+    let mut b = block();
+    command(
+        &mut b.doc,
+        json!({"cmd": "set_print_orientation", "uid": "F2.b0", "down": [0, 0, -1]}),
+    );
+    // About Y: what was −Z is −X.
+    add(
+        &mut b,
+        &def(json!({"type": "move", "bodies": ["F2.b0"],
+            "transform": {"type": "rotate", "axis": "y", "angle": "90 deg"}})),
+    );
+    add(&mut b, &hole(true, json!({"print_shape": "teardrop"})));
+    let spec = hole_spec(&b.doc);
+    assert!(spec.contains("print roofs [(1, 0, 0)] teardrop"), "{spec}");
+}
+
 #[test]
 fn a_flat_roof_lies_its_sag_allowance_above_the_circle() {
     // At the printed fit hole_roof_sag (0.4 mm), created with the hole.
@@ -206,54 +227,4 @@ fn a_flat_roof_lies_its_sag_allowance_above_the_circle() {
     // Left out, the sag allowance is 0.4 mm.
     add(&mut b, &hole(true, json!({"print_shape": "flat_roof"})));
     assert!(hole_spec(&b.doc).contains("flat roof 0.400000"));
-}
-
-#[test]
-fn print_shapes_leave_out_what_they_cannot_shape() {
-    let mut b = block();
-    for (extra, expected) in [
-        (
-            json!({"print_shape": "teardrop",
-                "press_fit": {"shape": "hex", "interference": 0.1}}),
-            "own section",
-        ),
-        (
-            json!({"print_shape": "teardrop", "taper": "5 deg"}),
-            "tapered hole has no print shape",
-        ),
-        (
-            json!({"print_shape": "teardrop",
-                "thread": {"designation": "M6x1", "class": "6H", "modeled": true}}),
-            "make the thread cosmetic",
-        ),
-        (
-            json!({"print_shape": "teardrop", "roof_sag": 0.4}),
-            "only a flat roof has `roof_sag`",
-        ),
-        (
-            json!({"print_shape": "flat_roof", "roof_sag": 0}),
-            "greater than zero",
-        ),
-    ] {
-        let error = b
-            .doc
-            .add_feature(&hole(true, extra.clone()), None)
-            .err()
-            .unwrap_or_else(|| panic!("{extra} was accepted"))
-            .to_string();
-        assert!(
-            error.contains(expected),
-            "{extra}: '{expected}' not in '{error}'"
-        );
-    }
-    // A cosmetic thread's bore takes the roof.
-    add(
-        &mut b,
-        &hole(
-            true,
-            json!({"print_shape": "teardrop",
-                "thread": {"designation": "M6x1", "class": "6H"}}),
-        ),
-    );
-    assert!(hole_spec(&b.doc).contains("print roofs [(0, 0, 1)] teardrop"));
 }

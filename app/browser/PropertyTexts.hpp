@@ -49,6 +49,13 @@ QString propertySourceLog(const QJsonObject& property);
 // it, "Root" (shownComponentName).
 QString propertyLevelTitle(const QJsonObject& level);
 
+// The window's title for the `levels` of the `property_sets` query
+// (mitcad#7662), the most specific first: "Property Sets of Wall:1", of a
+// component "Property Sets of Wall", of a body with the next level's name
+// "Property Sets of Panel in Wall:1", each as the Browser names it;
+// "Property Sets" without a level.
+QString propertySetsTitle(const QJsonArray& levels);
+
 // The window's dialogs in the same words (mitcad#5598): Add Property's
 // Level and Type lists and the Property Types dialog show no stored word;
 // each item keeps the stored value it stands for.

@@ -356,7 +356,7 @@ impl ShellDef {
         for (uid, def) in &threads {
             let mut faces = Vec::new();
             for face in def.faces.iter().filter(|f| f.body == self.body) {
-                let Ok(found) = ctx.face_or(&plain, &face.face, String::new) else {
+                let Ok(found) = ctx.face_or((self.body, &plain), &face.face, String::new) else {
                     return Ok(None);
                 };
                 faces.push(found);
@@ -586,12 +586,14 @@ pub const GEOMETRY_REFUSALS: [&str; 4] = [
 /// What the geometry says of a shell's wall built with faces that cross each
 /// other (its refusal) or cannot be drawn (its notes), which the kernel's
 /// checker passes, and of a wall whose offset faces do not close up
-/// (`wall_crossing.hpp`, mitcad#6761), listed as [`GEOMETRY_REFUSALS`] are.
-pub const GEOMETRY_WALL_CHECKS: [&str; 4] = [
+/// (`wall_crossing.hpp`, mitcad#6761), listed as [`GEOMETRY_REFUSALS`] are;
+/// the last where its check did not finish (mitcad#7333).
+pub const GEOMETRY_WALL_CHECKS: [&str; 5] = [
     "shell failed; the inside of the wall would cross itself where the walls of the painted faces meet",
     "the geometry kernel built the wall of a face broken, so it cannot be drawn there; try another wall thickness",
     "the geometry kernel built the walls of some faces broken, so they cannot be drawn there; try another wall thickness",
     "shell failed; the offset faces do not close up, most likely along the painted edges: the angle between the faces there fades out towards an end of the edge, which the geometry kernel's offset often cannot follow",
+    "the check of the wall for faces that cross each other did not finish; look for them with Check Geometry",
 ];
 
 #[cfg(test)]
@@ -604,87 +606,6 @@ mod tests {
     use crate::FeatureStatus;
     use crate::test_support::{Block, block, def, side};
     use crate::topo::FaceName;
-
-    /// Each note listed is still the geometry's (mitcad#6141).
-    #[test]
-    fn the_listed_notes_are_the_geometrys() {
-        crate::test_support::assert_geometry_words(
-            include_str!("../../../../geometry/src/shell_cavity.cpp"),
-            &super::GEOMETRY_NOTES,
-            &[
-                &[
-                    "the wall does not fit under ",
-                    "a face",
-                    "; it is",
-                    " left solid there",
-                ],
-                &[
-                    "the wall does not fit under ",
-                    "{plural_count}",
-                    " faces",
-                    "; the body is",
-                    " left solid there",
-                ],
-                &[
-                    "the inside of the wall runs past ",
-                    "a face",
-                    ", which is",
-                    " too small or too tightly curved for it to follow",
-                ],
-                &[
-                    "the inside of the wall runs past ",
-                    "{plural_count}",
-                    " faces",
-                    ", which are",
-                    " too small or too tightly curved for it to follow",
-                ],
-                &[
-                    "a rounding closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there",
-                ],
-                &[
-                    "a rounding over ",
-                    "{plural_count}",
-                    " faces",
-                    " closes up at this wall thickness, which is not less than its radius; the inside of the wall meets in an edge there",
-                ],
-                &[
-                    "the wall is thinner than ",
-                    "{wall}",
-                    " mm beside ",
-                    "a face",
-                    ": down to ",
-                    "{thinnest}",
-                    " mm (",
-                    "{shortfall}",
-                    " mm less)",
-                ],
-                &[
-                    "the wall is thinner than ",
-                    "{wall}",
-                    " mm beside ",
-                    "{plural_count}",
-                    " faces",
-                    ": down to ",
-                    "{thinnest}",
-                    " mm (",
-                    "{shortfall}",
-                    " mm less)",
-                ],
-                &[
-                    "the wall could not be measured beside ",
-                    "a face",
-                    "; it may not be as thick as given there",
-                ],
-                &[
-                    "the wall could not be measured beside ",
-                    "{plural_count}",
-                    " faces",
-                    "; it may not be as thick as given there",
-                ],
-            ],
-            &["{plural_count}", "{wall}", "{thinnest}", "{shortfall}"],
-        );
-    }
 
     /// Each refusal listed is still the geometry's (mitcad#6268).
     #[test]

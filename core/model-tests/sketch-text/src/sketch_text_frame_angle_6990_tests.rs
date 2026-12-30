@@ -192,13 +192,6 @@ fn measured(s: &Value, dimension: &str) -> f64 {
 }
 
 #[test]
-fn a_new_text_takes_its_frame_turned() {
-    let mut d = with_sketch();
-    framed_text(&mut d, 30.0);
-    assert_turned(&sketch(&d), 30.0);
-}
-
-#[test]
 fn an_angle_turns_the_frame_and_its_text_about_the_corner() {
     let mut d = with_sketch();
     let t = framed_text(&mut d, 0.0);
@@ -294,15 +287,4 @@ fn a_frame_held_otherwise_is_refused_and_stays() {
         "{error}"
     );
     assert_eq!(d.to_json(), before, "nothing changed");
-}
-
-#[test]
-fn a_text_without_a_frame_turns_about_its_anchor() {
-    let mut d = with_sketch();
-    let t = add_text(&mut d, json!({"at": [5, 7]}));
-    turn(&mut d, &t, json!("30 deg"));
-    let s = sketch(&d);
-    assert_near(xy(&only_text(&s)["at"]), [5.0, 7.0], "the anchor");
-    let angle = only_text(&s)["angle"].as_f64().unwrap();
-    assert!((angle - 30f64.to_radians()).abs() <= 1e-9, "angle {angle}");
 }

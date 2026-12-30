@@ -67,6 +67,7 @@
 #include "FormulaEditor.hpp"
 #include "LengthUnits.hpp"
 #include "ParameterUnits.hpp"
+#include "PanelIcons.hpp"
 #include "PanelTree.hpp"
 #include "Theme.hpp"
 #include "ValueStep.hpp"
@@ -124,8 +125,8 @@ public:
 // "fx" in the field's text colour, for the button in the field.
 QIcon fxIcon(const QWidget& field) {
   const qreal ratio = std::max<qreal>(1.0, field.devicePixelRatioF());
-  // An icon: at Icon size (mitcad#1556).
-  const int side = uiIconSize(16);
+  // An icon: at Icon size (mitcad#1556), in a command's panel at its own.
+  const int side = iconSizeIn(&field, 16);
   QPixmap pixmap(QSize(side, side) * ratio);
   pixmap.setDevicePixelRatio(ratio);
   pixmap.fill(Qt::transparent);
@@ -135,7 +136,7 @@ QIcon fxIcon(const QWidget& field) {
   QFont font = field.font();
   font.setItalic(true);
   font.setBold(true);
-  font.setPixelSize(uiIconSize(11));
+  font.setPixelSize(iconSizeIn(&field, 11));
   painter.setFont(font);
   QColor color = field.palette().color(QPalette::Text);
   color.setAlphaF(0.7f);

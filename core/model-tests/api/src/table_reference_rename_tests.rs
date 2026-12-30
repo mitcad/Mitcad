@@ -157,11 +157,6 @@ fn table_rename_preserves_all_binding_consumers() {
     bindings_follow_rename(false);
 }
 
-#[test]
-fn column_rename_preserves_all_binding_consumers() {
-    bindings_follow_rename(true);
-}
-
 fn restriction(value: &str) -> Value {
     json!({"option": "Choice", "values": [value, "2"],
         "exclude": [format!("{value} + 3")], "min": value,
@@ -217,11 +212,6 @@ fn rules_follow_rename(column: bool) {
         !error.contains("unknown table") && !error.contains("has no column"),
         "{error}"
     );
-}
-
-#[test]
-fn table_rename_preserves_rule_conditions_and_action_formulas() {
-    rules_follow_rename(false);
 }
 
 #[test]

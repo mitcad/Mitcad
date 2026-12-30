@@ -3,12 +3,11 @@
 # check-all sources: app/files core/sketch/src/point_file.rs core/sketch/src/point_fit.rs core/model-api/src/sketch.rs
 # check-all sources: tools/ui-scripts/points.mitcad-ui
 # Insert Points (mitcad#2232) through the real UI, the shared input script
-# tools/ui-scripts/points.mitcad-ui (also run by
-# tools/ui-windows-points-test.ps1), on naca2412.dat written here from the
-# NACA 4-digit formula (a Selig file of 121 points, 5 decimals): Insert
-# Points on a new design finds the airfoil, inserts it on the XY plane as a
-# fitted spline closed by a line across its blunt trailing edge, and
-# Extrude makes a solid of the selected profile.
+# tools/ui-scripts/points.mitcad-ui, on naca2412.dat written here from the NACA
+# 4-digit formula (a Selig file of 121 points, 5 decimals): Insert Points on a
+# new design finds the airfoil, inserts it on the XY plane as a fitted spline
+# closed by a line across its blunt trailing edge, and Extrude makes a solid of
+# the selected profile.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-points-test.sh
@@ -17,7 +16,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-points.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-points.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 

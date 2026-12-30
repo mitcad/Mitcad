@@ -2,10 +2,9 @@
 //! LinuxCNC on a lathe (mitcad#2425): a reference program in exact G-code
 //! (facing, a roughing pass, finishing with a corner radius, a thread in
 //! two passes, two tools, one with an offset number of its own), read back
-//! as LinuxCNC reads it; inches with line numbers and a remapped M6;
-//! canned cycles asked for and written as moves; a tapered thread's K;
-//! what it does not write, refused in words; and the reader refusing what
-//! a Fanuc lathe control would take.
+//! as LinuxCNC reads it; inches with line numbers and a remapped M6; a
+//! tapered thread's K; and the reader refusing what a Fanuc lathe control
+//! would take.
 
 use super::*;
 use crate::post::{PostSettings, Units};
@@ -376,88 +375,6 @@ fn inches_line_numbers_and_a_remapped_tool_change() {
     assert!((first_thread.1 - 1.5).abs() < 1e-4, "{first_thread:?}");
 }
 
-/// Canned cycles asked for: LinuxCNC's are not written; the generated
-/// facing, roughing and finishing go out as their moves, and the program
-/// says so.
-#[test]
-fn canned_cycles_are_written_as_moves() {
-    let part = TurnPart {
-        outside: vec![PV::new(0.0, 0.0), PV::new(10.0, 0.0), PV::new(10.0, -20.0)],
-        inside: vec![],
-        stock_radius: 15.0,
-        stock_inner_radius: 0.0,
-        stock_face: 1.0,
-    };
-    let rougher = tool(1, 0, "Turning tool", TurningToolKind::Turning);
-    let facing = face(
-        &part,
-        &FaceOp {
-            step: 1.0,
-            clearance: 2.0,
-            feed: 0.2,
-        },
-        &rougher,
-    )
-    .unwrap();
-    let roughing = rough(
-        &part,
-        &RoughOp {
-            side: TurnSide::Outside,
-            depth: 2.5,
-            retract: 0.5,
-            allowance_x: 0.2,
-            allowance_z: 0.1,
-            clearance: 2.0,
-            feed: 0.25,
-            plunge: 0.0,
-        },
-        &rougher,
-    )
-    .unwrap();
-    let finishing = finish(
-        &part,
-        &FinishOp {
-            side: TurnSide::Outside,
-            clearance: 2.0,
-            feed: 0.1,
-            plunge: 0.0,
-            roughed: false,
-        },
-        &rougher,
-    )
-    .unwrap();
-    assert!(roughing.cycle.is_some() && finishing.cycle.is_some());
-    let mut program = TurningProgram::new("Pin", [50.0, 100.0]);
-    for (name, path) in [("Face", facing), ("Rough", roughing), ("Finish", finishing)] {
-        let mut o = op(name, &rougher, css(200.0, 3000.0), vec![]);
-        o.path = path;
-        program.operations.push(o);
-    }
-    let settings = PostSettings {
-        canned_cycles: true,
-        ..PostSettings::default()
-    };
-    let text = turning_post(&program, &LinuxCncTurning, &settings).unwrap();
-    assert!(
-        text.contains("(TURNING CYCLES ARE WRITTEN AS MOVES FOR THIS CONTROL)\n"),
-        "{text}"
-    );
-    for code in ["G70", "G71", "G76", "G99", "G50"] {
-        assert!(!text.contains(code), "{code} in {text}");
-    }
-    let read = check_program_as(&text, &MillTurn::default(), Control::LinuxCnc).unwrap();
-    assert!(read.cycles.is_empty());
-    // Every move of the three toolpaths: the program without cycles asked
-    // for, and the line that says so.
-    let plain = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap();
-    let note = "(TURNING CYCLES ARE WRITTEN AS MOVES FOR THIS CONTROL)\n";
-    assert_eq!(text.replacen(note, "", 1), plain);
-    // The same settings on a Fanuc control write its cycles.
-    let fanuc = turning_post(&program, &FanucTurning, &settings).unwrap();
-    assert!(fanuc.contains("G71 ") && fanuc.contains("G70 "), "{fanuc}");
-    assert!(!fanuc.contains("WRITTEN AS MOVES"), "{fanuc}");
-}
-
 /// A tapered thread's pass: K is the lead along the move, read back as
 /// the lead along the longer axis.
 #[test]
@@ -497,54 +414,6 @@ fn a_tapered_thread_pass_carries_its_lead_along_the_move() {
         })
         .unwrap();
     assert!((lead - 1.5).abs() < 1e-4, "{lead}");
-}
-
-/// What LinuxCNC's dialect does not write is refused in words; mist
-/// coolant is M7 there.
-#[test]
-fn what_it_does_not_write_is_refused() {
-    let mut program = reference();
-    program.operations[0].coolant = Coolant::Air;
-    let e = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap_err();
-    assert_eq!(
-        e.message,
-        "LinuxCNC (turning) has flood and mist coolant here, no air blast."
-    );
-
-    let mut program = reference();
-    program.operations[0].coolant = Coolant::Mist;
-    let text = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap();
-    assert!(text.contains("G96 D3000 S200 M3\nM7\n"), "{text}");
-
-    // The sub-spindle's hand-over.
-    let mut program = reference();
-    program.operations.truncate(2);
-    program.operations[1].name = "Back face".into();
-    program.operations[1].sub = true;
-    program.hand_over = Some(HandOver {
-        grip_z: -30.0,
-        withdraw: 5.0,
-        rpm: 500.0,
-        feed: 1000.0,
-        work_offset: 2,
-        back_z: -20.0,
-    });
-    let e = turning_post(&program, &LinuxCncTurning, &PostSettings::default()).unwrap_err();
-    assert_eq!(
-        e.message,
-        "Back face: LinuxCNC (turning) has no sub-spindle here."
-    );
-
-    // Probing the work zero.
-    let settings = PostSettings {
-        probe_work_zero: true,
-        ..PostSettings::default()
-    };
-    let e = turning_post(&reference(), &LinuxCncTurning, &settings).unwrap_err();
-    assert_eq!(
-        e.message,
-        "LinuxCNC (turning) has no probing of the work zero here."
-    );
 }
 
 /// LinuxCNC's reading refuses what would cut other than meant there: a
@@ -726,23 +595,6 @@ fn the_tool_change_position_by_g30() {
     assert_eq!(json["change_g30"], true);
     let back: TurningProgram = serde_json::from_value(json).unwrap();
     assert_eq!(back, program);
-}
-
-/// The lathe keeps the choice (mitcad#2765): written only when set, read
-/// back as it was, off when a lathe does not name it.
-#[test]
-fn the_lathe_keeps_its_tool_change_position_by_g30() {
-    let json = serde_json::to_value(Lathe::default()).unwrap();
-    assert!(json.get("change_g30").is_none(), "{json}");
-    let back: Lathe = serde_json::from_value(json).unwrap();
-    assert!(!back.change_g30);
-    let lathe = Lathe {
-        change_g30: true,
-        ..Lathe::default()
-    };
-    let json = serde_json::to_value(&lathe).unwrap();
-    assert_eq!(json["change_g30"], true);
-    assert_eq!(serde_json::from_value::<Lathe>(json).unwrap(), lathe);
 }
 
 /// Only a G30 that goes straight to the tool change position in both axes

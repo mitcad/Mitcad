@@ -1,0 +1,280 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+BRepOffset_MakeOffset, sharp joins: a round bore across a corner of three planes,
+thinner than twice an offset outside, and such a boss inside, go (mitcad#7801).
+
+A box 40 x 40 x 20 with a bore of radius 2.4 along the diagonal of a corner, 2.5
+outside, was not done. The offset turns the bore's wall over, so nothing of it is
+left and the right result is the box's offset, 45 x 45 x 25. DropTurnedOverRounds
+(patch 7576) leaves such a round out only where every face beside it closes
+without it, and ClosesWithoutFaces took a gap in a face's wire only where the
+edges on both its sides lie between the same two faces: a round across an edge. At
+a corner they lie between the face and one of the two others each.
+
+ClosesWithoutFaces takes such a gap too where the round stands across a corner
+(MeetsInCorner, new):
+
+- the face and the two beyond the gap's edges are planes that meet in one point
+  (IntAna_Int3Pln): so do their offsets, and the sections of those two by two;
+- that point lies within the round (IsPointWithinRound, taken out of
+  LiesWithinRound), within the tolerance of the round's edges: the three edges run
+  on to it through what the round took or covers;
+- the three edges follow each other round the round: past the gap in the second
+  face lies the crease of the two others, past the one in the third the first edge
+  again (EdgePastDropped, new). No fourth face lies between them.
+
+The rest was there: with the round left out, the edges on both sides of the gap
+are neighbours in each face, and their images are cut where they cross.
+
+Not covered, and not done as before: a corner of more than three faces, and one
+with a face that is not flat. A hole through such a boss into the body still bounds
+the offset, which is not done (ReachesFaceWithin, patch 7576).
+
+After 7576 and 7700.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7801.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index 239e9c29..76adca52 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -107,6 +107,7 @@
+ #include <gp_Cone.hxx>
+ #include <gp_Pnt.hxx>
+ #include <GProp_GProps.hxx>
++#include <IntAna_Int3Pln.hxx>
+ #include <IntTools_FClass2d.hxx>
+ #include <OSD_Environment.hxx>
+ #include <Precision.hxx>
+@@ -8445,6 +8446,22 @@ static bool TurnedOverRound(const TopoDS_Face&         theF,
+   return true;
+ }
+ 
++//=======================================================================
++// function : IsPointWithinRound
++// purpose  : (mitcad#7576) Whether theP lies within theTol inside the
++//            cylinder or the sphere theRound (the cylinder without its ends).
++//=======================================================================
++static bool IsPointWithinRound(const gp_Pnt& theP, const occ::handle<Geom_Surface>& theRound, const double theTol)
++{
++  const occ::handle<Geom_CylindricalSurface> aCyl = occ::down_cast<Geom_CylindricalSurface>(theRound);
++  if (!aCyl.IsNull())
++  {
++    return gp_Lin(aCyl->Axis()).Distance(theP) <= aCyl->Radius() + theTol;
++  }
++  const occ::handle<Geom_SphericalSurface> aSph = occ::down_cast<Geom_SphericalSurface>(theRound);
++  return !aSph.IsNull() && aSph->Location().Distance(theP) <= aSph->Radius() + theTol;
++}
++
+ //=======================================================================
+ // function : LiesWithinRound
+ // purpose  : (mitcad#7576) Whether theF lies within theTol inside the
+@@ -8456,16 +8473,7 @@ static bool TurnedOverRound(const TopoDS_Face&         theF,
+ //=======================================================================
+ static bool LiesWithinRound(const TopoDS_Face& theF, const occ::handle<Geom_Surface>& theRound, const double theTol)
+ {
+-  const occ::handle<Geom_CylindricalSurface> aCyl = occ::down_cast<Geom_CylindricalSurface>(theRound);
+-  const occ::handle<Geom_SphericalSurface>   aSph = occ::down_cast<Geom_SphericalSurface>(theRound);
+-  if (aCyl.IsNull() && aSph.IsNull())
+-  {
+-    return false;
+-  }
+-  const auto isInside = [&](const gp_Pnt& theP) {
+-    return !aCyl.IsNull() ? gp_Lin(aCyl->Axis()).Distance(theP) <= aCyl->Radius() + theTol
+-                          : aSph->Location().Distance(theP) <= aSph->Radius() + theTol;
+-  };
++  const auto    isInside  = [&](const gp_Pnt& theP) { return IsPointWithinRound(theP, theRound, theTol); };
+   constexpr int aNbOnEdge = 64;
+   for (TopExp_Explorer aExp(theF, TopAbs_EDGE); aExp.More(); aExp.Next())
+   {
+@@ -8548,6 +8556,130 @@ static TopoDS_Shape FaceBeyondVanished(const TopoDS_Face&
+   return TopoDS_Shape();
+ }
+ 
++//=======================================================================
++// function : EdgePastDropped
++// purpose  : (mitcad#7801) From the edge theE of theF and its vertex theV, at
++//            which the edges to the faces theDropped begin: past those, to the
++//            next edge of the same wire (theE) and its vertex there (theV).
++//            False where none of them begins at theV.
++//=======================================================================
++static bool EdgePastDropped(const TopoDS_Face&                                            theF,
++                            const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theDropped,
++                            const BRepOffset_Analyse&                                     theAnalyse,
++                            TopoDS_Edge&                                                  theE,
++                            TopoDS_Vertex&                                                theV)
++{
++  const TopoDS_Face aF = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
++  for (TopoDS_Iterator itW(aF); itW.More(); itW.Next())
++  {
++    if (itW.Value().ShapeType() != TopAbs_WIRE)
++    {
++      continue;
++    }
++    NCollection_Sequence<TopoDS_Edge> anEdges;
++    NCollection_Sequence<bool>        isDropped;
++    int                               aFrom = 0;
++    for (BRepTools_WireExplorer aExp(TopoDS::Wire(itW.Value()), aF); aExp.More(); aExp.Next())
++    {
++      const TopoDS_Shape aNext = OtherFace(theAnalyse, aExp.Current(), theF);
++      anEdges.Append(aExp.Current());
++      isDropped.Append(!aNext.IsNull() && theDropped.Contains(aNext));
++      if (aExp.Current().IsSame(theE))
++      {
++        aFrom = anEdges.Length();
++      }
++    }
++    if (aFrom == 0 || isDropped(aFrom))
++    {
++      continue;
++    }
++    const int aNb = anEdges.Length();
++    for (const int aStep : {1, aNb - 1})
++    {
++      int           aLast = aFrom, aTo = (aFrom - 1 + aStep) % aNb + 1;
++      TopoDS_Vertex aV;
++      if (!isDropped(aTo) || !TopExp::CommonVertex(anEdges(aFrom), anEdges(aTo), aV) || !aV.IsSame(theV))
++      {
++        continue;
++      }
++      while (isDropped(aTo))
++      {
++        aLast = aTo;
++        aTo   = (aTo - 1 + aStep) % aNb + 1;
++      }
++      if (!TopExp::CommonVertex(anEdges(aLast), anEdges(aTo), aV))
++      {
++        return false;
++      }
++      theE = anEdges(aTo);
++      theV = aV;
++      return true;
++    }
++  }
++  return false;
++}
++
++//=======================================================================
++// function : MeetsInCorner
++// purpose  : (mitcad#7801) Whether the faces theDropped stand across a corner
++//            of three planes: theF and the faces theBeyond past its edges
++//            theSide on both sides of a run along them. The offsets of three
++//            planes meet in one point, and so do their sections two by two: it
++//            ends the images of the three edges. Only where the planes' own
++//            corner lies within one of the rounds dropped (theRounds), so that
++//            the edges run on to it through the round, and where the three
++//            edges lie round the run one after the other, no fourth face
++//            between them.
++//=======================================================================
++static bool MeetsInCorner(
++  const TopoDS_Face&                                                                                  theF,
++  const TopoDS_Edge                                                                                   theSide[2],
++  const TopoDS_Vertex                                                                                 theAt[2],
++  const TopoDS_Shape                                                                                  theBeyond[2],
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                                       theDropped,
++  const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher>& theRounds,
++  const BRepOffset_Analyse&                                                                           theAnalyse,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                                       theVanished,
++  const NCollection_List<TopoDS_Shape>&                                                               theAcross)
++{
++  const TopoDS_Face aFaces[3] = {theF, TopoDS::Face(theBeyond[0]), TopoDS::Face(theBeyond[1])};
++  gp_Pln            aPlanes[3];
++  for (int k = 0; k < 3; ++k)
++  {
++    const BRepAdaptor_Surface aS(aFaces[k], false);
++    if (aS.GetType() != GeomAbs_Plane)
++    {
++      return false;
++    }
++    aPlanes[k] = aS.Plane();
++  }
++  const IntAna_Int3Pln aCorner(aPlanes[0], aPlanes[1], aPlanes[2]);
++  if (!aCorner.IsDone() || aCorner.IsEmpty())
++  {
++    return false;
++  }
++  bool isWithin = false;
++  for (int i = 1; i <= theRounds.Extent() && !isWithin; ++i)
++  {
++    const TopoDS_Shape& aT = theRounds.FindKey(i);
++    isWithin               = theDropped.Contains(aT)
++               && IsPointWithinRound(aCorner.Value(),
++                                     theRounds(i),
++                                     std::max(Precision::Confusion(), BRep_Tool::MaxTolerance(aT, TopAbs_EDGE)));
++  }
++  if (!isWithin)
++  {
++    return false;
++  }
++  // from the one edge of theF round the run to its other one: past the second
++  // face to the crease of the two others, and past the first
++  TopoDS_Edge   aE = theSide[1];
++  TopoDS_Vertex aV = theAt[1];
++  return EdgePastDropped(aFaces[2], theDropped, theAnalyse, aE, aV)
++         && aFaces[1].IsSame(FaceBeyondVanished(aFaces[2], aE, theAnalyse, theVanished, theAcross))
++         && EdgePastDropped(aFaces[1], theDropped, theAnalyse, aE, aV) && aE.IsSame(theSide[0]) && aV.IsSame(theAt[0]);
++}
++
+ //=======================================================================
+ // function : ClosesWithoutFaces
+ // purpose  : (mitcad#7576) Whether the offset of theF closes when the faces
+@@ -8555,13 +8687,17 @@ static TopoDS_Shape FaceBeyondVanished(const TopoDS_Face&
+ //            them (the hole a boss leaves in the face it stands on), but not
+ //            the outer one; of another wire, the edges on both sides of each
+ //            run along them lie between theF and one and the same face, the
+-//            crease the boss stands across, whose offset is one with the run.
++//            crease the boss stands across, whose offset is one with the run,
++//            or (mitcad#7801) theF and two others with a corner there
++//            (MeetsInCorner; theRounds holds the rounds among theDropped).
+ //=======================================================================
+-static bool ClosesWithoutFaces(const TopoDS_Face&                                            theF,
+-                               const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theDropped,
+-                               const BRepOffset_Analyse&                                     theAnalyse,
+-                               const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>& theVanished,
+-                               const NCollection_List<TopoDS_Shape>&                         theAcross)
++static bool ClosesWithoutFaces(
++  const TopoDS_Face&                                                                                  theF,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                                       theDropped,
++  const NCollection_IndexedDataMap<TopoDS_Shape, occ::handle<Geom_Surface>, TopTools_ShapeMapHasher>& theRounds,
++  const BRepOffset_Analyse&                                                                           theAnalyse,
++  const NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>&                                       theVanished,
++  const NCollection_List<TopoDS_Shape>&                                                               theAcross)
+ {
+   const TopoDS_Face aF     = TopoDS::Face(theF.Oriented(TopAbs_FORWARD));
+   const TopoDS_Wire anOuter = BRepTools::OuterWire(aF);
+@@ -8640,7 +8776,22 @@ static bool ClosesWithoutFaces(const TopoDS_Face&
+       }
+       if (!aBeyond[0].IsSame(aBeyond[1]))
+       {
+-        return false;
++        const TopoDS_Edge aSides[2] = {anEdges(aPrev), anEdges(aNext)};
++        TopoDS_Vertex     anAt[2];
++        if (!TopExp::CommonVertex(aSides[0], anEdges(i), anAt[0])
++            || !TopExp::CommonVertex(aSides[1], anEdges(aNext == 1 ? aNb : aNext - 1), anAt[1])
++            || !MeetsInCorner(theF,
++                              aSides,
++                              anAt,
++                              aBeyond,
++                              theDropped,
++                              theRounds,
++                              theAnalyse,
++                              theVanished,
++                              theAcross))
++        {
++          return false;
++        }
+       }
+     }
+   }
+@@ -8829,7 +8980,8 @@ static void DropTurnedOverRounds(
+     isToGo = isToGo && !aBeside.IsEmpty();
+     for (int k = 1; k <= aBeside.Extent() && isToGo; ++k)
+     {
+-      isToGo = ClosesWithoutFaces(TopoDS::Face(aBeside(k)), aDropped, theAnalyse, theVanished, aLeft);
++      isToGo =
++        ClosesWithoutFaces(TopoDS::Face(aBeside(k)), aDropped, aTurned, theAnalyse, theVanished, aLeft);
+     }
+     if (!isToGo)
+     {

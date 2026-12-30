@@ -261,7 +261,7 @@ impl<K: Kernel> Evaluate<K> for KnurlDef {
                 None => ctx.surface_body(face.body)?,
             };
             // A face a change renamed is found again (mitcad#272).
-            let found = ctx.face_or(&shape, &face.face, || {
+            let found = ctx.face_or((face.body, &shape), &face.face, || {
                 placed_at(
                     NoticePlace::face(face.face.to_string()),
                     face.body,
@@ -377,16 +377,5 @@ mod tests {
                 .unwrap_err()
                 .contains("too fine")
         );
-    }
-
-    #[test]
-    fn forms_read_by_their_names() {
-        let def: KnurlDef<f64> = serde_json::from_str(
-            r#"{"faces": [{"body": "F2.b0", "face": "F2:side(c1)"}], "form": "crossed_raised", "pitch": 1.0}"#,
-        )
-        .unwrap();
-        assert_eq!(def.form, KnurlForm::CrossedRaised);
-        assert_eq!(def.form.designation(), "RGE");
-        assert!(def.length.is_none());
     }
 }

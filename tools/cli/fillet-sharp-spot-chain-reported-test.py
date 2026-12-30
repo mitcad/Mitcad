@@ -38,9 +38,30 @@ asks the fillet's feature:
 
 On the simplified design (two intersecting cylinders, the reporter's third
 file) the curve where the two cylinders meet (TUBES: the edges between
-their faces) is rounded with 1 and 3 mm too, built (a valid solid with
-the rounding's faces, the volume it adds TUBES_ADDED's) or refused in words
-as above.
+their faces) is rounded with 1 and 3 mm too, and must be built (a valid
+solid with the rounding's faces, the volume it adds TUBES_ADDED's,
+mitcad#5696). The end tube's flat end has pieces of the same kind as the
+cleaned design's (below), which Fillet sews the same way. Two edges of the
+curve, 1.35 and 1.39 mm long, are then the end tube's rim, which the other
+tube passes 0.0005 to 0.0065 mm outside, at 1 to 2.7 degrees. The line
+where the two surfaces meet lies 0.13 to 0.30 mm beyond the rim there, so
+a rounding's contact on the end tube would lie off that face all along
+those edges. The geometry kernel's rounding vanishes along such edges
+(port patch 5696): the contour leaves them out and ends in points at their
+ends. Before mitcad#5696 both radii were refused in words: the walk failed
+on the rim's edges. A case of the curve that is not built, or built
+with another volume than TUBES_ADDED's, is run again with the fillet's
+tries, trace and dumps (diagnose): Fillet reports its first try's error,
+not that of its try on the sewn body, so that run prints each try's
+outcome, keeps each kernel build as a `.brep` with a DRAW script, to run
+in the OCCT lab, and exports the body after the fillet as `result.brep`
+beside them. (In the OCCT lab the geometry kernel's rounding of the sewn
+body adds 0.5485 and 4.9208 mm3, the difference of the two bodies' volumes
+and the material added measured as a body of its own alike. The bundle
+checks of 29.12.2026 gave 0.0853 mm3 less at both radii: the sewing left
+the two narrow pieces' places closed only within the sewn edges'
+tolerance, and the volume integrated over the faces missed their share.
+Fillet now puts the pieces back there, mitcad#5696.)
 
 On the cleaned design (BUILT) the chain must be built at 1 and 3 mm
 (mitcad#5695): status ok or warning, the body still a valid solid
@@ -85,13 +106,15 @@ DESIGNS = {"first": ("304b9caa", "the first design", (1.0, 3.0)),
            "simplified": ("edc5c150", "the simplified design", (1.0, 3.0))}
 # The chain's roundings that must be built: (design, radius) to the body's
 # volume (mm3) and faces after it. The first design and the simplified one
-# (mitcad#5595), before: 58430.2277 mm3 and 22 faces, 74175.9520 and 16. The
+# (mitcad#5595), before: 58430.8931 mm3 and 22 faces, 74175.9520 and 16 (the
+# first 58430.2277, and 58432.6902 and 58452.3918 after the roundings, while
+# its joint lost a bulge of the ball beside the loft, mitcad#7243). The
 # cleaned design (mitcad#5695), before: 64656.7383 mm3 and 16 faces (14 with
 # its narrow pieces sewn); the geometry kernel's rounding alone gives 20
 # faces at both radii, the fillet's result 18, two of its faces joined with
 # their neighbours (the volume the same).
-BUILT = {("304b9caa", 1.0): (58432.6902, 37),
-         ("304b9caa", 3.0): (58452.3918, 37),
+BUILT = {("304b9caa", 1.0): (58433.3109, 37),
+         ("304b9caa", 3.0): (58452.8003, 37),
          ("0274fbc8", 1.0): (64659.3420, 18),
          ("0274fbc8", 3.0): (64680.0713, 18),
          ("edc5c150", 1.0): (74176.4768, 20),
@@ -173,15 +196,56 @@ def rounding(edges, radius):
             {"cmd": "undo"}]
 
 
-def rounded(case, answers, edges, radius, before, expected=None, added=None):
+def diagnose(cli, work, design, case, edges, radius):
+    """The fillet of `edges` with `radius` (one that was to be built and was
+    not, or was built with another volume) run again with the fillet's
+    tries (MITCAD_DRESSUP_TRIES), trace (MITCAD_DRESSUP_TRACE) and dumps
+    (MITCAD_DRESSUP_DUMP: the body before the fillet;
+    MITCAD_DRESSUP_DUMP_BUILDS: every kernel build, each as a `.brep` with
+    a DRAW script that builds it with `mitcadblend`) into the work folder's
+    `dump-<case>/`, the body after it exported there as `result.brep`, the
+    run's standard error kept there as `trace.txt`. Prints the lines it
+    found (mitcad#5696)."""
+    dump = os.path.join(work, "dump-" + case.replace(" ", "-"))
+    os.makedirs(dump, exist_ok=True)
+    result = os.path.join(dump, "result.brep")
+    # (An older run's file does not pass for this one's.)
+    with open(result, "wb"):
+        pass
+    said = []
+    run(cli, work, case.replace(" ", "-") + "-diagnosis", design,
+        rounding(edges, radius)[:1] + [{"cmd": "export", "path": result, "bodies": [BODY]}],
+        env={"MITCAD_DRESSUP_DUMP": dump, "MITCAD_DRESSUP_DUMP_BUILDS": "0.001",
+             "MITCAD_DRESSUP_TRIES": "1", "MITCAD_DRESSUP_TRACE": "1"}, said=said)
+    print(f"     {case}: the body after the fillet: {result}"
+          f"{'' if os.path.getsize(result) > 0 else ' (not written)'}")
+    log = os.path.join(dump, "trace.txt")
+    with open(log, "w", encoding="utf-8") as f:
+        f.write("".join(said))
+    lines = "".join(said).splitlines()
+    for prefix, most in (("dressup-tries:", 200), ("dressup-trace:", 150), ("dressup-dump:", 80)):
+        found = [line for line in lines if line.startswith(prefix)]
+        print(f"     {case}: {len(found)} {prefix} lines (all in {log})")
+        for line in found[:most]:
+            print(f"       {line[:500]}")
+
+
+def rounded(case, answers, edges, radius, before, expected=None, added=None, refused=None):
     """The fillet of `edges` with `radius` from the `answers` of its steps
     (`rounding`); with `expected` (BODY's volume and faces after it,
     BUILT's) it must be built (mitcad#5595), `before` BODY's volume and
-    faces before it; with `added` the volume it adds where it is built."""
+    faces before it; with `added` it must be built too and add that volume
+    (mitcad#5696), `refused` called before the test fails where it is
+    not or adds another volume."""
     _, feature, bodies, checked, _ = answers
     check(isinstance(feature, dict), f"{case}: the feature query gave {feature!r}")
     status = feature.get("status")
     errors = [n for n in feature.get("notices") or [] if n.get("level") == "error"]
+    if added is not None and status not in ("ok", "warning"):
+        if refused is not None:
+            refused()
+        fail(f"{case}: the rounding of the curve is not built ({status}): "
+             f"{[e.get('message') for e in errors] or feature}")
     if expected is not None:
         check(status in ("ok", "warning"),
               f"{case}: the rounding of the chain is not built ({status}): "
@@ -203,6 +267,8 @@ def rounded(case, answers, edges, radius, before, expected=None, added=None):
         check(valid, f"{case}: {BODY} is not a valid solid after the rounding: {body}")
         check(faces > faces0, f"{case}: {BODY} has {faces} faces after the rounding, {faces0} before: none is its own")
         within = max(VOLUME_TOLERANCE, TUBES_WITHIN * added)
+        if abs(volume - volume0 - added) > within and refused is not None:
+            refused()
         check(abs(volume - volume0 - added) <= within,
               f"{case}: the rounding adds {volume - volume0:.4f} mm3 to {volume0:.4f}, not {added:.4f} "
               f"(within {within:.3f})")
@@ -259,7 +325,9 @@ def main():
     answers = run(args.cli, work, f"{label} rounded".replace(" ", "-"), design, steps, answers=True)[2]
     each = len(steps) // len(cases)
     for k, (case, picked, radius, expected, added) in enumerate(cases):
-        rounded(case, answers[k * each:(k + 1) * each], picked, radius, before, expected, added)
+        rounded(case, answers[k * each:(k + 1) * each], picked, radius, before, expected, added,
+                lambda case=case, picked=picked, radius=radius: diagnose(args.cli, work, design, case, picked,
+                                                                         radius))
     return 0
 
 

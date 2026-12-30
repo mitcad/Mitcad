@@ -1,0 +1,185 @@
+# SPDX-License-Identifier: MIT
+# Beech with its physical values and its own grain (mitcad#7578) through the
+# real UI, on wood-beech.json (three boards 800 x 240 x 20 mm: Body1 F1.b0
+# without a material, Body2 F2.b0 of steel, Body3 F3.b0 in the beech's colour
+# without its texture), texture sources on the internet off. Run by
+# tools/ui-wood-beech-test.sh, which measures the pictures, and opens the
+# saved design again with wood-beech-reopen.mitcad-ui.
+#   1. The Material tool on Body1: its picker finds the beech of the dataset;
+#      OK makes it in the design and gives it to the board in one undo step.
+#      The mass is its volume (3840 cm³) times 0.71 g/cm³; the board shows
+#      the beech's texture along its longer side.
+#   2. The Appearance tool on Body2: Wood - Beech alone, along the longer
+#      side; the board stays steel, 30.144 kg.
+#   3. Its Grain Along an Edge or Axis with a 240 mm edge: along y; Undo
+#      takes it back, Redo brings it again.
+#   4. Pictures of the shaded and the rendered view from above.
+#   5. The Materials window: its search finds one beech in the dataset, with
+#      its density, Young's modulus and source; made in My library, there
+#      Wood - Beech (2) beside the design's own.
+expect-ever 'View area'
+wait-idle
+focus-main
+key F6
+wait-idle
+capture-undo-depth start
+
+# 1. The material, from the Material tool's picker.
+mark
+click-logged '^Browser Root/Bodies/Body1 at '
+expect-log '^Browser selected: Root/Bodies/Body1$'
+command solid.material
+wait-idle
+mark
+click-logged '^Panel [^ ]+ input material at '
+expect-log '^Material picker opened: [0-9]+ entries, current '
+focus-dialog '^Material Picker$'
+type 'beech'
+expect-log '^Material picker search: beech, first Wood - Beech$'
+wait-idle
+mark
+key Return
+expect-log '^Material picker chose: Wood - Beech$'
+focus-main
+wait-idle
+mark
+key Return
+# One entry of two lines in the log: no $ after the first.
+expect-log '^Material tool: Wood - Beech/Wood - Beech to 1 bodies'
+expect-log 'Material wood/beech set for 1 body'
+wait-idle 60
+expect-undo-depth ${start} 1
+expect-model-text '{"query":"properties","bodies":["F1.b0"]}' 'bodies.0.density' '^0[.]7(1|09999)'
+expect-model-text '{"query":"properties","bodies":["F1.b0"]}' 'bodies.0.mass' '^2[.]726(4|39999)'
+wait-log '^View textured body F1\.b0: 1 textured looks, grain offset ' 30
+expect-no-log '^View textured body F1\.b0: grain along '
+
+# 2. The look alone on the steel board.
+expect-model-text '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.mass' '^30[.]14(4|39999)'
+mark
+click-logged '^Browser Root/Bodies/Body2 at '
+expect-log '^Browser selected: Root/Bodies/Body2$'
+command solid.appearance
+wait-idle
+mark
+click-logged '^Panel Appearance input value at '
+expect-log '^Appearance picker opened: '
+focus-dialog '^Appearance Picker$'
+type 'beech'
+expect-log '^Appearance picker search: beech, first Wood - Beech$'
+key Return
+expect-log '^Appearance picker chose: Wood - Beech$'
+focus-main
+wait-idle
+expect-choice-text grain '^Along the Longer Side$'
+mark
+key Return
+wait-log 'Appearance wood_beech for 1 body[(]ies[)]' 30
+wait-idle 60
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"bodies"}' '1.appearance' '^wood_beech$'
+expect-model-text '{"query":"bodies"}' '1.grain' '^null$'
+expect-model-text '{"query":"properties","bodies":["F2.b0"]}' 'bodies.0.mass' '^30[.]14(4|39999)'
+wait-log '^View textured body F2\.b0: 1 textured looks, grain offset ' 30
+
+# 3. Its grain along the board's 240 mm edge: its top's edge at x 0.
+mark
+command solid.appearance
+wait-idle
+click-pick 'body F2[.]b0/ at '
+wait-log '^Appearance Bodies: 1 body'
+expect-choice-text grain '^Along the Longer Side$'
+qt-choice input_grain 'Along an Edge or Axis'
+wait-idle
+click-logged '^Panel Appearance input grain_direction at '
+wait-idle
+click-pick 'edge F2[.]b0/E[{](?=[^ ]*F2:side3[|}])(?=[^ ]*F2:top[|}])[^ |]*[|][^ |]*[}] at '
+wait-log '^Appearance Grain Direction: 1 '
+key Return
+wait-log '\nAppearance tool: grain line for 1 body[(]ies[)]$' 30
+wait-idle 60
+expect-undo-depth ${start} 3
+expect-model-text '{"query":"bodies"}' '1.grain' '^\[0,-?1,0\]$'
+wait-log '^View textured body F2\.b0: grain along -?0\.000 -?1\.000 -?0\.000$' 30
+command edit.undo
+wait-idle 60
+expect-undo-depth ${start} 2
+expect-model-text '{"query":"bodies"}' '1.grain' '^null$'
+command edit.redo
+wait-idle 60
+expect-undo-depth ${start} 3
+expect-model-text '{"query":"bodies"}' '1.grain' '^\[0,-?1,0\]$'
+
+# 4. From above, orthographic, no layout grid in the pictures; the rendered
+# one once its samples are done and no new frame comes.
+key Escape
+command view.grid
+expect-command-checked view.grid false
+command view.orthographic
+wait-idle
+mark
+command view.top
+wait-log '^Camera direction 0 0 -1 ' 30
+wait-idle
+command view.fit
+wait-idle
+expect-ever '^Body F1\.b0 at '
+expect-ever '^Body F2\.b0 at '
+expect-ever '^Body F3\.b0 at '
+sleep 500
+screenshot-view '${MITCAD_TEST_PICTURES}/beech-shaded.png'
+mark
+command view.rendered
+wait-log '^Render worker ready: Cycles' 60
+wait-log '^Render body F1\.b0: appearance wood_beech' 60
+wait-log '^Render body F2\.b0: appearance wood_beech' 60
+wait-log '^Render view [0-9]+: ${MITCAD_RENDER_SAMPLES} samples in ' 600
+sleep 1500
+mark
+sleep 1000
+expect-no-log '^Render frame view '
+screenshot-view '${MITCAD_TEST_PICTURES}/beech-rendered.png'
+mark
+command view.rendered
+wait-log '^Rendered view off' 10
+wait-idle
+
+# 5. The Materials window: the dataset's one beech, made in My library.
+command solid.materials
+focus-dialog '^Materials$'
+wait-idle
+mark
+focus-widget printManagerSearch
+type 'beech'
+expect-log '^Materials search in the dataset: beech, 1 found$'
+wait-idle
+mark
+# "1 in the Material Dataset…": the driver matches a label without its dots.
+button '^1 in the Material Dataset$'
+expect-log '^Material dataset opened: 1 materials$'
+focus-dialog '^Material Dataset$'
+wait-idle
+mark
+focus-widget materialDatasetList
+key Home
+expect-log '^Material dataset selected: Wood - Beech: Density: 0\.71\x{00A0}g/\x{2060}cm³ \| Young.s modulus: 14310\x{00A0}MPa \| '
+expect-log '^Material dataset selected: Wood - Beech: .*Source: The Wood Database, European beech \(Fagus sylvatica\)$'
+expect-log '^Material dataset picked: 1: Wood - Beech$'
+wait-idle
+mark
+key Return
+expect-log '^Materials dataset menu: .*My library'
+popup 'My library'
+expect-log '^Material created from the dataset: Wood - Beech \(wood/beech\) as .+ in user$'
+expect-log '^Materials from the dataset into user: 1 made, 0 skipped \(\) of Wood - Beech$'
+focus-dialog '^Materials$'
+wait-idle
+# Numbered: the design has its own Wood - Beech from step 1.
+expect-log '^Materials row: wood/.+ Wood - Beech \(2\) \(user\)$'
+button '^Close$'
+focus-main
+wait-idle
+mark
+key Ctrl+s
+wait-log '^Saved .*beech[.]mitcad' 30
+expect-never 'Recompute failed|Texture request|texture image is not drawn'

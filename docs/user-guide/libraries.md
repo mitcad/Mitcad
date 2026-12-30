@@ -127,9 +127,9 @@ components as pictures in the grid of the component picker (refer to
 [Component picker](#component-picker)). It has no tabs. Select a group
 in the tree on the left (**Favorites**, the components that you starred,
 is one of the groups), and select where the components come from in
-**Source**:
+**Source**, one of the [filters](#component-picker):
 
-- **All sources**: all of the components below
+- **All**: all of the components below
 - **Installed**: the components of the libraries that you have
 - **My own**: the components of your own libraries
 - **Community**: the components of the Community library of MitCad Cloud,
@@ -143,8 +143,8 @@ pictures. When you change its size, it keeps that size for the next time.
 
 To insert a component:
 
-1. Select a group on the left, or search by name, standard or tag
-   (`4762`, `washer`). The search runs when you pause typing, so
+1. Select a group on the left, or search by name, standard or size
+   (`M5x20`, `DIN 912`, `hinge`). The search runs when you pause typing, so
    typing stays quick also with many libraries; Return searches at once.
    You can also search for a supplier's article number.
 2. Select the version. The newest version is first.
@@ -161,7 +161,9 @@ window names that size and **Place Component** starts with it.
 
 MitCad shows the license and the attribution before you insert the component.
 The attribution names the library's homepage, or the web address you got
-the library from. It never shows a folder on your computer.
+the library from. It never shows a folder on your computer. If a component
+has no license, the details say so: its author has not said how it may be
+used, so ask before you share a design that contains it.
 
 The main button is **Insert**. While the library of the component, or the
 version that you selected, is not on this computer, the same button is
@@ -245,9 +247,8 @@ you click:
 You do not have to hit the hole itself. A click on the outer edge or the
 outside of a collar counts for its hole too, and a click on a pipe's end
 for its outside, its thread and its bore. The view highlights the place the
-component goes to. Before you click, the component turns to the end that
-fits as you move the pointer from one place to another. The panel says
-which end it took and why, for example `By its frame End B, into a hole:
+component goes to. The component moves there when you click, not while you
+move the pointer. The panel says which end it took and why, for example `By its frame End B, into a hole:
 its thread fits G 1` or `By its frame End A, onto a shaft: its diameter
 fits`.
 
@@ -286,7 +287,9 @@ material, stay as you chose them. The panel also says what chose the size:
 - **Threaded pipe ends** take the size of the hole's thread. In a hole
   without a thread they take the size whose thread the hole is drilled or
   bored for. A socket, an elbow or a cap that goes onto a pipe takes its
-  size from the pipe's end in the same way.
+  size from the pipe's end in the same way. An adapter from a thread to a
+  press end also takes the pipe of the same nominal size (DN), for example
+  the 28 mm pipe with a 1 inch thread. A pipe size that you chose stays.
 - **Press ends** and other ends without a thread that go onto a pipe or a
   shaft take the smallest size that goes on, with at most 0.5 mm to spare.
   The panel then shows `Size by the round end's diameter: 22`. The size of
@@ -341,9 +344,20 @@ does not fill up with them; placing by them and **Joint** still work.
 Check **Show Origins** in **Place Component** to show them, or later
 choose **In the View › Show Origins** (or **Hide Origins**) on the
 component's row in
-the browser. The setting is the component's own and is saved with the
-design; it is not **View › Show › Origins**, which shows or hides the
-origins of the whole design.
+the browser. The eye of a mount frame's row shows them too. In the 3D
+view, select a mount frame and press **V** to hide that one, or use
+**Hide** in its context menu to hide it or all the origins of its
+component. The setting is the component's own and is saved with the
+design, also in a project. A library component for which the design has
+no such setting has its origins hidden, also one that comes with a design
+that you link. It stays as it is when you change the component's size or other
+options, also when a change makes a new component for only one
+occurrence, and a library part that you put in the component's place with
+**Replace Component…** takes it. It is not **View › Show › Origins**,
+which shows or hides the origins of the whole design. In a design that
+you saved in a project with an earlier version of MitCad, the origins of
+library components can be hidden although you had shown them: show them
+again once.
 
 **Systems.** Grids of the same pitch can be made for different snaps.
 A grid frame's **System** in **Joint Origin** names its system (such as
@@ -498,9 +512,11 @@ come first in the table. The bills of materials have the articles in the column
 **Supplier part numbers** (also in CSV and PDF), for example
 `Würth 0084 6 10 (8.8 zinc-plated)`.
 
-The grid has its own **Supplier** filter (Alt+R) beside the search. It
+The grid has its own **Supplier** filter (Alt+R) in **Filters**. It
 hides the components that the supplier sells in no size. MitCad
-remembers it.
+remembers it. Its **Units** and **Standards** filters show metric or inch
+components, and those of your region's standards
+([Component picker](#component-picker)).
 
 #### Your region and shops
 
@@ -604,7 +620,7 @@ picture:
 
 - Select **Modeled Threads** in **Place Component** before you press
   **Place**. It is off at first. It shows only for a component that has a
-  thread.
+  thread. The preview shows the grooves as soon as MitCad has made them.
 - For a component that is in the design, select **Edit Options…** in its
   context menu, then **Modeled threads** and **OK**. This is one undo
   step. You can turn it off in the same way.
@@ -615,8 +631,10 @@ same size can be in one design with and without modeled threads: the bill
 of materials counts both as the same part.
 
 A thread gets the size, class, length and chamfers that the component gives
-it. If MitCad cannot model a thread in a size, that thread stays as rings,
-and a message says so. When you insert a **Copy**, the choice sets
+it. If MitCad cannot model a thread in a size, that thread stays as rings.
+A warning below **Modeled Threads** tells you before you place the
+component, and again when you select another size. You can place the
+component all the same. A message then says it too. When you insert a **Copy**, the choice sets
 *Modeled* in the copy's own thread features and holes. You can change them
 later as your own.
 
@@ -691,7 +709,9 @@ Options** when you select **OK**:
 - When the component has more than one occurrence, **Apply to** chooses
   **All N occurrences** (the component changes) or **Only this
   occurrence**: the occurrence that you opened Edit Options on then uses
-  a component with the new values, and the others stay as they are.
+  a component with the new values, and the others stay as they are. When
+  MitCad makes that component from a linked design file, its origins stay
+  hidden or shown as they were.
 - A field that the design keeps **per occurrence**, such as a label's
   text, changes only the occurrence that you opened Edit Options on. The
   panel names such fields under the form.
@@ -745,6 +765,12 @@ Libraries) shows the library components of this design with their versions and s
 2. Select **Show Changes** to list what changes
    (`M5x16: dk 8.5 mm -> 8.7 mm`).
 3. Select **Update**. MitCad applies the change as one undo step.
+
+Joints, sketches and dimensions on the component stay on their faces and
+edges, also when the new version or size moves them. If the new version or
+size does not have a face, a message tells you which joint or feature used
+it. The joint or feature stays, marked as broken, and the components stay
+where they are. Edit it and select another face.
 
 **Check for Newer Versions** first fetches the libraries. If MitCad cannot
 check a library, a message names the library and gives the reason. For
@@ -818,6 +844,8 @@ library. The designs are:
 - **Gridfinity Bin**
 - **Gridfinity Baseplate**
 - **Gridfinity Drawer Baseplate**: a baseplate that fills a drawer
+- **Gridfinity Lidded Bin**: a bin with a hinged lid and a latch, printed in
+  one piece
 
 They are configurable library designs: each has options in sections,
 rules that keep the options together and rows of ready-made choices. You
@@ -827,7 +855,7 @@ project gridfinity-rebuilt-openscad (MIT license).
 
 **A drawer full of bins**
 
-1. In **Insert from Library**, with **Source** set to **All sources** or
+1. In **Insert from Library**, with **Source** set to **All** or
    **Community**, search `Gridfinity` and select **Gridfinity Drawer
    Baseplate**. The first time, MitCad gets its library (refer to
    [Community library](#community-library)). Select **Insert**. In **Place
@@ -888,6 +916,54 @@ refuses the change, and says why:
 
 The bill of materials names each bin by its options, for example
 `Gridfinity Bin 2x1x6`.
+
+**A bin with a lid**
+
+**Gridfinity Lidded Bin** has a lid of its own on a hinge at the back, and a
+latch at the front that holds it closed. The bin, the hinge and the latch are
+printed in one piece, and nothing is put together afterward. It has the size,
+base, wall and compartment options of the Gridfinity Bin, and these:
+
+| Section | Option | What it does |
+|---|---|---|
+| Size | **Height** | Units of 7 mm, the feet and the closed lid included. A closed bin is as high as a Gridfinity Bin of the same height |
+| Size | **Room behind, lid open** | Shows how far the open lid reaches behind the bin |
+| Size | **Height, lid upright** | Shows the height when it is printed |
+| Lid | **Lid top** | **Flat**, or **Stackable**: a rim on the lid that another bin stands in |
+| Lid | **Label place** | A flat, slightly sunk place on the lid for a label or for text of your own |
+| Lid | **Shown** | **Closed**, **Open** or **For Printing**: where the lid stands in the design |
+| Lid | **Hinge clearance** | The gap in the hinge. Make it larger if the hinge prints stuck, smaller if it is loose |
+
+To open the lid, push the latch in with your thumb and lift. Leave about 20 mm
+free in front of the bin for the thumb. The lid opens past upright and stays
+open. With a bin of the same height right behind it, it leans on that bin.
+Behind a higher bin it opens only upright: lift the bin out to open it.
+
+To turn the lid in your design, drag it, or use **Drive Joint** on **Lid
+turns**. An inserted bin starts **Flexible** for this. If the whole bin moves
+when you drag the lid, nothing holds the bin: right-click its row in the
+Browser and choose **Ground**. A lid that you turned yourself stays where you
+put it, and **Shown** does not move it anymore. To get it back to what
+**Shown** says, right-click the bin's row in the Browser and clear
+**Flexible**.
+
+**To print it**
+
+1. Set **Shown** to **For Printing**. The lid stands upright. It needs no
+   supports in this position. If you turned the lid yourself, look that it
+   stands upright now.
+2. Select the whole component, not its bodies, and send it to the slicer
+   (refer to [Sending bodies to a
+   slicer](outputs.md#sending-bodies-to-a-slicer)). The bin and the lid go as
+   one object. An STL has a file for each body: use 3MF.
+3. After the print, push the latch in and turn the lid a few times.
+
+A bin that is shown closed is printed closed. The lid then sticks to the bin,
+and MitCad does not warn about it.
+
+A bin lower than 4 units has no room for the latch and is refused. So are
+magnets or screws with a flat base, and more compartments deep than the hinge
+at the back leaves room for.
 
 **Custom compartments.** To give a bin compartments of different sizes,
 insert it as a copy, open **Edit Parameters**, and edit the table
@@ -983,28 +1059,116 @@ names.
 
 Each group shows how many components it has, its subgroups included:
 `Wood fasteners (12)`. The number counts only the components that the search
-and the filters (**Supplier**, **System**, and the license in **Insert
-from Library**) show. The numbers change as you type a search or change
+and the filters show. The numbers change as you type a search or change
 a filter. While a search or a filter is on, the groups with no components
 are not shown, and neither is a group whose subgroups are all empty.
 The group that you selected stays, grayed with `(0)`, so that you can
 change the search in it. It goes when you select another group.
 
-Above the grid are these controls:
+**Search** (Alt+S) is above the grid. It searches by name, standard, size,
+supplier or part number:
 
-| Control | Function |
+- Each word must match, so `torx M5` finds the M5 screws with a Torx drive,
+  and `grub screw` the set screws.
+- The words can also be of the language that MitCad is in: in Finnish
+  `mutteri M8` finds the M8 nuts.
+- A size finds the components that have it: `M5`, `M5x20` or `M5 x 20`.
+  **Place Component** then starts with that size.
+- You can write a standard in any way: `DIN912`, `DIN 912` or `din-912`.
+- `hinge` and `hinges` find the same components.
+- If no component has a word, MitCad searches for the nearest word that it
+  knows, and says so: `Showing results for "screw"`.
+
+The best match comes first: a component of that name, standard or size, then
+those with your words in the name, and last those that only mention them.
+
+**Filters** at the end of the search field opens a small panel. The number on
+the button is the number of filters in use. The panel has only the filters
+that the window needs:
+
+| Filter | Function |
 |---|---|
-| **Search** | Searches by name, standard, size, supplier or part number. Each word must match, so `torx M5` finds the M5 screws with a Torx drive, and `grub screw` the set screws |
-| **System** | Filters by the slot system of Build components |
+| **Units** | Shows metric components, inch components or all |
+| **Standards** | Shows the components of one region's standards |
 | **Supplier** | Shows only the components that one supplier sells |
-| **Tiles** | Sets the size of the pictures |
+| **System** | Shows the components for one slot system or grid system |
+| **Source** | Shows the components from one place (**Insert from Library**) |
+| **License** | Shows the components with one license, or with **No license** (**Insert from Library**) |
+
+A change takes effect at once, and the panel stays open. Press Esc to close
+it. **Reset** sets every filter to **All**.
+
+The line under the search shows each filter in use. Click its name to change
+the filter, or **×** to take it off. After the filters, the line says how many
+components of the group they hide, for example `6 hidden`. **Show All**
+(Alt+H) sets every filter to **All**. The slider at the end of the line sets
+the size of the pictures.
+
+If the grid is empty, it says why and gives a button that helps. For example,
+`Nothing in Wood. 12 in all components` has a button that shows those 12.
+
+**Units** (Alt+N) has **All**, **Metric only** and **Inch only**. Until you
+choose, it follows **Default units for new designs** in **Tools › Preferences
+› Design**: mm, cm and m show metric components only, in and ft inch
+components only. MitCad remembers your choice, and
+the default units do not change it any more.
+
+**Standards** (Alt+A) has the regions that the listed components are made
+for, and **All**:
+
+| Choice | Shows components to these standards |
+|---|---|
+| **Europe** | EN, DIN, BS, NF, SFS, SS, UNI |
+| **North America** | ASME, ANSI, ASTM, NEMA, AISC, SAE, AWWA, MSS, API |
+| **Korea** | KS |
+| **Japan** | JIS |
+| **China** | GB, JB |
+| **India** | IS |
+| **All** | Every standard |
+
+Each region also shows the components to the international ISO and IEC
+standards. Until you choose, the filter follows the country of your
+computer's language and region settings. In a country of none of these
+regions it is on **All**. MitCad remembers your choice.
+
+**Units** never hides these components:
+
+- Components whose library does not say if they are metric or inch
+- Components with sizes of both
+- Pipes and fittings, because pipe sizes in inches such as G 1/2 are
+  common in metric countries too
+
+**Standards** never hides these components:
+
+- Components to an ISO or IEC standard
+- Components with no known standard, such as those of a supplier's own design
+
+Neither filter hides the components in **Favorites** and **In this design**, or
+the components already in your designs. A link from a web page also shows its
+component, whatever its units and standards are. While MitCad reads the
+Community library, it may not know yet how many of a group's components the
+filters show. The group then has `(…)` in place of its number.
+
+Some sizes have a name in several standards. With **Standards** on **North
+America**, **Korea**, **Japan**, **China** or **India**, a component that you
+place from **Insert from Library** gets the name of that region, if the size has
+one. For example, with **Japan** a pin becomes `JIS B 1354` and not `ISO 2338`.
+To use another name, choose it in the **Standard** filter of the size. The
+components that you placed before keep their names.
+
+The components that you place with the commands of the **Build** tab get their
+names in the same way, also the screws and nuts that a connector or a mount
+brings. The name is saved in the design: the bill of materials and the cut
+list show it, on every computer. Another size of a component keeps the name's standard,
+if the size has it. When you change a part to another component, it gets the
+name of the region that **Standards** shows then.
 
 Put the mouse pointer on a tile to see a larger picture. The larger
 picture shows the supplier, the part number, the library and the
 license.
 
-Click the star in the corner of a tile, or use **Star** (Ctrl+D), to
-mark a component. Components with a star come first in every group. All of them
+Click the star in the corner of a tile, or press Ctrl+D, to mark a
+component. Components with a star come first in every group. All of them
 are in **Favorites**. Click the star of a group (Ctrl+Shift+D) to put
 the group and its subgroups first. In **Favorites**, the components of that
 group and its subgroups come first. A click on a star changes only the
@@ -1036,11 +1200,11 @@ The Community library of MitCad Cloud holds MitCad's own component
 libraries and those that other people share. Curators review each version
 before it is public.
 While MitCad Cloud is on, **Insert from Library** lists its components
-when **Source** is **All sources** or **Community**, in the same tree of
+when **Source** is **All** or **Community**, in the same tree of
 groups as your installed libraries, with the library's name. Each item
 shows its license and the conditions of the license. The licenses are
-CC0, CC-BY, CC-BY-SA, MIT, Apache, BSD and CERN-OHL. MitCad hides items
-without a license unless you ask for them.
+CC0, CC-BY, CC-BY-SA, MIT, Apache, BSD and CERN-OHL. **License** in
+**Filters** shows the items of one license only.
 
 The word under the name of a component, and in its details, tells who made
 its library:
@@ -1057,9 +1221,9 @@ while you look at the first ones. You can select a group, search or
 insert a component at any time; MitCad reads the components of the
 selected group before the others.
 If MitCad Cloud cannot be reached, the components that came stay in the
-window. Select **Update** to try again.
+window. Select **Update** to try again, or **Try Again** in an empty list.
 
-When MitCad Cloud offers you its libraries for subscribers, the window
+When MitCad Cloud offers you its libraries for subscribers, **Filters**
 has the check box **Show Pro and Enterprise libraries**. Select it to add
 these libraries to the list and their groups to the tree. Clear it to
 take them away, also the libraries that you downloaded. They stay on this
@@ -1227,7 +1391,8 @@ it is public.
    path of names (`Fasteners/Screws`), or select **Choose…** to select it
    in the tree (refer to [The Library Manager](#the-library-manager)).
    You can also give a standard and tags. Usually, an image of the view
-   is the component's preview.
+   is the component's preview. Components placed so far away that Fit
+   leaves them out are not in it.
 3. If you want, type **Notes for the reviewers**.
 4. Select **Publish**. MitCad adds the design to the library and sends
    the library to MitCad Cloud. The dialog then says that the version is

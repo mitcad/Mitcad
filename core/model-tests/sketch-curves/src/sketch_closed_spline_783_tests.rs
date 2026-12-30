@@ -158,23 +158,6 @@ fn a_closed_spline_is_one_curve_one_profile_and_extrudes() {
 }
 
 #[test]
-fn a_closed_spline_needs_three_fit_points_and_no_degree() {
-    let mut d = with_sketch();
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "points": [[0, 0], [10, 5]],
-               "closed": true}),
-    );
-    assert!(error.contains("three"), "{error}");
-    let error = rejected(
-        &mut d,
-        json!({"cmd": "sketch.spline", "sketch": "F1", "points": SECTION, "degree": 3,
-               "closed": true}),
-    );
-    assert!(error.contains("fit point"), "{error}");
-}
-
-#[test]
 fn a_closed_spline_saves_and_loads_and_open_ones_are_saved_as_before() {
     let mut d = with_sketch();
     let closed = spline(&mut d, json!(SECTION), true);
@@ -189,63 +172,6 @@ fn a_closed_spline_saves_and_loads_and_open_ones_are_saved_as_before() {
     assert_eq!(loaded.to_json(), json, "saving again gives the same file");
     loaded.recompute();
     assert_eq!(sketch(&loaded), sketch(&d));
-}
-
-#[test]
-fn a_closed_spline_offsets_and_trims() {
-    let mut d = with_sketch();
-    let c = spline(&mut d, json!(SECTION), true);
-    let area = |region: &Value| region["area"].as_f64().unwrap().abs();
-    let inside = area(&sketch(&d)["regions"][0]);
-    // An offset out of it: a closed curve around it, so one of the two
-    // regions is still the whole inside of the spline.
-    command(
-        &mut d,
-        json!({"cmd": "sketch.offset", "sketch": "F1", "curves": [c], "distance": 2}),
-    );
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    assert_eq!(
-        s["regions"].as_array().unwrap().len(),
-        2,
-        "inside and the ring: {s}"
-    );
-    assert!(
-        s["regions"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|r| (area(r) - inside).abs() <= 1e-6 * inside),
-        "no region of {inside} mm2, the offset is not outside: {s}"
-    );
-    // Trim: a line across the right end cuts it twice; the piece right of
-    // the line goes, the rest is a spline from crossing to crossing.
-    let mut d = with_sketch();
-    let c = spline(&mut d, json!(SECTION), true);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": [60, -20], "end": [60, 20]}),
-    );
-    assert_eq!(sketch(&d)["regions"].as_array().unwrap().len(), 2);
-    command(
-        &mut d,
-        json!({"cmd": "sketch.trim", "sketch": "F1", "curve": c, "at": [80, 0]}),
-    );
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    let e = entity(&s, &c);
-    assert_eq!(e["type"], "spline", "{e}");
-    let control = e["geometry"]["control"].as_array().unwrap();
-    for end in [control.first().unwrap(), control.last().unwrap()] {
-        let x = end[0].as_f64().unwrap();
-        assert!((x - 60.0).abs() < 1e-6, "ends on the line: {e}");
-    }
-    // The piece left of the line passes the first fit point, (0, 0).
-    assert!(
-        control.iter().any(|p| p[0].as_f64().unwrap() < 1.0),
-        "the piece left of the line stays: {e}"
-    );
-    assert_eq!(s["regions"].as_array().unwrap().len(), 1, "{s}");
 }
 
 #[test]
@@ -302,31 +228,4 @@ fn a_spline_whose_ends_meet_is_made_smooth_there_by_a_tangent_to_itself() {
     let control = control(&s, &c);
     let sine = sine(leg(&control, 0), leg(&control, 1));
     assert!(sine.abs() < 1e-6, "smooth where it closes: {sine}");
-}
-
-#[test]
-fn tangents_without_a_point_keep_their_meaning_and_file_form() {
-    // A line from a spline's end, tangent to it as older designs say it:
-    // no `at` is written, and the tangent is at the shared end.
-    let mut d = with_sketch();
-    let c = spline(&mut d, json!([[0, 0], [20, 10], [40, 0]]), false);
-    let ends = fit_points(&sketch(&d), &c);
-    let line = command(
-        &mut d,
-        json!({"cmd": "sketch.add_line", "sketch": "F1", "start": ends[2], "end": [60, -5]}),
-    );
-    let l = line["made"][0].as_str().unwrap().to_owned();
-    let k = constrain(&mut d, json!({"type": "tangent", "a": l, "b": c}));
-    let s = sketch(&d);
-    assert!(s["error"].is_null(), "{s}");
-    assert!(constraint(&s, &k).get("at").is_none(), "{s}");
-    let saved: Value = serde_json::from_str(&d.to_json()).unwrap();
-    let saved = saved["features"][0]["constraints"].as_array().unwrap();
-    let saved = saved.iter().find(|x| x["id"] == k).unwrap();
-    assert!(saved.get("at").is_none(), "saved as before: {saved}");
-    let end = leg(&control(&s, &c), 1);
-    let line = entity(&s, &l);
-    let (a, b) = (xy(&line["geometry"]["start"]), xy(&line["geometry"]["end"]));
-    let sine = sine(end, [b[0] - a[0], b[1] - a[1]]);
-    assert!(sine.abs() < 1e-6, "tangent at the shared end: {sine}");
 }

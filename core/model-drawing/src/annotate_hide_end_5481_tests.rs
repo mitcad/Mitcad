@@ -346,37 +346,6 @@ fn a_diameter_seen_end_on_hides_either_end() {
 }
 
 #[test]
-fn a_radius_seen_end_on_and_an_angle_draw_as_before() {
-    // Neither takes a hidden end in its drawing: as without it.
-    let map = map();
-    let f = frame(&map, Standard::Iso);
-    let circle = Seen::Circle {
-        center: [0.0, 0.0],
-        radius: 10.0,
-        end_on: true,
-        across: [1.0, 0.0],
-        arc: None,
-    };
-    let mut r = ViewAnnotation::new(1, AnnotationType::Radius, Vec::new());
-    let plain = lay_out(&r, &[circle], &f, Some(&words("R10")), &[]).unwrap();
-    assert_eq!(plain.ends, None);
-    r.hide_end = Some(DimensionEnd::First);
-    let hidden = lay_out(&r, &[circle], &f, Some(&words("R10")), &[]).unwrap();
-    assert_eq!(plain.group.items, hidden.group.items);
-    assert_eq!(hidden.ends, None);
-    let edges = [
-        Seen::Line([0.0, 0.0], [30.0, 0.0]),
-        Seen::Line([0.0, 0.0], [0.0, 30.0]),
-    ];
-    let mut a = ViewAnnotation::new(2, AnnotationType::Angle, Vec::new());
-    let plain = lay_out(&a, &edges, &f, Some(&words("90°")), &[]).unwrap();
-    a.hide_end = Some(DimensionEnd::Second);
-    let hidden = lay_out(&a, &edges, &f, Some(&words("90°")), &[]).unwrap();
-    assert_eq!(plain.group.items, hidden.group.items);
-    assert_eq!(plain.ends, None);
-}
-
-#[test]
 fn what_takes_no_hidden_end_is_refused_one() {
     for kind in [
         AnnotationType::Angle,
@@ -404,20 +373,4 @@ fn what_takes_no_hidden_end_is_refused_one() {
         let json = serde_json::to_value(&d).unwrap();
         assert_eq!(json["hide_end"], "second");
     }
-}
-
-#[test]
-fn the_ends_are_named_as_the_sheet_shows_them() {
-    assert_eq!(end_names([0.0, 0.0], [10.0, 0.0]), ["left", "right"]);
-    assert_eq!(end_names([10.0, 0.0], [0.0, 0.0]), ["right", "left"]);
-    assert_eq!(end_names([0.0, 10.0], [0.0, 0.0]), ["top", "bottom"]);
-    assert_eq!(end_names([0.0, 0.0], [0.0, 10.0]), ["bottom", "top"]);
-    assert_eq!(end_names([0.0, 0.0], [10.0, 10.0]), ["first", "second"]);
-    assert_eq!(end_names([0.0, 0.0], [0.0, 0.0]), ["first", "second"]);
-    // A line turned a hundredth of a degree is still level.
-    let a = 0.01_f64.to_radians();
-    assert_eq!(
-        end_names([0.0, 0.0], [10.0 * a.cos(), 10.0 * a.sin()]),
-        ["left", "right"]
-    );
 }

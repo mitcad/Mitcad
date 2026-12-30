@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 //! The room between a slot connector's fasteners (mitcad#3655;
-//! `reference/build.md`, "A connector's fasteners keep clear of each other").
+//! `reference/build.md`, "Connector fasteners kept clear").
 //!
 //! After a connector's fasteners are planned in its holes, each head and
 //! washer is taken as a cylinder and each nut in a slot as a box, and held
@@ -949,7 +949,7 @@ fn placed_connector<K: Kernel>(
 ) -> Option<PlacedConnector> {
     let info = doc
         .part_info(connector)
-        .filter(|i| i.record.role == BuildRole::Connector)?;
+        .filter(|i| i.record.role == BuildRole::Connector && i.record.connection.is_none())?;
     let meta = info
         .meta
         .connector

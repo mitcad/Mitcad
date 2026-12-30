@@ -11,8 +11,7 @@
 #      runs, editing Extrude1 cancels it at once (its line names what
 #      cancelled it, logged before the edit's preview job starts), and the
 #      edit's preview builds.
-# Run by tools/ui-background-evaluation-test.sh (Linux) and
-# tools/ui-windows-background-evaluation-test.ps1 (Windows).
+# Run by tools/ui-background-evaluation-test.sh (Linux).
 wait-idle
 # The open's idle point: the fillets have no results yet.
 wait-log '^Background evaluation: [0-9]+ features in [0-9]+ ms, adopted [0-9]+$' 60

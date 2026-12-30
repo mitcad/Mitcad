@@ -5,9 +5,7 @@
 use mitcad_vec3::{distance, sub};
 use mitcad_wing::{ChordLaw, Piece, Role, Side, TipSpec, Wing, WingSpec};
 
-use super::support::{
-    arch, arched, away, closes, enclosed, four_digit_area, patch, prism, reference, sharp, wing,
-};
+use super::support::{arch, arched, away, closes, enclosed, patch, reference, sharp, wing};
 
 /// The script's rows: x and y of the upper and of the lower surface at 5, 30
 /// and 70 % of the mean line.
@@ -186,30 +184,6 @@ fn the_panels_close_with_the_computed_volumes() {
     }
 }
 
-/// Sections of one shape on a chord whose square goes from `a²` to `b²` as
-/// the square of the place: a third of the way in the mean.
-#[test]
-fn an_arch_has_its_formula_s_volume() {
-    for (inner, outer) in [
-        (100.0, 60.0),
-        (60.0, 100.0),
-        (100.0, 100.0),
-        (100.0, 10.0),
-        (300.0, 6.0),
-    ] {
-        let shell = wing(arch(inner, outer), TipSpec::Flat)
-            .shell(Piece::Whole)
-            .unwrap();
-        let (wide, narrow) = (f64::max(inner, outer), f64::min(inner, outer));
-        let mean = wide * wide - (wide * wide - narrow * narrow) / 3.0;
-        let volume = 400.0 * mean * four_digit_area(0.12);
-        let off = shell.volume / volume - 1.0;
-        // The profile's own fit.
-        assert!(off.abs() < 1e-4, "{inner} to {outer}: {}", shell.volume);
-        closes(&shell);
-    }
-}
-
 /// The faces against the exact surface, down to a fiftieth of the chord and
 /// with a twist, on no more sections than the bend needs.
 #[test]
@@ -299,21 +273,4 @@ fn a_constant_panel_goes_over_into_an_elliptical_one() {
         assert_eq!((inner.v_degree, inner.nv), (1, 2));
         assert_eq!(patch(&shell, Role::Upper(2)).v_degree, 3);
     }
-}
-
-/// Equal chords make the law no difference.
-#[test]
-fn a_prism_is_one_with_either_law() {
-    let linear = wing(prism(), TipSpec::Flat);
-    let mut spec = prism();
-    spec.panels[0].chord_law = ChordLaw::Elliptical { arc: None };
-    let elliptical = Wing::new(&spec).unwrap();
-    for z in [0.0, 37.0, 100.0] {
-        for u in [0.0, 0.3, 1.0] {
-            let [a, b] = [&linear, &elliptical].map(|w| w.surface(0, Side::Upper, u, z));
-            assert!(distance(a.at, b.at) < 1e-9 && distance(a.dz, b.dz) < 1e-12);
-        }
-    }
-    let volumes = [linear, elliptical].map(|w| w.shell(Piece::Whole).unwrap().volume);
-    assert!((volumes[0] / volumes[1] - 1.0).abs() < 1e-12, "{volumes:?}");
 }

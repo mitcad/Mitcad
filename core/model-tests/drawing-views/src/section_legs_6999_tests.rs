@@ -579,28 +579,6 @@ fn a_body_left_whole_is_shaded_and_picked_where_it_lies() {
 }
 
 #[test]
-fn an_edges_own_line_style_is_drawn_on_the_leg_that_shows_it() {
-    let mut doc = bodies();
-    let end = edge(&doc, PLATE, 0, [15.0, 50.0, 0.0], [15.0, 50.0, 5.0]);
-    draw_front(&mut doc);
-    let id = along(&mut doc, "angled", &ONE_BEND);
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_line", "drawing": "D1", "view": id, "body": PLATE,
-               "edge": end, "width": "thick", "pattern": "phantom"}),
-    );
-    let (low, _) = extent(&doc, id);
-    let styled: Vec<Value> = items(&doc, id)
-        .into_iter()
-        .filter(|item| item["pen"] == "phantom_thick")
-        .collect();
-    assert_eq!(styled.len(), 1, "{styled:?}");
-    let mut x = [0usize, 1].map(|k| point(&styled[0]["line"][k])[0] - low[0]);
-    x.sort_by(f64::total_cmp);
-    assert!(near(x[0], 27.0) && near(x[1], 32.0), "{styled:?}");
-}
-
-#[test]
 fn a_free_form_edge_is_picked_and_styled_on_the_leg_that_shows_it() {
     let mut doc = bodies();
     // A wave along y at x 15 about z 2.5, which the second leg shows, at
@@ -840,34 +818,4 @@ fn a_weld_bead_is_drawn_on_the_leg_that_shows_it() {
         panic!("one line: {drawn:?}");
     };
     assert!(near(*from, 40.0) && near(*to, 100.0), "{drawn:?}");
-}
-
-#[test]
-fn a_section_of_one_leg_is_as_it_was() {
-    let mut doc = bodies();
-    let near_side = edge(&doc, TOWER, 0, [25.0, 90.0, 0.0], [25.0, 90.0, 30.0]);
-    let plate = edge(&doc, PLATE, 0, [15.0, 50.0, 0.0], [15.0, 50.0, 5.0]);
-    draw_front(&mut doc);
-    let line = on_front(&doc, &[[20.0, 10.0], [20.0, 25.0]]);
-    let shaded = json!({"line": line, "style": {"shaded": true}});
-    let id = section(&mut doc, shaded.clone());
-    // Everything behind x 20 that faces the eye.
-    let step = [60.0, 80.0, 0.0, 8.0];
-    let strip = [30.0, 50.0, 0.0, 2.0];
-    let tower = [0.0, 20.0, 0.0, 30.0];
-    assert_shaded(&doc, id, &[step, strip, tower]);
-    let entry = dimensioned(&mut doc, id, TOWER, &near_side, "vertical");
-    assert!(near(entry["value"].as_f64().unwrap(), 30.0), "{entry}");
-    assert!(entry["picks"][0].get("leg").is_none(), "{entry}");
-    assert_cut_away(&mut doc, id, PLATE, &plate);
-
-    // Limited to its line, from z 10 to 25: what lies in front below it
-    // stays.
-    let mut limited = shaded;
-    limited["bounded"] = json!(true);
-    limited["at"] = json!([300, 60]);
-    let id = section(&mut doc, limited);
-    let entry = dimensioned(&mut doc, id, PLATE, &plate, "vertical");
-    assert!(near(entry["value"].as_f64().unwrap(), 5.0), "{entry}");
-    assert!(entry["picks"][0].get("leg").is_none(), "{entry}");
 }

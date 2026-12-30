@@ -22,8 +22,7 @@ it is an angle.
   angle %1 deg` when it is not 0 and `, flipped`.
 - **In the Browser** it is under Construction with its light bulb
   (`DocumentSnapshot::Feature::makesCurve`).
-- **Tests:** ui-silhouette-curve (Linux), `app.ui-windows-silhouette-curve`
-  and `app.ui-macos-silhouette-curve`, all with
+- **Tests:** ui-silhouette-curve (Linux), all with
   `tools/ui-scripts/silhouette-curve.mitcad-ui`: a lying cylinder's side and
   the Z axis picked, 3 degrees, Flip, OK; reopened and set back to 0. Its
   icon and folder: `document_snapshot`.

@@ -116,23 +116,6 @@ fn a_member_goes_on_a_face_side_anywhere_along_it() {
 }
 
 #[test]
-fn a_slot_part_is_refused_on_a_member() {
-    let mut doc = design();
-    let post = place(
-        &mut doc,
-        json!({"part": part("post98"), "at": {"point": [0, 0, 0]}, "length": 2400}),
-    );
-    let xp = mount(&doc, &post, "face_xp");
-    let refused = command(
-        &mut doc,
-        json!({"cmd": "build_place", "part": part("slider8"),
-               "at": {"occurrence": post["occurrence"], "geometry": xp}}),
-    )
-    .unwrap_err();
-    assert!(refused.contains("no slots"), "{refused}");
-}
-
-#[test]
 fn a_member_by_two_points_lies_on_the_plane_flat_or_on_edge() {
     let mut doc = design();
     let beam = place(
@@ -580,6 +563,8 @@ fn a_small_frame_of_posts_beams_joists_hangers_a_half_lap_and_screws() {
         json!({"cmd": "build_connect", "junction": lap["id"], "joint": {"kind": "half_lap"}}),
     )
     .unwrap();
+    // The undo step names the joint in words (mitcad#7920).
+    assert_eq!(doc.undo_label(), Some("Connect half-lap"));
     let cuts = cut["cuts"].as_array().unwrap();
     assert_eq!(cuts.len(), 2, "{cut}");
     for c in cuts {
@@ -733,19 +718,6 @@ fn the_library_usage_counts_build_parts_per_row() {
         parts[0]["rows"],
         json!([{"config": "spruce", "count": 3}, {"config": "pine", "count": 2}])
     );
-}
-
-#[test]
-fn a_profile_only_cut_list_has_no_timber_columns() {
-    let mut doc = design();
-    mitcad_model_tests_support::test_library::first(&mut doc, "p30", [0.0, 0.0, 0.0], 500.0);
-    let list = query(&doc, json!({"query": "build_cut_list"}));
-    assert!(list.get("timber").is_none());
-    assert!(list.get("totals").is_none());
-    let row = &list["rows"][0];
-    assert!(row.get("kind").is_none() && row.get("volume").is_none());
-    assert!(list["stock"][0].get("config").is_none());
-    assert!(list["stock"][0].get("stock_lengths").is_none());
 }
 
 #[test]

@@ -5,8 +5,7 @@
 # check-all sources: app/commands/PlaceInputs.cpp core/model/src/features/seat.rs core/model-api/src/seats.rs tools/cli
 # check-all sources: core/model/src/features/place_at.rs core/model-leaves/src/features/drives.rs core/model-api/src/drives.rs
 # check-all sources: app/framework/ManipulatorOverlay.cpp app/commands/DriveCommands.cpp
-# Pulley (mitcad#562) through the real UI; the Windows counterpart is
-# tools/ui-windows-pulley-test.ps1 (ctest app.ui-windows-pulley):
+# Pulley (mitcad#562) through the real UI:
 #   1. Pulley in an empty design, placed by a click on the XY plane and
 #      both distances 0 (it waits for a pick, mitcad#656): a GT2 2 mm
 #      pulley of 20 teeth; its note shows the pitch diameter (20 x 2 / pi =

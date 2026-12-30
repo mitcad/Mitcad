@@ -4,13 +4,12 @@
 # check-all sources: app/framework/CommandLayout.hpp app/framework/TitleBar.cpp app/resources/layout/default.json
 # check-all sources: app/framework/TestDriver.cpp tools/ui-scripts/toolbar-tabs.mitcad-ui
 # The tabs' menu (mitcad#1975) through the real UI, the shared input script
-# tools/ui-scripts/toolbar-tabs.mitcad-ui (also run by
-# tools/ui-windows-toolbar-tabs-test.ps1 and tools/ui-macos-toolbar-tabs-test.sh),
-# in the Floating and the Docked layout: Surface hidden from a right-click
-# on a tab and shown again from the + after the last tab, Customize
-# Toolbar… giving Sweep a button, Reset Toolbar from a command row's menu
-# taking it away, the Assemble group on Solid (mitcad#2859) on by default,
-# used with the Assembly tab hidden and turned off there.
+# tools/ui-scripts/toolbar-tabs.mitcad-ui, in the Floating and the Docked
+# layout: Surface hidden from a right-click on a tab and shown again from the +
+# after the last tab, Customize Toolbar… giving Sweep a button, Reset Toolbar
+# from a command row's menu taking it away, the Assemble group on Solid
+# (mitcad#2859) on by default, used with the Assembly tab hidden and turned off
+# there.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-toolbar-tabs-test.sh

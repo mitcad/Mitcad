@@ -91,12 +91,85 @@ QJsonObject mountOfComponent(const DocumentSnapshot& snapshot, const QString& co
   return mountWhere(snapshot, "component", component);
 }
 
+QJsonObject pipingCell(const QJsonObject& cell) {
+  const auto text = [&cell](const char* key) { return cell.value(QLatin1String(key)).toString(); };
+  // What it made in the design, besides its joint.
+  QJsonArray adds;
+  if (const QString run = text("bound_length"); !run.isEmpty()) {
+    adds.append(run);
+  }
+  for (const QJsonValue& weld : cell.value(QStringLiteral("welds")).toArray()) {
+    adds.append(weld);
+  }
+  return QJsonObject{{QStringLiteral("tool"), QStringLiteral("piping")},
+                     {QStringLiteral("component"), text("occurrence")},
+                     {QStringLiteral("placed"), text("component")},
+                     {QStringLiteral("path"), text("path")},
+                     {QStringLiteral("name"), text("name")},
+                     {QStringLiteral("joint"), text("head")},
+                     {QStringLiteral("adds"), adds},
+                     {QStringLiteral("component_features"), cell.value(QStringLiteral("component_features"))},
+                     {QStringLiteral("fasteners"), cell.value(QStringLiteral("fasteners"))}};
+}
+
+bool isPipingCell(const QJsonObject& mount) {
+  return mount.value(QStringLiteral("tool")).toString() == QLatin1String("piping");
+}
+
+QString pipingCellPath(const QJsonObject& mount) {
+  return isPipingCell(mount) ? mount.value(QStringLiteral("path")).toString() : QString();
+}
+
+QStringList mountFeatures(const QJsonObject& mount) {
+  QStringList uids{mount.value(QStringLiteral("joint")).toString()};
+  for (const QJsonValue& add : mount.value(QStringLiteral("adds")).toArray()) {
+    if (add.toString().startsWith(QLatin1Char('F'))) {
+      uids << add.toString();
+    }
+  }
+  for (const QJsonValue& part : mount.value(QStringLiteral("hardware")).toArray()) {
+    for (const char* key : {"part", "joint"}) {
+      const QString uid = part.toObject().value(QLatin1String(key)).toString();
+      if (!uid.isEmpty()) {
+        uids << uid;
+      }
+    }
+  }
+  // A container for what the mount did: the component's mount setup
+  // frames it holds and, for a copy the mount made, the copy's own
+  // features (the model names each once, in its earliest mount).
+  for (const char* key : {"setup", "component_features"}) {
+    for (const QJsonValue& uid : mount.value(QLatin1String(key)).toArray()) {
+      uids << uid.toString();
+    }
+  }
+  // A flange's bolts, washers and nuts.
+  for (const QJsonValue& fastener : mount.value(QStringLiteral("fasteners")).toArray()) {
+    for (const QJsonValue& uid : fastener.toObject().value(QStringLiteral("features")).toArray()) {
+      uids << uid.toString();
+    }
+  }
+  return uids;
+}
+
+QJsonObject pipingCellOf(const DocumentSnapshot& snapshot, const QString& feature) {
+  for (const QJsonValue& value : snapshot.buildMounts) {
+    const QJsonObject mount = value.toObject();
+    if (isPipingCell(mount) && mountFeatures(mount).contains(feature)) {
+      return mount;
+    }
+  }
+  return QJsonObject();
+}
+
 QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObject& mount, bool inTree) {
   QVector<MountItem> rows;
   if (mount.isEmpty()) {
     return rows;
   }
+  const bool piping = isPipingCell(mount);
   const QString component = mount.value(QStringLiteral("component")).toString();
+  const QString placed = piping ? mount.value(QStringLiteral("placed")).toString() : component;
   const QString name = mount.value(QStringLiteral("name")).toString();
   const QString joint = mount.value(QStringLiteral("joint")).toString();
   const auto base = [&](MountItem::Kind kind) {
@@ -124,6 +197,10 @@ QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObjec
     if (feature->type == QStringLiteral("construction_point")) {
       row.kind = MountItem::Kind::Point;
       row.text = QCoreApplication::translate("mitcad::BrowserController", "Point: %1").arg(feature->name);
+    } else if (feature->type == QStringLiteral("construction_plane")) {
+      // Holes made in the assembly stand on it (mitcad#6892).
+      row.kind = MountItem::Kind::Point;
+      row.text = QCoreApplication::translate("mitcad::BrowserController", "Plane: %1").arg(feature->name);
     } else if (feature->type == QStringLiteral("hole")) {
       row.kind = MountItem::Kind::Hole;
       row.text = QCoreApplication::translate("mitcad::BrowserController", "Hole: %1").arg(feature->name);
@@ -135,7 +212,10 @@ QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObjec
     }
     return row;
   };
-  if (MountItem row = featureRow(joint); !row.uid.isEmpty()) {
+  // (One placed without a target has no joint: its cell stands at its
+  // component's first feature, a row further on.)
+  const QJsonArray own = mount.value(QStringLiteral("component_features")).toArray();
+  if (MountItem row = featureRow(joint); !row.uid.isEmpty() && !own.contains(QJsonValue(joint))) {
     rows.append(row);
   }
   QVector<MountItem> points;
@@ -155,11 +235,11 @@ QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObjec
   rows += holes;
   {
     MountItem row = base(MountItem::Kind::Component);
-    row.uid = component;
+    row.uid = placed;
     row.text = QCoreApplication::translate("mitcad::BrowserController", "Component: %1").arg(name);
     row.icon = QStringLiteral("component");
-    row.occurrence = snapshot.firstOccurrence(component);
-    row.colour = colourOf(component);
+    row.occurrence = piping ? pipingCellPath(mount) : snapshot.firstOccurrence(component);
+    row.colour = colourOf(placed);
     rows.append(row);
   }
   // The set it is in, for a mount shown by itself: a click edits the mount,
@@ -182,8 +262,9 @@ QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObjec
     if (const DocumentSnapshot::Feature* feature = snapshot.feature(uid); feature != nullptr) {
       // A frame's joint origin by its name in words (mitcad#7050), the log
       // with the name as it is.
-      const auto named = [kind](const QString& text) {
-        return kind == MountItem::Kind::Setup
+      const auto named = [kind, piping](const QString& text) {
+        return piping ? QCoreApplication::translate("mitcad::BrowserController", "Feature: %1").arg(text)
+               : kind == MountItem::Kind::Setup
                    ? QCoreApplication::translate("mitcad::BrowserController", "Mount setup: %1").arg(text)
                    : QCoreApplication::translate("mitcad::BrowserController", "Copied feature: %1").arg(text);
       };
@@ -218,6 +299,24 @@ QVector<MountItem> mountItems(const DocumentSnapshot& snapshot, const QJsonObjec
     if (!row.uid.isEmpty()) {
       rows.append(row);
     }
+  }
+  // A flange's fasteners, a row for each component: "Fastener: Hexagon Bolt
+  // M16 × 8".
+  for (const QJsonValue& value : mount.value(QStringLiteral("fasteners")).toArray()) {
+    const QJsonObject part = value.toObject();
+    MountItem row = base(MountItem::Kind::Hardware);
+    row.uid = part.value(QStringLiteral("component")).toString();
+    const auto count = part.value(QStringLiteral("occurrences")).toArray().size();
+    const QString named = part.value(QStringLiteral("name")).toString();
+    row.text = QCoreApplication::translate("mitcad::BrowserController", "Fastener: %1")
+                   .arg(count > 1 ? QStringLiteral("%1 × %2").arg(named).arg(count) : named);
+    row.icon = QStringLiteral("build-fasteners");
+    for (const QJsonValue& uid : part.value(QStringLiteral("features")).toArray()) {
+      row.features << uid.toString();
+    }
+    row.occurrence = snapshot.firstOccurrence(row.uid);
+    row.colour = colourOf(row.uid);
+    rows.append(row);
   }
   return rows;
 }
@@ -301,6 +400,10 @@ QHash<QString, QString> firstOccurrenceNames(const DocumentSnapshot& snapshot) {
 QString mountCellText(const QString& name, int count) {
   return count > 1 ? QCoreApplication::translate("mitcad::TimelineStrip", "Mount %1 × %2").arg(name).arg(count)
                    : QCoreApplication::translate("mitcad::TimelineStrip", "Mount %1").arg(name);
+}
+
+QString pipingCellText(const QString& name) {
+  return QCoreApplication::translate("mitcad::TimelineStrip", "Piping %1").arg(name);
 }
 
 QString mountCellLogName(const QString& name, int count) {

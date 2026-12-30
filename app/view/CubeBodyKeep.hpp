@@ -14,8 +14,7 @@
 // setting: a body's triangles take from tens of kilobytes to megabytes.
 // Nothing is written into any design.
 //
-// Read by the unit test cube_body and the UI tests cube-body and
-// cube-body-kept.
+// Read by the unit test cube_body and the UI test cube-body.
 
 #include <memory>
 #include <optional>

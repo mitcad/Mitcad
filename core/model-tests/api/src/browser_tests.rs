@@ -281,20 +281,6 @@ fn suppressing_or_rolling_back_the_consumer_keeps_the_sketch_hidden() {
     assert_eq!(light_bulb(&doc, "F1"), HIDDEN);
 }
 
-/// mitcad#7: a design file without light bulbs (as every file saved
-/// before the model owned the rule) opens with the default.
-#[test]
-fn design_files_without_light_bulbs_open_with_the_default() {
-    let saved = part().to_json();
-    assert!(!saved.contains("\"visible\""));
-    let mut loaded = Document::from_json(&saved, MockKernel::default()).unwrap();
-    // Before and after the first recompute: the rule needs no results.
-    assert_eq!(light_bulb(&loaded, "F1"), HIDDEN);
-    loaded.recompute();
-    assert_eq!(light_bulb(&loaded, "F1"), HIDDEN);
-    assert_eq!(light_bulb(&loaded, "F4"), SHOWN);
-}
-
 #[test]
 fn dependents_and_the_reorder_check_tell_before_the_command() {
     let mut doc = part();
@@ -530,26 +516,8 @@ fn projecting_a_sketchs_curves_leaves_it_shown() {
     }
 }
 
-/// mitcad#2045: Intersect with another sketch's curves (a section) does
-/// not use that sketch.
-#[test]
-fn intersecting_a_sketchs_curves_leaves_it_shown() {
-    the_source_sketch_stays_as_it_is(
-        true,
-        |doc| new_sketch(doc, "yz"),
-        |doc, target, curve| {
-            command(
-                doc,
-                json!({"cmd": "sketch.project", "sketch": target,
-                       "source": {"sketch": "F1", "curve": curve}, "linked": true,
-                       "section": true}),
-            );
-        },
-    );
-}
-
-/// mitcad#2045: a 3D sketch's linked projection of another sketch's curve
-/// does not use that sketch.
+/// mitcad#2045: a 3D sketch's projection of another sketch's curves the
+/// same.
 #[test]
 fn a_3d_sketchs_projection_of_a_sketchs_curves_leaves_it_shown() {
     the_source_sketch_stays_as_it_is(

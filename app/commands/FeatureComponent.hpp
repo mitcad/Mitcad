@@ -18,4 +18,7 @@ namespace mitcad::cmd {
 // does not know the feature.
 QString componentOfFeature(const QString& uid, const CommandContext& context);
 
+// The active component ("C0" the root, also when the model cannot say).
+QString activeComponentUid(const CommandContext& context);
+
 } // namespace mitcad::cmd

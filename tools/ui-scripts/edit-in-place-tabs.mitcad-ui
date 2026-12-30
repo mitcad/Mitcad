@@ -20,8 +20,7 @@
 #      the part to the holder.
 #   7. Finish with Discard: the part back in its tab, its commands enabled
 #      and its notice gone.
-# Run by tools/ui-edit-in-place-tabs-test.sh (and its macOS twin
-# tools/ui-macos-edit-in-place-tabs-test.sh) in the Floating and the Docked
+# Run by tools/ui-edit-in-place-tabs-test.sh in the Floating and the Docked
 # layout at a normal and a narrow width.
 wait-idle
 window-resize ${MITCAD_TEST_WINDOW_WIDTH} ${MITCAD_TEST_WINDOW_HEIGHT}

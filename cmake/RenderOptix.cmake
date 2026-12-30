@@ -43,7 +43,8 @@ function(mitcad_render_optix_problem devices kernels required out_var)
     endif()
     string(CONCAT problem "The render prefix was built with OptiX (${found}), and this configure is a release's "
                   "(MITCAD_RENDER_REQUIRED_DEVICES=${required}): MitCad never ships OptiX. Build the release "
-                  "with a prefix of tools/dev-env/build-cycles.sh --cuda or build-cycles.ps1 -Cuda, without "
+                  "with a prefix of tools/dev-env/build-cycles.sh --cuda --hip --oneapi or build-cycles.ps1 -Cuda "
+                  "-Hip -OneApi, without "
                   "--optix or -Optix")
   endif()
   set(${out_var} "${problem}" PARENT_SCOPE)

@@ -9,6 +9,8 @@
 # check-all sources: app/print/PrintValueChoices.cpp app/print/PrintValuePicker.cpp app/MainWindowSelectionCreate.cpp
 # check-all sources: app/framework/PickerComboBox.cpp app/browser/LibraryPicker.cpp app/print/ProfilePickerRows.cpp
 # check-all sources: app/print/SlicerMaterialRows.cpp app/print/MaterialsDialog.cpp app/print/MaterialMenuChoices.cpp
+# check-all sources: app/print/SettingField.cpp app/print/PrintKeys.cpp app/print/PatternIcons.cpp core/print-keys/src/full_infill.rs
+# check-all sources: tools/ui-scripts/make-card-values.mitcad-ui tools/ui-scripts/make-card-values.json
 # The Make workspace's tabs (mitcad#1049; 3D Print, Laser and CNC since
 # the owner's split of 18.11.2026) through the real UI, in the Floating layout,
 # then in the Docked one, on a design mitcad-cli makes: a sheet-metal
@@ -74,9 +76,14 @@
 #     design (under This design then, the picker on it); one Undo takes both
 #     back; Edit materials…, the picker's last row, opens the Materials
 #     window for the body and changes nothing.
+#   - The card's values in their real fields (mitcad#7719), on a third
+#     design, two boxes without a printer or a process, by the test driver's
+#     script tools/ui-scripts/make-card-values.mitcad-ui (it says what it
+#     does): the patterns in a list that opens as the row is added, Yes and
+#     No, and 100 % infill, which brings Rectilinear in the same undo step.
+#     In the Floating run only: the card is the same in both.
 #   - Docked: the 3D Print, Laser and CNC tabs in the Make workspace of
 #     the tab row's selector (mitcad#2082), 3D Print's groups.
-# tools/ui-windows-make-tab-test.ps1 does the same in the Windows VM.
 #
 # The time (mitcad#7192; a median of 139 s before): about 200 short steps,
 # each with its frames. So the frames are drawn without multisampling, only
@@ -210,6 +217,10 @@ ui_start_display
 # toolbar panel shows by default (mitcad#1990) and which fold the groups at
 # the right in a narrower window.
 ui_icons_only
+# Not in the Docked twin, whose pass uses nothing these steps leave (mitcad#7779).
+# The steps up to the values' part keep their indent: a block this long
+# indented anew would collide with every other change to it.
+if ui_layout_pass floating; then
 ui_start_app --open "$WORK/make.mitcad" --no-native-dialogs --chrome=floating
 ui_expect_log "Opened $WORK/make.mitcad" "the design opened"
 ui_step "fit (F6)"                         ui_key F6
@@ -221,7 +232,7 @@ echo "--- The tabs, and the Solid tab without the moved commands"
 for tab in SOLID SURFACE MESH "SHEET PARTS" ASSEMBLY BUILD MANAGE; do
   ui_expect_log "Ribbon tab $tab at" "the $tab tab"
 done
-for tab in MAKE_PRINT MAKE_LASER MAKE_CNC; do
+for tab in MAKE_PRINT MAKE_LASER MAKE_SAW MAKE_CNC; do
   ui_expect_log "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace"
 done
 ui_expect_log "Ribbon workspace at" "the workspace selector"
@@ -253,7 +264,7 @@ echo "--- The Make workspace's tabs and their groups"
 ui_mark
 ui_step "the 3D Print tab"                 ui_click_tab "MAKE_PRINT"
 ui_expect_new "Ribbon tab shown: MAKE_PRINT" "the 3D Print tab shown"
-ui_expect_new "Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC)" "the Make workspace's three tabs"
+ui_expect_new "Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC)" "the Make workspace's four tabs"
 for group in SLICE PRINTERS PREPARE MATERIALS ANNOTATE INSPECT; do
   ui_expect_new "Ribbon MAKE_PRINT/$group at" "its $group group"
 done
@@ -430,6 +441,12 @@ note_add_refused "only spaces"
 ui_mark
 ui_type_in "Panel Add Annotation… input text" "Deburr"
 ui_expect_new "Annotation preview drawn: Note1 = Deburr" "the note previewed on the pick kept"
+ui_mark
+ui_step "a new line (Enter)"               ui_key Return
+ui_step "type the second line"             xdotool type --delay 40 -- "all edges"
+ui_expect_new "Annotation preview drawn: Note1 = Deburr / all edges" "the preview shows both lines"
+grep -qF -e "Annotation kept: " -e "Done Add Annotation…" < <(tail -n +$((UI_MARK + 1)) "$UI_LOG") &&
+  ui_fail "Enter in the Text box added the note"
 ui_mark
 ui_step "clear the text"                   eval 'ui_click_logged "Panel Add Annotation… input text"; ui_sync; ui_key ctrl+a BackSpace'
 ui_expect_new "Annotation preview drawn: none" "the preview gone with the text"
@@ -682,20 +699,35 @@ if tail -n +$((UI_MARK + 1)) "$UI_LOG" | grep -qF "Make card material of "; then
 fi
 echo "ok   Edit materials… keeps the material"
 
-echo "--- Docked: the Make workspace's tabs and their groups"
 ui_stop_app
+  echo "--- The card's values in their real fields (mitcad#7719)"
+  VALUES=$(cd "$(dirname "$0")" && pwd)/ui-scripts/make-card-values
+  "$CLI" run "$VALUES.json" --save "$WORK/values.mitcad" > "$WORK/cli-values.log" 2>&1 ||
+    { cat "$WORK/cli-values.log"; ui_fail "mitcad-cli (values)"; }
+  MITCAD_TEST_INPUT=$VALUES.mitcad-ui \
+    ui_start_app --ui=qt --no-mcp --no-native-dialogs --chrome=floating --open "$WORK/values.mitcad"
+  for _ in $(seq 1 300); do
+    kill -0 "$UI_RUNNER" 2> /dev/null || break
+    sleep 0.2
+  done
+  kill -0 "$UI_RUNNER" 2> /dev/null && ui_fail "the Make card's values driver timed out"
+  wait "$UI_RUNNER" || { cat "$UI_LOG" >&2; ui_fail "the Make card's values"; }
+  ui_expect_log 'TestDriver: done' "the patterns in a list, Yes and No, and 100 % infill with Rectilinear"
+fi
+
+echo "--- Docked: the Make workspace's tabs and their groups"
 if ui_layout_part docked; then
   ui_start_app --open "$WORK/make.mitcad" --no-native-dialogs --chrome=docked
   # The Docked tab row's selector (mitcad#2082): Design's tabs at first,
   # Make's out of sight until Make is chosen (ui_click_tab chooses it).
   ui_expect_log "Ribbon workspace at" "the workspace selector in the Docked layout"
   ui_expect_log "Ribbon tab MANAGE at" "the MANAGE tab in the Docked layout"
-  for tab in MAKE_PRINT MAKE_LASER MAKE_CNC; do
+  for tab in MAKE_PRINT MAKE_LASER MAKE_SAW MAKE_CNC; do
     ui_expect_log "Ribbon tab $tab out of sight" "the $tab tab in the Make workspace, Docked"
   done
   ui_mark
   ui_step "the 3D Print tab"                 ui_click_tab "MAKE_PRINT"
-  ui_expect_new "Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC)" "the Make workspace's three tabs, Docked"
+  ui_expect_new "Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC)" "the Make workspace's four tabs, Docked"
   for group in SLICE PRINTERS PREPARE MATERIALS ANNOTATE INSPECT; do
     ui_expect_new "Ribbon MAKE_PRINT/$group at" "its $group group, Docked"
   done

@@ -9,6 +9,8 @@
 // they open.
 // The two Visual Style menus (mitcad#3635): put in their configured or
 // sorted order as they open, so that turning it off brings the order back.
+// The menu bar's menus (mitcad#7914): the same with entries inserted, menus
+// filled again and a list kept in its order below the commands.
 #include "UnitTests.hpp"
 #include "framework/MenuSort.hpp"
 
@@ -23,6 +25,7 @@
 #include <QLocale>
 #include <QMenu>
 #include <QObject>
+#include <QPoint>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -475,6 +478,78 @@ void styleMenuTests() {
                                       QStringLiteral("Shaded with Hidden Edges")}));
 }
 
+// The menu bar's menus (mitcad#7914) change while they are sorted: a panel
+// inserted before another goes to its configured place, a menu cleared and
+// filled again (the layout changed) forgets its old order, also while it is
+// open, and the Window menu's designs stay in their order.
+void refilledMenuTests() {
+  QObject commands; // the registry's part: its actions outlive the menus' filling
+  const auto command = [&commands](const char* text) { return new QAction(QString::fromLatin1(text), &commands); };
+  QAction* projects = command("Projects");
+  QAction* browser = command("Browser");
+  QAction* timeline = command("Timeline");
+  QAction* comments = command("Comments");
+  QMenu menu;
+  mitcad::orderMenuWhenShown(&menu); // before it is filled
+  menu.addAction(projects);
+  menu.addAction(timeline);
+  auto* marker = new QAction(&menu); // the end of the panels' part
+  marker->setVisible(false);
+  menu.addAction(marker);
+  QAction* line = menu.addSeparator();
+  menu.addAction(comments);
+
+  mitcad::saveSortMenus(true);
+  emit menu.aboutToShow();
+  CHECK((labels(menu) == QStringList{QStringLiteral("Comments"), QStringLiteral("Projects"),
+                                     QStringLiteral("Timeline")}));
+  menu.insertAction(timeline, browser);
+  const QList<QAction*> configured{projects, browser, timeline, marker, line, comments};
+  CHECK(mitcad::configuredMenuActions(&menu) == configured);
+  emit menu.aboutToShow();
+  CHECK((labels(menu) == QStringList{QStringLiteral("Browser"), QStringLiteral("Comments"),
+                                     QStringLiteral("Projects"), QStringLiteral("Timeline")}));
+  CHECK(mitcad::configuredMenuActions(&menu) == configured);
+  mitcad::saveSortMenus(false);
+  emit menu.aboutToShow();
+  CHECK(menu.actions() == configured);
+  CHECK(line->isVisible());
+
+  // Filled again in another order while it is open and sorted.
+  mitcad::saveSortMenus(true);
+  menu.popup(QPoint(0, 0));
+  menu.clear();
+  menu.addAction(timeline);
+  menu.addAction(comments);
+  menu.addSeparator();
+  menu.addAction(browser);
+  QCoreApplication::processEvents();
+  CHECK((labels(menu) == QStringList{QStringLiteral("Browser"), QStringLiteral("Comments"),
+                                     QStringLiteral("Timeline")}));
+  menu.hide();
+  mitcad::saveSortMenus(false);
+  emit menu.aboutToShow();
+  CHECK((labels(menu) == QStringList{QStringLiteral("Timeline"), QStringLiteral("Comments"), QStringLiteral("-"),
+                                     QStringLiteral("Browser")}));
+
+  // The Window menu: its commands sorted, the open designs as they are.
+  QMenu window;
+  window.addAction(QStringLiteral("New Window"));
+  window.addAction(QStringLiteral("Minimize"));
+  window.addSeparator();
+  window.addAction(QStringLiteral("Open Designs…"));
+  window.addSeparator();
+  mitcad::listMenuEntry(window.addAction(QStringLiteral("Gear")));
+  mitcad::listMenuEntry(window.addAction(QStringLiteral("Axle")));
+  mitcad::orderMenuWhenShown(&window);
+  mitcad::saveSortMenus(true);
+  emit window.aboutToShow();
+  CHECK((labels(window) == QStringList{QStringLiteral("Minimize"), QStringLiteral("New Window"),
+                                       QStringLiteral("Open Designs…"), QStringLiteral("-"), QStringLiteral("Gear"),
+                                       QStringLiteral("Axle")}));
+  mitcad::saveSortMenus(false);
+}
+
 } // namespace
 
 int menuSortTests() {
@@ -496,6 +571,7 @@ int menuSortTests() {
   timelineMenuTests();
   browserMenuTests();
   styleMenuTests();
+  refilledMenuTests();
 
   QSettings().clear();
   QCoreApplication::setOrganizationName(organization);

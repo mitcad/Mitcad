@@ -163,6 +163,15 @@ on a build tree of its own (`tests/runs/kept_log.rs`): a test that writes
 more than 300 KiB to stdout with lines on stderr among them and fails,
 whose every line must reach its log and whose stderr lines are quoted.
 
+A test that passed or skipped itself has one line in the progress output,
+and its log stays on the machine that ran it. A test that measures
+something, whose figures fail nothing, starts the lines a person must read
+with `finding: ` (mitcad#7594): the runner prints them under the test's
+line (`| finding: …`, the first 10, each cut to 300 characters), so the
+output of a run on another machine has them. They are in no table and not
+in `report.txt`. The Windows ctest `core.commit_past_limit_windows` gives
+its figures so.
+
 ## Measuring per platform
 
 - **Windows:** each ctest starts suspended, goes into a Job Object of its
@@ -1020,7 +1029,7 @@ switch, off by default:
   efficiency cores. Up to about 6 busy threads each gets a performance
   core of its own; past that, threads share a performance core or run on
   an efficiency core and every test there slows, though a booking of 20
-  equal cores still shows room: `ui-rvt-import-corpus` (1.4 cores) ran
+  equal cores still shows room: a test of 1.4 cores ran
   127 s beside 10.5 busy threads and 92 s beside 7, with no neighbour past
   its booking. So a node is booked by its capacity in threads' worth
   (`Reading::cores`, `processor::Processor::capacity`): each core's first
@@ -1381,7 +1390,8 @@ taking the runner's key; and its agent on port 9101.
 
 The test folders are in the build tree, which the hosts share, so a test
 makes its per-run state (locks, the web browser component's profile:
-`tools/ui_web_profile.py`) fresh in each run; what a run on another host
+`tools/ui_web_profile.py`) fresh in each run or keeps it in its own
+[temporary folder](#temporary-folders); what a run on another host
 left there must not stop it (mitcad#2876).
 
 A test script that runs on a node uses only what every node has (mitcad#2887):
@@ -1404,8 +1414,8 @@ The tools a node has, which a UI test script must allow for (mitcad#2916):
   together. Every `sort -u` and `sort | uniq` in the UI test scripts
   (`tools/ui-*.sh`, their libraries) therefore runs as `LC_ALL=C sort -u`
   (`LC_ALL=C sort | LC_ALL=C uniq`): the lines are compared byte by byte, as on
-  any host. A sorted list that a test compares with another (`sorted` and
-  `curves_of` in `ui-sketch-click-adds`) uses the same `LC_ALL=C` on both sides.
+  any host. A sorted list that a test compares with another uses the same
+  `LC_ALL=C` on both sides.
   Only that one command gets `LC_ALL=C`, never the whole script: the
   application started by it would get the C locale as well.
 - **awk** is mawk 1.3.4 20260129. Once a program has read `$NF` on a line, a
@@ -2438,6 +2448,8 @@ each, and no node had the memory the corpus step asked for (mitcad#4615,
   usual 18 s of CPU time),
   `ui-design-write-guard` its designs and lock files since mitcad#7477
   (7 s, but 16 to 59 s when the file server stalled),
+  `ui-slicer-window` its designs, the files it sends and its fake slicers
+  since mitcad#7488 (one Save As of 12 s instead of 1.5 s in a stall),
   `app.ui-linux-component-web-scale` and `-scale-2` the browser's profile
   and the log they read while they run since mitcad#7570 (12 s, but 73 to
   142 s in stalls, with 8 to 15 s of CPU time; their logs are copied to
@@ -2449,13 +2461,40 @@ each, and no node had the memory the corpus step asked for (mitcad#4615,
   `repo.light-checks-slips-merged`: 7 to 84 s with 2 to 6 s, mitcad#7523).
   So does `cli.pneumatic_cylinders_library`, which saves a library of
   designs and opens them again, since mitcad#7524 (33 s with 23 s of CPU
-  time in its slow runs), and `app.ui-linux-tutorials-resume` keeps its git
-  repositories and browser profile there since mitcad#7525, and
+  time in its slow runs), `cli.library_threads`, whose small designs do the
+  same, since mitcad#7628 (9 s, but 20 to 52 s in its slow runs, with the same
+  8 s of CPU time), `cli.import_solidcraft` the designs it saves since
+  mitcad#7870, and `app.ui-linux-tutorials-resume` keeps its git
+  repositories and browser profile there since mitcad#7525, as
+  `app.ui-linux-tutorials`, `-quit` and `-hold-commit` do since mitcad#7870
+  (59, 13 and 34 s, but 90 to 130, 24 to 64 and 62 to 91 s in two stalls, with
+  their usual CPU time), and
+  `cli.library_every_size` the library it makes since mitcad#7629 (30 s, but
+  41 to 46 s with 36 to 40 s of CPU time), and
   `geometry.draw_occt.*` and `geometry.draw_shared.*` their logs and a copy
   of DRAWEXE, which every case loads again, since mitcad#7587 (17 to 124 s
   with 50 s of CPU time on eight cores). The
   `sldprt.corpus.*` tests keep each part's report, outcome and notes there since
-  mitcad#7568 (they keep the reports in the build tree as one archive a test).
+  mitcad#7568 (they keep the reports in the build tree as one archive a test), and
+  the tutorial lessons' UI tests their source and browser profile since
+  mitcad#7504, and MitCad's settings and the projects the lessons make since
+  mitcad#7810 (with the file server's disks busy, New Project took 2.8 s and
+  Save to Project 1.8 s instead of 0.3 s each).
+  `repo.check-timing-alarm` has its histories and git repositories there since
+  mitcad#7626 (22 and 36 s with 4 s of CPU time: each check of a fixture's
+  history was a commit to a database in the build tree).
+  The web browser component's tests `app.ui-linux-component-web`, `-tutorial`,
+  `-webgl`, `-update` and `-install` keep the browsing profile, MitCad's
+  settings and all their working files there since mitcad#7595
+  (`tools/ui_web_work.py`), as the browser and MitCad flush them to disk
+  (the first took 36 to 102 s with 25 to 50 s of CPU time); the logs are copied to the build
+  tree at the end. The installed component of the last two, over a gigabyte,
+  is there as symbolic links to the build's files, not as a copy.
+- **Files a test only reads** come over the network whatever its folder: a
+  test that reads thousands of the tree's files one after another waits for
+  each. `repo.light-checks-crate-reads` and `repo.model-messages` took 15 to
+  45 s with 1 to 3 s of CPU time and read 16 at a time since mitcad#7610
+  (`read_texts` in `tools/light-checks/lclib.py`).
 - **The sweep.** The node's side of a test also sweeps the node's
   temporary folder, at most once an hour (the stamp
   `.mitcad-testrun-sweep` holds the time of the last finished sweep and is
@@ -2467,19 +2506,39 @@ each, and no node had the memory the corpus step asked for (mitcad#4615,
   longer runs, is removed. The compile gate's state
   (`mitcad-compile-gate-*`) is never swept. A sweep cut short when its
   process ends is done again by the next test.
-- **UI tests that make a project or a component library.** `mitcad-cli`
-  flushes each file of theirs to disk, so in the build tree each one waits
-  for the file server: with it busy, a `library add` took up to 69 s and a
-  `project create` 15 s (mitcad#7444). Such a test makes its work folder with
+- **UI tests' work folders.** A Linux UI test makes its work folder with
   `mktemp -d "${TMPDIR:-$root/build}/ui-<name>.XXXXXX"`: the node's own
-  folder in a check, the build folder in a run by hand. That holds too when a
-  shared file the test sources or a look script it runs makes the library:
-  the look's pictures go to the log folder, its library or project does not
-  (`GRIDFINITY_REVIEW_WORK`, `ICON_REVIEW_WORK`, mitcad#7534). `ui-support-regions`
-  does so for its one design since mitcad#7563 (23 s, but 68 and 91 s in two
-  stalls that held UI tests on all nine hosts). A test with large
-  files keeps them in the build tree, as the node's folder is in its memory
-  (`ui-placed-packages-looks`, which copies components of real libraries).
+  folder in a check, the build folder in a run by hand. In the build tree each
+  design it saves, copies and opens waits whenever the file server stalls: in
+  two checks 29 of 245 passed runs with their folder there waited 5 s or
+  longer before MitCad started, and none of 34 with it on the node
+  (mitcad#7805, which moved some 950 tests; `ui-support-regions` before it:
+  23 s, but 68 and 91 s in two stalls, mitcad#7563;
+  `ui-drawing-sheet-duplicate`: 14 s, but 52 s in one, mitcad#7802).
+  Two kinds of tests stay in the build tree, and say why in the comment right
+  above the line that names the folder, which begins with one of
+
+  ```
+  # Work folder in the build tree, large files: <why>
+  # Work folder in the build tree, read after the run: <why>
+  ```
+
+  The first, as the node's folder is in its memory (`ui-dense-dxf-reported`,
+  79 MB of unpacked reports and their designs); the second, as that folder is
+  removed when the test ends (pictures that a person looks at). The light
+  check `ui-work-folders` ([light checks](../light-checks/README.md)) names a
+  test that makes its folder there without a reason, and a reason above a
+  folder that is no longer there.
+  A project or a component library is made in the temporary folder also when
+  the pictures stay: `mitcad-cli` flushes each file of theirs to disk, and with
+  the file server busy a `library add` took up to 69 s and a `project create`
+  15 s (mitcad#7444). That holds too when a shared file the test sources or a
+  look script it runs makes the library: the look's pictures go to the log
+  folder, its library or project does not (`GRIDFINITY_REVIEW_WORK`,
+  `ICON_REVIEW_WORK`, mitcad#7534).
+  `ui-trial` splits its files: the programs it hard-links stay beside the build,
+  its design and its stand-in AppImages do not (runs lost 12 to 18 s there,
+  mitcad#7417).
 
 Tested in `scratch.rs` (a test's folder goes with what it holds, read-only
 folders included; which entries the sweep takes; the stamp), in
@@ -3092,8 +3151,7 @@ therefore reads a dump in two stages.
 | `-readnever` | 1355 MiB | 5 s | lost at the C library's `abort` |
 | in full, with a `.gdb_index` | 3067 MiB | 42 s | all, with lines and arguments |
 
-(One dump, 22.12.2026. Making the copy takes 887 MiB and 8 s, making the
-index 8091 MiB and 189 s.)
+(One dump, 22.12.2026. Making the index takes 8091 MiB and 189 s.)
 
 A small program can load a large library (mitcad#6809). In a Linux debug
 build the geometry tests load `libmitcad-core.so`: 164 MiB of
@@ -3122,8 +3180,9 @@ covers every measurement above.
     is, within 512 MiB. That is the full backtrace already.
   - Of a larger one, gdb reads the program and each library that has more
     than 64 MiB of `.debug_*` sections from a copy without them
-    (`objcopy --strip-debug`), which keeps the symbols and the unwind
-    tables: every frame by name, without lines and arguments in those. The
+    ([below](#the-copy-without-debug-information-mitcad7765)), which keeps
+    the symbols and the unwind tables: every frame by name, without lines
+    and arguments in those. The
     file names them. The first crash with such a file in a check makes its
     copy, so a check without a crash makes none. Without a copy, gdb runs
     with `-readnever`, and the file says that the stack may end early.
@@ -3170,11 +3229,31 @@ covers every measurement above.
     full, as it is. A node never does: without the command it reads names
     only, and without `systemd-run --user` nothing but what is booked.
 
-Tested in `src/backtrace_tests.rs`, with stand-ins for gdb, objcopy and the
+### The copy without debug information (mitcad#7765)
+
+`objects::copy_without_debug` copies the file's ranges to the same places,
+leaves holes where whole megabytes hold nothing but debug sections, and
+clears those sections' headers, so gdb sees a file without them. The system
+copies the ranges (`io::copy` between two files, `copy_file_range` on
+Linux): on a file system that shares blocks the copy reads and writes next
+to nothing, and on a node the file server makes it, not the network. It
+takes no memory worth booking and holds no slot.
+
+`objcopy --strip-debug` made the copy before. For `libmitcad-core.so` (1.5
+GB, 730 MB without its debug sections) it read and wrote all that was left,
+which waited on a busy disk: of the 60 runs of
+`repo.crash-backtraces-library` before the change, with a median of 21 s, 12
+took 28 to 57 s with the same 17 s of CPU time, and in 9 of those
+`repo.crash-backtraces` beside it, which makes no copy, kept its usual time.
+
+### The tests of a crash's backtrace
+
+Tested in `src/backtrace_tests.rs`, with stand-ins for gdb and the
 booking command: the kinds of crashes (from the dump of the table above),
 the claims, the slots, and each way a gdb ends (refused, killed at its
 limit, no scopes, too near the time limit, no copy, a large library of a
-small program). The weights and the tree are tested in `src/objects.rs`.
+small program). The weights, the copy and the tree are tested in
+`src/objects.rs`.
 The ctest `repo.crash-backtraces-library` proves the small program the
 whole way (`tools/check-crash-backtraces.sh --library-program`): the
 geometry program `test_crash_in_library` crashes in a function that
@@ -3271,7 +3350,12 @@ marked (mitcad#5631).
   threads against what its processor runs at full speed (`runner::node_loads`,
   `cluster::Reading::cpu_share`). A node that runs 11.5 of its 20 threads so is
   full with 0.58 of them busy. The `load` a run keeps in the profile stays the
-  share of the threads, by which the prediction picks the calm runs.
+  share of the threads, by which the prediction picks the calm runs. Both are
+  the mean over the test's run, sampled every 0.5 s; a test that ends before
+  its first sample has its own host's load at its end (`runner::mean_loads`).
+  Until mitcad#7664 that was the load of the machine of the run also for a
+  test on a node, so a rerun of a few milliseconds on a calm node told nothing
+  while that machine was loaded.
 - **What clears it.** Passes at any load: where the queue places a marked
   test the load is low, so passes under load hardly ever came, and the marks
   stayed for good (92 of 6915 tests on 27.12.2026). 10 passes clear the mark
@@ -3292,7 +3376,8 @@ marked (mitcad#5631).
 
 Tested in `profile.rs` (what a failure and its rerun leave, the passes that
 clear a mark, an older runner's marks), `runner.rs` (which failures run again,
-when their reruns are given up and which tell nothing) and
+when their reruns are given up and which tell nothing, the load of a test
+that ended before a sample) and
 `tests/runs/cluster_nodes.rs` (two tests failing on loaded fake nodes and running again on a calm host).
 
 ## A late answer, and timed tests that wait for a node (mitcad#7521)
@@ -3392,3 +3477,9 @@ geometry library's archive), up to 2.1 GB in 10 s. The disks were busy 32 to 63 
 time at 0.3 to 0.5 ms an operation: many small reads, not a slow disk. The
 node of the longest wait showed only 2 % I/O pressure of its own meanwhile,
 so a pause is looked for in the server's records, not in a node's.
+
+**So a search names its folder** (mitcad#7636). A `find`, `grep -r` or `rg`
+for a file or a word starts in the one work tree it is about, never in the
+folder that holds all of them or all slots of the geometry library's lab.
+Whoever reads the log's last events leaves the `disk-load` lines out: a
+pause of seven minutes has more than 40 of them.

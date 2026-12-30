@@ -474,8 +474,8 @@ fn a_thin_plates_estimate_is_near_its_finished_mesh() {
         (about / estimated - 1.0).abs() < 0.25,
         "{about} at first, {estimated} estimated"
     );
-    // 0.8 for each regular element of 5 mm in its 7,200 cubic millimeters.
-    let by_volume = 0.8 * 7200.0 * 72.0_f64.sqrt() / 125.0;
+    // 0.84 for each regular element of 5 mm in its 7,200 cubic millimeters.
+    let by_volume = 0.84 * 7200.0 * 72.0_f64.sqrt() / 125.0;
     assert!(
         by_volume < 0.75 * elements && by_volume < 0.75 * about,
         "{by_volume} by the volume, {about} at first, {elements} made"
@@ -531,8 +531,8 @@ fn the_solves_report_lists_the_kept_probes() {
         html[start..end].to_owned()
     };
     let written = probes(&std::fs::read_to_string(&path).unwrap());
-    assert!(written.contains("Middle: (5, 5, 5) mm"), "{written}");
-    assert!(written.contains("Away: (50, 0, 0) mm") && written.contains("outside the bodies"));
+    assert!(written.contains("Middle: (5, 5, 5)\u{a0}mm"), "{written}");
+    assert!(written.contains("Away: (50, 0, 0)\u{a0}mm") && written.contains("outside the bodies"));
     let saved = query(&doc, json!({"query": "simulation_report", "study": "S"}));
     assert_eq!(written, probes(saved["html"].as_str().unwrap()));
     let _ = std::fs::remove_dir_all(&folder);
@@ -713,4 +713,57 @@ fn a_cancel_stops_the_reading_of_solid_bodies() {
     assert!(said.ends_with(cancelled), "{said}");
     let said = stopped(|| job.run().map_err(|e| e.to_string()), || job.cancel());
     assert!(said.ends_with(cancelled), "{said}");
+}
+
+/// A solve that refines its mesh until it settles, and the mesh sizes edited
+/// while it runs (mitcad#7364): it ends with the results of the study it was
+/// started on, which are out of date for the study as it is now, and the next
+/// solve's are current. What it says of its systems for the log is each
+/// mesh, its solver and its device.
+#[test]
+fn a_solve_started_before_an_edit_is_out_of_date_after_it() {
+    let (mut doc, _) = design();
+    edit(
+        &mut doc,
+        "loads",
+        json!([push("Push", json!({"type": "normal"}))]),
+    );
+    edit(
+        &mut doc,
+        "convergence",
+        json!({"tolerance": 0.0001, "max_solves": 2}),
+    );
+    let request = r#"{"cmd": "solve_simulation_study", "name": "S", "gpu": false}"#;
+    let results = |doc: &Document<MockKernel>| {
+        query(doc, json!({"query": "simulation_results", "study": "S"}))
+    };
+    let job = prepare_simulation_solve(&doc, request).expect("a solve to run");
+    command(
+        &mut doc,
+        json!({"cmd": "edit_simulation_study", "name": "S",
+               "mesh": {"max_size": 10, "growth": 2}, "convergence": null}),
+    );
+    job.run().expect("solved as it was started");
+    let earlier = results(&doc);
+    assert_eq!(earlier["current"], json!(false));
+    let systems = job.progress()["systems"].clone();
+    let systems: Vec<&str> = systems
+        .as_array()
+        .expect("told")
+        .iter()
+        .filter_map(Value::as_str)
+        .collect();
+    let told = |start: &str| systems.iter().filter(|s| s.starts_with(start)).count();
+    assert_eq!(told("mesh of "), 2, "{systems:?}");
+    assert_eq!(told("direct solver, "), 2, "{systems:?}");
+
+    command(&mut doc, serde_json::from_str(request).unwrap());
+    let now = results(&doc);
+    assert_eq!(now["current"], json!(true));
+    assert!(
+        now["mesh"]["elements"].as_u64() < earlier["mesh"]["elements"].as_u64(),
+        "{} and {}",
+        now["mesh"],
+        earlier["mesh"]
+    );
 }

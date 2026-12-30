@@ -44,9 +44,7 @@
 #      Isolate on Body1's row with Block selected too isolates both.
 #   6. Undo of the rename and of the creation, Redo of both; saved (the
 #      wrapper checks the file with selection-sets-check.json).
-# Run by tools/ui-selection-sets-test.sh (Linux),
-# tools/ui-windows-selection-sets-test.ps1 (Windows) and
-# tools/ui-macos-selection-sets-test.sh (macOS).
+# Run by tools/ui-selection-sets-test.sh (Linux).
 wait-idle
 command view.fit
 wait-idle

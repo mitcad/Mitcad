@@ -31,6 +31,14 @@ wait-log '^Measure Body 1: 1 body'
 wait-log '^Panel Measure result Body 1: Flat Pattern: Total boundary length = 414[.]035 mm, Outer = 382[.]619 mm, Inner = 31[.]416 mm$'
 wait-log '^Inspect Measure: .*flat pattern 1 outer [0-9.]+, inner [0-9.]+'
 wait-log '^Measure history row [0-9]+: [^:]+: .*Flat Pattern outer 382[.]619 mm, Flat Pattern inner 31[.]416 mm$'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result [0-9]+ Outer at ' 'Make Parameter…'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: flat_outer1 = 382[.]6194[0-9]* mm added as F6$' 60
+wait-idle 60
 key Escape
 expect-log '^Command Measure cancelled$'
 
@@ -51,6 +59,14 @@ wait-log '^Panel Measure result Selection 1: 5 faces: Total area = [0-9.]+ mm²,
 wait-log '^Inspect Measure: 5 faces, total area [0-9.]+, boundary length [0-9.]+, outer [0-9.]+, inner [0-9.]+$'
 wait-log '^Measure history row [0-9]+: 5 faces of [^:]+: Total area [0-9.]+ mm², Boundary length [0-9.]+ mm$'
 expect-no-log '^Measure Selection 2: 1'
+wait-idle
+mark
+context-menu-logged '^Panel Measure result 1 Inner at ' 'Make Parameter…'
+focus-dialog '^Make Parameter$'
+key Return
+focus-main
+wait-log '^Make Parameter: inner_boundary1 = 31[.]4159[0-9]* mm added as F7$' 60
+wait-idle 60
 
 # 3. The outer loop's edges from an outer edge of the base, then one out.
 mark
@@ -64,6 +80,17 @@ wait-log '^Measure Selection 1: Ctrl[+]click adds or takes out edge'
 wait-log '^Inspect Measure: [0-9]+ edges, total length [0-9.]+$'
 key Escape
 expect-log '^Command Measure cancelled$'
+wait-idle
+mark
+command solid.parameters
+wait-log '^Parameters dialog opened$'
+focus-dialog '^Parameters( |$)'
+wait-log '^Parameters: .*\bflat_outer1 = [^;]*[(]382[.]6[0-9]* mm[)]'
+wait-log '^Parameters: .*\binner_boundary1 = [^;]*[(]31[.]4[0-9]* mm[)]'
+key Escape
+expect-dialog-gone '^Parameters( |$)'
+focus-main
+wait-idle
 
 # 4. Shown flat: a face of the blank is not measured as the folded one.
 mark

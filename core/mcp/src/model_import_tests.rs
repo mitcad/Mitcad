@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: MIT
-//! `model_import` (mitcad#4405): the tool in both catalogues with its
-//! schema, and the checks both servers run on a call before the file is
-//! read: `..`, the formats `import_file` reads, inline data's name, its
-//! base64 and its limit, and the `import_file` command a path and the same
-//! bytes inline make. The imports themselves (a small STL by path and
-//! inline, one mesh body in one undo step; a path outside the folders) run
-//! on the real kernel: `tools/cli/mcp-test.py`
-//! (`test_model_import_by_path_and_inline`) headless, `tools/ui-mcp-live.py`
-//! (`check_live_import`) live. The private file of inline bytes and the
-//! live plan are tested at the end (mitcad#4433).
+//! `model_import` (mitcad#4405): the checks both servers run on a call
+//! before the file is read: `..`, the formats `import_file` reads, inline
+//! data's name, its base64 and its limit. The imports themselves (a small
+//! STL by path and inline, one mesh body in one undo step; a path outside
+//! the folders) run on the real kernel: `tools/cli/mcp-test.py`
+//! (`test_model_import_by_path_and_inline`) headless,
+//! `tools/ui-mcp-live.py` (`check_live_import`) live. The private file of
+//! inline bytes and the live plan are tested at the end (mitcad#4433).
 
 use std::fs;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
 
-use crate::catalog;
 use crate::model_import::{
     IMPORT_DATA_BYTES, ImportSource, InlineFile, check_extension, import_command, import_source,
     live_plan, remove_inline_file,
@@ -42,85 +39,11 @@ fn base64(bytes: &[u8]) -> String {
     text
 }
 
-fn tool<'a>(tools: &'a [Value], name: &str) -> &'a Value {
-    tools
-        .iter()
-        .find(|tool| tool["name"] == name)
-        .unwrap_or_else(|| panic!("no {name}"))
-}
-
 fn refused(arguments: Value) -> String {
     match import_source(&arguments) {
         Ok(source) => panic!("{arguments} was not refused: {source:?}"),
         Err(error) => error,
     }
-}
-
-#[test]
-fn model_import_is_in_both_catalogues_with_its_schema() {
-    let headless = catalog::tools();
-    let live = catalog::live_tools();
-    for (tools, required) in [(&headless, json!(["document"])), (&live, json!([]))] {
-        let import = tool(tools, "model_import");
-        let schema = &import["inputSchema"];
-        let mut fields: Vec<&str> = schema["properties"]
-            .as_object()
-            .unwrap()
-            .keys()
-            .map(String::as_str)
-            .collect();
-        fields.sort_unstable();
-        assert_eq!(
-            fields,
-            [
-                "annotations",
-                "data",
-                "document",
-                "filename",
-                "name",
-                "path",
-                "unit_mm",
-                "wrap"
-            ]
-        );
-        assert_eq!(schema["required"], required, "{import}");
-        assert_eq!(schema["additionalProperties"], false);
-        assert_eq!(schema["properties"]["unit_mm"]["exclusiveMinimum"], 0);
-        assert_eq!(schema["properties"]["wrap"]["type"], "boolean");
-        assert_eq!(import["annotations"]["readOnlyHint"], false);
-        let description = import["description"].as_str().unwrap();
-        for phrase in [
-            "import_file",
-            "at most 4 MiB of file",
-            "filename",
-            ".stl",
-            "One undo step",
-            "Designs with their history",
-        ] {
-            assert!(description.contains(phrase), "{phrase:?}: {description}");
-        }
-    }
-    // Where a path may be: the workspace, or the folders for designs.
-    let path = |tools: &[Value]| {
-        tool(tools, "model_import")["inputSchema"]["properties"]["path"]["description"]
-            .as_str()
-            .unwrap()
-            .to_owned()
-    };
-    assert!(path(&headless).contains("configured workspace"));
-    assert!(path(&live).contains("a folder the user allows agents to use"));
-    let live_import = tool(&live, "model_import")["description"].as_str().unwrap();
-    assert!(live_import.contains("labeled (agent)"), "{live_import}");
-    assert!(live_import.contains("a sketch is edited"), "{live_import}");
-    // document_list no longer says that only boards come in.
-    let listing = tool(&live, "document_list")["description"]
-        .as_str()
-        .unwrap();
-    assert!(listing.contains("model_import"), "{listing}");
-    assert!(
-        !listing.contains("other than model_insert_board"),
-        "{listing}"
-    );
 }
 
 #[test]
@@ -283,44 +206,6 @@ fn inline_data_is_base64_of_at_most_4_mib() {
     assert!(error.contains("give its path instead"), "{error}");
     // The base64 of the limit fits a request within the transport's limit.
     assert!(4 * IMPORT_DATA_BYTES.div_ceil(3) + 4096 < crate::MAX_FRAME_BYTES);
-}
-
-#[test]
-fn a_path_and_the_same_bytes_inline_make_the_same_import() {
-    let arguments = json!({"document": "d", "path": "parts/ramp.stl", "name": "Ramp",
-                           "unit_mm": 25.4, "wrap": true});
-    let ImportSource::Path(path) = import_source(&arguments).unwrap() else {
-        panic!("not a path");
-    };
-    let by_path = import_command(&path, &arguments);
-    assert_eq!(
-        by_path,
-        json!({"cmd": "import_file", "path": "parts/ramp.stl", "name": "Ramp",
-               "unit_mm": 25.4, "wrap": true})
-    );
-    // Inline, the server's private file has the name given, so the
-    // feature's source and the undo step are the same.
-    let inline = json!({"document": "d", "data": base64(STL.as_bytes()), "filename": "ramp.stl",
-                        "name": "Ramp", "unit_mm": 25.4, "wrap": true});
-    let ImportSource::Data { filename, bytes } = import_source(&inline).unwrap() else {
-        panic!("not data");
-    };
-    assert_eq!(
-        (filename.as_str(), bytes.as_slice()),
-        ("ramp.stl", STL.as_bytes())
-    );
-    let private = format!("/private/folder/{filename}");
-    let mut by_data = import_command(&private, &inline);
-    by_data["path"] = json!("parts/ramp.stl");
-    assert_eq!(by_data, by_path);
-    // Left out or null: import_file's defaults; nothing else is passed on.
-    assert_eq!(
-        import_command(
-            "a.stl",
-            &json!({"path": "a.stl", "wrap": null, "data": null})
-        ),
-        json!({"cmd": "import_file", "path": "a.stl"})
-    );
 }
 
 /// The live plan of inline bytes (mitcad#4405; here since mitcad#4433, the

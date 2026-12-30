@@ -13,4 +13,5 @@
 # object (the side the history settles).
 parametric: #2,Extrude3,Align1,CopyPasteBodies1,R-Pattern4,Combine2,Fillet7,Extrude4,Extrude5,Chamfer2,Extrude8,Sweep4,R-Pattern3,Extrude9,Extrude10,Extrude11,CopyPasteBodies2,Move5,Extrude14,Extrude15,Chamfer3
 inferred: Align1,Extrude4,Extrude11
+check time: 4
 file size: 1043649

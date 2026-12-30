@@ -11,7 +11,7 @@
 #      slot frame (mitcad#4533);
 #      a click on the bracket: it has its mount setup, so its setup picks
 #      hide and the next click goes to the profile's side.
-#   2. Profile Hole Drill; a click on the upright's x+ side: the preview
+#   2. Hole Drill; a click on the upright's x+ side: the preview
 #      lists four M5 clearance holes and From takes the end nearest the
 #      click (mitcad#4533). End A and End B are marked at the upright's two
 #      ends (mitcad#6293): From End B puts the bracket at the one, From End
@@ -57,7 +57,7 @@ capture-view-height height
 mark
 click-view-point 4,80,250
 wait-log '^Mount Component: .* has its mount setup' 30
-wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
+wait-log '^Message band: hint Mount Component: Click a flat face or a side of a profile' 30
 wait-idle
 sleep 800
 expect-view-orientation ${way} unchanged
@@ -67,7 +67,7 @@ expect-no-log '^Mount Component: the view '
 expect-no-log '^Isolated '
 
 # 2. Drilled holes, the side, then 100 from End A.
-# Profile Hole's Drill button (an icon row since mitcad#4533).
+# Hole's Drill button (an icon row since mitcad#4533).
 button '.*' input_hole_drill
 wait-idle
 mark

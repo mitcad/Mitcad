@@ -46,6 +46,9 @@ impl<K: Kernel> InsertCommands<K> for Document<K> {
             return self.add_hiding_mesh(def, name, component, Some(position), meshes);
         }
         self.check_profiles(def)?;
+        // Which areas make a body or a component of each (mitcad#7513).
+        let numbered = self.with_area_numbers(def, None, component);
+        let def = numbered.as_ref();
         // A rigid group holds its members where they are at the marker
         // (mitcad#2946).
         let grouped = self.with_group_placements(def, None);
@@ -64,7 +67,7 @@ impl<K: Kernel> InsertCommands<K> for Document<K> {
                 state.marker = position;
                 let added = state.add_feature_in(def, name, component)?;
                 state.marker = marker + 1;
-                state.place_made_beside(added.uid, None, beside);
+                state.place_made_beside(added.uid, &[], beside);
                 state.take_appearance(added.uid, appearance.as_deref());
                 added_uid.set(Some(added.uid));
                 Ok((format!("Add {}", added.name), added))

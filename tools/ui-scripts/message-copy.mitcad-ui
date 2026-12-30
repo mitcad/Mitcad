@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: MIT
+# A message copied and read whole (mitcad#7827, GitHub mitcad/Mitcad#2081) in
+# the Floating layout, on linked-design-holder.json whose linked part.mitcad
+# is no longer in its folder:
+#   1. Open Linked Design on it: the warning's menu in the message band copies
+#      the file's absolute path.
+#   2. A warning longer than the band: Copy Message copies all of it.
+#   3. Message History has the keyboard, the newest row first: Ctrl+C copies
+#      the row, Down moves to the long one; the selected component is not
+#      copied.
+#   4. Enter unfolds the long row, a click folds it, its menu unfolds it.
+#   5. Copy All Messages: a line each, whole. The row of the warning said on
+#      opening copies its file's path too.
+#   6. Esc closes it: the view has the keyboard again and Ctrl+C there copies
+#      the component.
+# Run by tools/ui-message-copy-test.sh.
+set long 'Bracket & plate could not be read again: the design it is linked from was moved to another folder of the project, and the folder it was in now holds a design of the same name that was made from an older template, so the bodies, the sketches and the construction geometry saved with this design are kept as they are until the link is changed or the first design is put back where it was when this one was saved; the last words of the message are these.'
+expect-ever 'View area'
+wait-idle 30
+expect-ever '^Message band: warning part: cannot read part[.]mitcad '
+command view.fit
+wait-idle
+
+# 1. The file that is not there.
+mark
+click-logged '^Browser Root/part:1 at '
+wait-log '^Selected: 1 component '
+command assemble.open_linked_design
+wait-log '^Message band full: warning part[.]mitcad is not there '
+context-menu-logged '^Message band text at ' 'Copy File Path'
+wait-log '^Message menu: Copy Message \| Copy File Path$'
+expect-clipboard '^/.*/ui-message-copy[^/]*/part[.]mitcad$'
+
+# 2. The whole of a message the band elides.
+mark
+test-status-message warning '${long}'
+wait-log '^Message band full: warning Bracket & plate '
+context-menu-logged '^Message band text at ' 'Copy Message'
+wait-log '^Message menu: Copy Message$'
+expect-clipboard '^Warning: ${long:re}$'
+
+# 3. The history's rows by the keyboard, the component still selected.
+test-status-message info 'A short fact'
+focus-widget modelView
+mark
+menu 'View/Message History'
+wait-log '^Message history row 1: info A short fact at '
+wait-log '^Message history row 2: warning Bracket & plate '
+expect-focus-widget messageHistoryRow
+key ctrl+c
+expect-clipboard '^A short fact$'
+key Down
+wait-log '^Message history current row: 2$'
+key ctrl+c
+expect-clipboard '^Warning: ${long:re}$'
+wait-idle
+# (Any copy of the design's: "Copied part:1", "Copied components: ...",
+# "Copied bodies for a paste: ...".)
+expect-no-log '^Copied '
+
+# 4. Unfolded and folded.
+mark
+key Return
+wait-log '^Message history row 2 unfolded: ([4-9]|1[0-9]) lines$'
+wait-log '^Message history row 2: warning Bracket & plate '
+mark
+click-logged '^Message history row 2: warning '
+wait-log '^Message history row 2 folded$'
+wait-log '^Message history row 2: warning Bracket & plate '
+mark
+context-menu-logged '^Message history row 2: warning ' 'Show Whole Message'
+wait-log '^Message menu: Copy Message \| Copy All Messages \| Show Whole Message$'
+wait-log '^Message history row 2 unfolded: '
+wait-log '^Message history row 2: warning Bracket & plate '
+
+# 5. All of them, and the path from the history.
+mark
+context-menu-logged '^Message history row 1: info ' 'Copy All Messages'
+expect-clipboard '^\d\d:\d\d:\d\d   A short fact\n\d\d:\d\d:\d\d   Warning: ${long:re}\n'
+context-menu-logged '^Message history row [0-9]+: warning part: cannot read ' 'Copy File Path'
+expect-clipboard '^/.*/ui-message-copy[^/]*/part[.]mitcad$'
+expect-no-log '^Message history: closed$'
+
+# 6. The keyboard back in the view.
+mark
+key Escape
+wait-log '^Message history: closed$'
+expect-focus-widget modelView
+key ctrl+c
+wait-log '^Copied part:1$'
+quit

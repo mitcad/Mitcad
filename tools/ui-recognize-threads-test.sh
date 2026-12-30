@@ -35,7 +35,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-WORK=$(mktemp -d "$root/build/ui-recognize-threads.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$root/build}/ui-recognize-threads.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 
 # The no-break space (U+00A0) between a length and its unit in the rows.
@@ -184,7 +184,10 @@ recognize() {
 }
 
 ui_start_display
-recognize "Floating" import.json "[0-9.]+${NBSP}mm" --chrome=floating
+# Not in the Docked twin, whose pass uses nothing this one leaves (mitcad#7779).
+if ui_layout_pass floating; then
+  recognize "Floating" import.json "[0-9.]+${NBSP}mm" --chrome=floating
+fi
 if ui_layout_part docked; then
   recognize "Docked" import-inches.json "0\.[0-9]+${NBSP}in" --chrome=docked
 fi

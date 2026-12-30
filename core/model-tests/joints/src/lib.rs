@@ -45,9 +45,9 @@ mod mount_expression_tests;
 mod make_unique_joint_2705_tests;
 // A slide that returns to its rest value when a drag lets go (mitcad#2812).
 mod return_on_release_2812_tests;
-// Gear Drive's housing, lists, edit in place and worm drive (mitcad#2827).
+// Gear Drive's housing, lists and edit in place (mitcad#2827).
 mod gear_drive_2827_tests;
-// Gear Drive's crown drive, driven values kept by an edit and the worm's
+// Gear Drive's driven values kept by an edit and the worm's
 // turn direction (mitcad#2932).
 mod gear_drive_2932_tests;
 

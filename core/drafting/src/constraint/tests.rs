@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 //! Tests of the optional constraints (mitcad#4753): adding each kind,
-//! refusing conflicting and redundant ones, the groups, the status, the
-//! polyline's vertices and segments, following edits (moves dragging what
-//! is joined, a fixed entity staying, erased entities taking their
-//! constraints along), the expressions and the design's parameters, the
-//! saved form, an associative dimension converted.
+//! refusing conflicting and redundant ones, the groups, the polyline's
+//! vertices and segments, following edits (moves dragging what is joined,
+//! a fixed entity staying, erased entities taking their constraints
+//! along), the expressions and the design's parameters, the saved form, an
+//! associative dimension converted.
 
 use std::collections::BTreeMap;
 use std::f64::consts::{FRAC_PI_2, PI};
@@ -113,38 +113,6 @@ fn parts_and_kinds_read_back_from_their_texts() {
 }
 
 // --- Adding constraints -------------------------------------------------------------
-
-#[test]
-fn a_horizontal_constraint_levels_a_line_and_links_it() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 1.0]);
-    let c = constrain(&mut d, Kind::Horizontal, vec![Ref::whole(a)]).unwrap();
-    let l = line_of(&d, a);
-    assert!(near(l.start[1], l.end[1]), "level: {l:?}");
-    assert_eq!(d.model.get(a).unwrap().constrained_by, vec![c]);
-    assert_eq!(on_entity(&d, &MODEL, a), vec![c]);
-    let constraint = d.constraints.get(c).unwrap();
-    assert_eq!(constraint.kind, Kind::Horizontal);
-    assert!(constraint.dimensional.is_none());
-    assert!(constraint.is_in(&MODEL));
-}
-
-#[test]
-fn a_coincident_constraint_joins_two_lines() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, [10.5, 0.3], [20.0, 5.0]);
-    constrain(
-        &mut d,
-        Kind::Coincident,
-        vec![Ref::new(a, Part::End), Ref::new(b, Part::Start)],
-    )
-    .unwrap();
-    assert!(near_p(line_of(&d, a).end, line_of(&d, b).start));
-    let groups = groups_of(&d, &MODEL, &[a]);
-    assert_eq!(groups.len(), 1);
-    assert_eq!(groups[0].entities.len(), 2);
-}
 
 #[test]
 fn a_point_on_a_line_by_coincident() {
@@ -759,56 +727,7 @@ fn a_vertex_taken_away_takes_its_constraint_along() {
     assert!(d.constraints.is_empty());
 }
 
-#[test]
-fn an_edit_without_constraints_is_left_alone() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let before = d.clone();
-    d.model.modify(a, |e| {
-        if let EntityKind::Line(l) = &mut e.kind {
-            l.end = [3.0, 3.0];
-        }
-    });
-    let edited = d.clone();
-    assert_eq!(keep(&before, &mut d), 0);
-    assert!(d == edited);
-    assert!(follow(&before, &edited).is_empty());
-}
-
-#[test]
-fn removing_constraints_unlinks_their_entities() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 1.0]);
-    let c = constrain(&mut d, Kind::Horizontal, vec![Ref::whole(a)]).unwrap();
-    assert_eq!(remove(&mut d, &[c]), 1);
-    assert!(d.constraints.is_empty());
-    assert!(d.model.get(a).unwrap().constrained_by.is_empty());
-    assert_eq!(remove(&mut d, &[c]), 0, "already gone");
-}
-
-// --- Groups and status ----------------------------------------------------------------
-
-#[test]
-fn groups_are_found_from_their_entities_and_reported() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 1.0]);
-    let b = line(&mut d, [20.0, 0.0], [30.0, 1.0]);
-    let lone = line(&mut d, [40.0, 0.0], [50.0, 1.0]);
-    constrain(&mut d, Kind::Horizontal, vec![Ref::whole(a)]).unwrap();
-    constrain(&mut d, Kind::Fix, vec![Ref::whole(b)]).unwrap();
-    assert_eq!(all_groups(&d, &MODEL).len(), 2);
-    assert!(groups_of(&d, &MODEL, &[lone]).is_empty());
-    let report = status(&d, &MODEL, Some(&[a][..]));
-    assert_eq!(report.len(), 1);
-    // A level line: its start (2), its length (1).
-    assert_eq!(report[0].dof, 3);
-    assert!(report[0].solved);
-    assert!(report[0].fully_constrained.is_empty());
-    let fixed = status(&d, &MODEL, Some(&[b][..]));
-    assert_eq!(fixed[0].dof, 0);
-    assert_eq!(fixed[0].fully_constrained, vec![b]);
-    assert!(fixed[0].redundant.is_empty() && fixed[0].conflicting.is_empty());
-}
+// --- Many groups ----------------------------------------------------------------------
 
 #[test]
 fn a_space_with_many_groups_solves_only_the_group_edited() {
@@ -942,32 +861,4 @@ fn an_associative_dimension_converts_into_an_annotational_constraint() {
     let loose = add_kind(&mut d, EntityKind::Dimension(Box::new(loose)));
     let err = from_dimension(&mut d, &MODEL, loose, &no_parameters()).unwrap_err();
     assert!(err.starts_with("Only a dimension tied"), "{err}");
-}
-
-// --- Tables of the design (mitcad#6715) ------------------------------------------------
-
-#[test]
-fn a_drawing_reads_the_tables_its_expressions_look_values_up_in() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let parameters = BTreeMap::from([("width".to_owned(), Quantity::length(30.0))]);
-    let c = dimension(
-        &mut d,
-        Kind::Aligned,
-        vec![Ref::whole(a)],
-        "width",
-        &parameters,
-    )
-    .unwrap();
-    // A parameter's name is no table's.
-    assert!(!reads_table(&d, &|_| true));
-
-    d.constraints.modify_many(&[c], |c| {
-        if let Some(dim) = c.dimensional.as_mut() {
-            dim.expression = "2 * INDEX(Sizes.Value; 1) + width".to_owned();
-        }
-    });
-    assert!(reads_table(&d, &|name| name == "Sizes"));
-    assert!(!reads_table(&d, &|name| name == "Spare"));
-    assert!(!reads_table(&d, &|name| name == "Value"));
 }

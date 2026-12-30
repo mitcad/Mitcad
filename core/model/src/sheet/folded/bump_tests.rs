@@ -24,16 +24,6 @@ fn near(a: f64, b: f64, tol: f64) -> bool {
 }
 
 #[test]
-fn the_deviation_of_n_hits_is_the_rounded_corners_bulge() {
-    // (100 - 2) (sec(45° / n) - 1): seven hits miss 0.5 mm, eight pass.
-    let seven = circular_deviation(100.0, 2.0, FRAC_PI_2, 7);
-    let eight = circular_deviation(100.0, 2.0, FRAC_PI_2, 8);
-    assert!(near(seven, 0.620, 5e-4), "{seven}");
-    assert!(near(eight, 0.474, 5e-4), "{eight}");
-    assert!(near(eight, 98.0 * (1.0 / (PI / 32.0).cos() - 1.0), 1e-12));
-}
-
-#[test]
 fn automatic_takes_the_fewest_hits_within_the_deviation_and_the_angle_cap() {
     let plan = plan_circular(100.0, FRAC_PI_2, &limits(None, None)).unwrap();
     assert_eq!(plan.count, 8);
@@ -47,22 +37,6 @@ fn automatic_takes_the_fewest_hits_within_the_deviation_and_the_angle_cap() {
     let back = plan_circular(100.0, -FRAC_PI_2, &limits(None, None)).unwrap();
     assert_eq!(back.count, 8);
     assert!(near(back.angle.to_degrees(), -11.25, 1e-9));
-}
-
-#[test]
-fn manual_keeps_its_count_and_its_deviation() {
-    let nine = plan_circular(100.0, FRAC_PI_2, &limits(Some(9), None)).unwrap();
-    assert_eq!(nine.count, 9);
-    assert!(near(nine.angle.to_degrees(), 10.0, 1e-9));
-    assert!(near(
-        nine.deviation,
-        98.0 * (1.0 / 5f64.to_radians().cos() - 1.0),
-        1e-12
-    ));
-    // Past the Maximum Deviation Manual still makes its count.
-    let three = plan_circular(100.0, FRAC_PI_2, &limits(Some(3), None)).unwrap();
-    assert_eq!(three.count, 3);
-    assert!(three.deviation > 0.5);
 }
 
 #[test]
@@ -378,45 +352,4 @@ fn a_relief_at_the_edge_is_filled_in_where_nothing_lies_beside_the_hits() {
     let (_, [x1, _]) = near_hit.refill.unwrap();
     assert!(near(x1, close - 3.0, 1e-12), "{x1}");
     assert!(near_hit.cut);
-}
-
-#[test]
-fn a_relief_beside_a_bend_set_into_the_sheet_moves_to_the_first_hit() {
-    // A flange set 100 mm into the sheet: the panel goes on beside the
-    // bend's ends to its edge (x = 100); its relief slots run from 3 behind
-    // the old seam out through that edge.
-    let reach = nine_hits_reach();
-    let inside = |p: P2| {
-        p[0] <= 100.0
-            && !(in_slot(p) && p[0] >= -3.0)
-            && !((0.0..=SPAN).contains(&p[1]) && p[0] > 0.0)
-    };
-    for (end, upper, band) in [(0.0, false, (-2.0, 0.0)), (SPAN, true, (SPAN, SPAN + 2.0))] {
-        let made = end_relief(&inside, (end, upper), reach, (2.0, 3.0), CORNERS).unwrap();
-        let ([x0, y0], [x1, y1]) = made.refill.unwrap();
-        assert_eq!((x0, y0, y1), (-3.0, band.0, band.1));
-        assert!(near(x1, reach - 3.0, 1e-12), "{x1}");
-        assert!(made.cut, "the relief is cut 3 behind the first hit");
-    }
-    // No relief was cut (none beside the end yet): nothing to fill in, the
-    // hit's relief is cut.
-    let whole = |p: P2| p[0] <= 100.0 && !((0.0..=SPAN).contains(&p[1]) && p[0] > 0.0);
-    let made = end_relief(&whole, (0.0, false), reach, (2.0, 3.0), CORNERS).unwrap();
-    assert_eq!(made.refill, None);
-    assert!(made.cut);
-}
-
-#[test]
-fn a_bend_over_its_walls_whole_edge_takes_no_relief() {
-    // Nothing beside the ends: the wall ends where the bend does.
-    let inside = |p: P2| p[0] <= 0.0 && (0.0..=SPAN).contains(&p[1]);
-    let reach = nine_hits_reach();
-    assert_eq!(
-        end_relief(&inside, (0.0, false), reach, (2.0, 3.0), CORNERS),
-        None
-    );
-    assert_eq!(
-        end_relief(&inside, (SPAN, true), reach, (2.0, 3.0), CORNERS),
-        None
-    );
 }

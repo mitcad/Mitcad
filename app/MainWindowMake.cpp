@@ -67,6 +67,7 @@
 #include "mitcad/geometry/shape.hpp"
 #include "mitcad/geometry/sheet_develop.hpp"
 #include "print/MakeBodyCard.hpp"
+#include "saw/SawTools.hpp"
 #include "print/MaterialMenuChoices.hpp"
 #include "print/MaterialsDialog.hpp"
 #include "print/PrintKeys.hpp"
@@ -91,7 +92,7 @@ namespace mitcad {
 namespace {
 
 // The Make workspace (Ribbon::workspaceOfTab): its tabs, one per
-// manufacturing method (3D Print, Laser, CNC; the owner, 18.11.2026).
+// manufacturing method (3D Print, Laser, Saw, CNC; the owner, 18.11.2026).
 const QString kMake = QStringLiteral("MAKE");
 bool makeTabShown(const Ribbon* ribbon) { return Ribbon::workspaceOfTab(ribbon->currentTab()) == kMake; }
 
@@ -118,6 +119,38 @@ void logMakeCardPlaces(MakeBodyCard* card, int delay, const std::function<void()
     }
     then();
   });
+}
+
+// Gives a value's field the keyboard once the card's rows are shown and laid
+// out and the window is active again after the dialog, so that a list it
+// opens (mitcad#7719) stands at its field and is not closed as the window
+// takes the focus; then `then`. The window is asked to be active as the
+// dialog goes: where nothing else hands the keyboard back (no window
+// manager), the field had it only once the 2 s of tries were over
+// (mitcad#7870). The UI tests' sync waits for the rows, not for the
+// activation: a test gives the window the focus after its sync.
+void focusMakeCardValue(MakeBodyCard* card, const QString& key, const std::function<void()>& then, int tries = 40) {
+  const bool first = tries == 40;
+  auto* timer = new QTimer(card);
+  timer->setSingleShot(true);
+  QObject::connect(timer, &QTimer::timeout, card, [card, key, then, tries, first, timer] {
+    timer->deleteLater();
+    if (first && !card->isActiveWindow()) {
+      card->window()->activateWindow();
+      TestInputTime::activated(card->window());
+    }
+    if ((!card->rowsShown() || !card->isActiveWindow()) && tries > 0) {
+      focusMakeCardValue(card, key, then, tries - 1);
+      return;
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    if (card->focusValue(key)) {
+      qDebug().noquote() << QStringLiteral("Make card value %1 focused").arg(key);
+    }
+    then();
+  });
+  TestSync::watch(timer, [card, first] { return first || !card->rowsShown() || card->isActiveWindow(); });
+  timer->start(first ? 0 : 50);
 }
 
 // The body a selection stands for on the Make tab: one body, or one face,
@@ -557,6 +590,72 @@ void MainWindow::registerMakeCommands() {
   nest.mode = CommandDef::Mode::Model;
   nest.run = [this] { nestFlatPatterns(); };
   m_registry->add(nest);
+
+  // Wing Parts… (mitcad#7785, files/MainWindowWingParts.cpp).
+  m_registry->add(wingPartsCommand());
+
+  // Convert Solids to Sheet Parts… (Saw and Laser) and Saw Plan… (Saw),
+  // app/command-notes/saw-plan.md.
+  CommandDef convert;
+  convert.id = QStringLiteral("make.convert_sheet_parts");
+  convert.name = tr("Convert Solids to Sheet Parts…");
+  convert.icon = QStringLiteral("solids-to-sheet-parts");
+  convert.tooltip = tr("Finds the design's solids that are plates and makes them sheet parts");
+  convert.keywords = {QStringLiteral("plate"),       QStringLiteral("panel"),   QStringLiteral("plywood"),
+                      QStringLiteral("board"),       QStringLiteral("detect"),  QStringLiteral("recognize"),
+                      QStringLiteral("sheet metal"), QStringLiteral("convert"), QStringLiteral("cut list")};
+  convert.kind = CommandDef::Kind::Action;
+  convert.mode = CommandDef::Mode::Model;
+  convert.run = [this] { convertSolidsToSheetParts(); };
+  m_registry->add(convert);
+
+  CommandDef sawPlan;
+  sawPlan.id = QStringLiteral("make.saw_plan");
+  sawPlan.name = tr("Saw Plan…");
+  sawPlan.icon = QStringLiteral("saw-plan");
+  sawPlan.tooltip = tr("Lays sheet parts out for straight cuts on the fewest sheets, with the steps");
+  sawPlan.keywords = {QStringLiteral("circular saw"), QStringLiteral("table saw"),  QStringLiteral("panel saw"),
+                      QStringLiteral("cutting plan"), QStringLiteral("cut list"),   QStringLiteral("nesting"),
+                      QStringLiteral("plywood"),      QStringLiteral("guillotine"), QStringLiteral("sheet")};
+  sawPlan.kind = CommandDef::Kind::Action;
+  sawPlan.mode = CommandDef::Mode::Model;
+  sawPlan.run = [this] { newSawPlan(); };
+  m_registry->add(sawPlan);
+}
+
+void MainWindow::hoverSheetPartBodies(const QStringList& bodies) {
+  QJsonArray places;
+  for (const QString& body : bodies) {
+    places.append(QJsonObject{{QStringLiteral("kind"), QStringLiteral("body")},
+                              {QStringLiteral("body"), body},
+                              {QStringLiteral("occurrence"), bodyOccurrence(body)}});
+  }
+  hoverNoticePlaces(QStringLiteral("sheet parts"), places, {});
+}
+
+void MainWindow::convertSolidsToSheetParts() {
+  if (m_mode != Mode::Idle || !canChangeModel()) {
+    showError(changeBlockedReason());
+    return;
+  }
+  QStringList selected;
+  for (const QJsonValue& body : selectedModelBodies()) {
+    selected << (body.isObject() ? body.toObject().value(QStringLiteral("body")).toString() : body.toString());
+  }
+  static_cast<void>(
+      saw::convertSolids(this, *this, selected, [this](const QStringList& bodies) { hoverSheetPartBodies(bodies); }));
+}
+
+void MainWindow::newSawPlan() {
+  if (m_mode != Mode::Idle || !canChangeModel()) {
+    showError(changeBlockedReason());
+    return;
+  }
+  const QString uid = saw::editPlan(this, *this, QString(),
+                                    [this](const QStringList& bodies) { hoverSheetPartBodies(bodies); });
+  if (!uid.isEmpty()) {
+    openDrawing(uid);
+  }
 }
 
 void MainWindow::nestFlatPatterns() {
@@ -574,7 +673,8 @@ void MainWindow::nestFlatPatterns() {
                .toArray();
     for (const QJsonValue& value : queryArray(QStringLiteral("drawings"))) {
       const QJsonObject drawing = value.toObject();
-      if (drawing.value(QStringLiteral("kind")).toString() != QStringLiteral("cut_sheet")) {
+      if (drawing.value(QStringLiteral("kind")).toString() != QStringLiteral("cut_sheet") ||
+          drawing.value(QStringLiteral("saw_plan")).toBool()) {
         continue;
       }
       const QString uid = drawing.value(QStringLiteral("drawing")).toVariant().toString();
@@ -656,7 +756,7 @@ void MainWindow::nestFlatPatterns() {
       const QJsonObject drawing = value.toObject();
       const QString id = drawing.value(QStringLiteral("drawing")).toVariant().toString();
       if (drawing.value(QStringLiteral("kind")).toString() != QStringLiteral("cut_sheet") ||
-          (id != uid && before.contains(id))) {
+          drawing.value(QStringLiteral("saw_plan")).toBool() || (id != uid && before.contains(id))) {
         continue;
       }
       const QJsonObject sheet = queryObject({{QStringLiteral("query"), QStringLiteral("cut_sheet")},
@@ -829,8 +929,8 @@ MakeBodyCard* MainWindow::createMakeCard() {
       m_controller->openProfiles(kind, key.contains(QLatin1Char('/')) ? key : QString());
     });
   });
-  connect(card, &MakeBodyCard::valueEdited, this, [this](const QString& set, const QString& key, const QString& typed) {
-    afterEventWhenReadable(*this, this, [this, set, key, typed] { setMakeCardValue(set, key, typed); });
+  connect(card, &MakeBodyCard::valueEdited, this, [this](const QString& set, const QString& key, const QJsonValue& value) {
+    afterEventWhenReadable(*this, this, [this, set, key, value] { setMakeCardValue(set, key, value, false); });
   });
   connect(card, &MakeBodyCard::addValueRequested, this,
           [this] { afterEventWhenReadable(*this, this, [this] { addMakeCardValue(); }); });
@@ -1057,51 +1157,51 @@ void MainWindow::setMakeCardProfile(const QString& kind, const QString& key) {
   updateMakeCard();
 }
 
-void MainWindow::setMakeCardProperty(const QString& set, const QString& key, const QJsonValue& value,
-                                     const QString& plain, const QString& shown) {
+bool MainWindow::setMakeCardValue(const QString& set, const QString& key, const QJsonValue& value, bool added) {
   QString body;
   QString occurrence;
-  if (!selectedBody(m_selection, &body, &occurrence)) {
-    return;
+  if (!selectedBody(m_selection, &body, &occurrence) || m_makeCard == nullptr) {
+    return false;
   }
+  const PrintKeyTable& keys = m_makeCard->keys();
+  const PrintKey* printKey = keys.find(key);
+  const QString plain = printKey != nullptr ? printKey->name : key;
+  const QString shown = printKey != nullptr ? printValueText(*printKey, value) : value.toVariant().toString();
   // On the body itself, whichever level gave the value shown: one undo
   // step.
-  if (runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_property")},
+  const auto command = [&body, &set](const QString& name, const QJsonValue& to) {
+    return QJsonObject{{QStringLiteral("cmd"), QStringLiteral("set_property")},
                        {QStringLiteral("owner"), body},
-                       {QStringLiteral("set"), set},
-                       {QStringLiteral("key"), key},
-                       {QStringLiteral("value"), value}})) {
-    qInfo().noquote() << QStringLiteral("Make card %1 set: %2").arg(plain, shown);
+                       {QStringLiteral("set"), set == QLatin1String("printer") ? QStringLiteral("Print Printer")
+                                                                              : QStringLiteral("Print Process")},
+                       {QStringLiteral("key"), name},
+                       {QStringLiteral("value"), to}};
+  };
+  // 100 % infill in a pattern that does not work at it brings the stand-in
+  // in the same step (mitcad#7719), set first: the pair is never set.
+  const PrintKey* pattern = keys.fullInfillPattern();
+  const QJsonValue before = m_makeCard->data().pattern;
+  const QJsonValue standIn =
+      pattern != nullptr ? fullInfillStandIn(*pattern, key, value, before, m_makeCard->data().dialect)
+                         : QJsonValue(QJsonValue::Undefined);
+  const bool done = standIn.isUndefined()
+                        ? runModelCommand(command(key, value))
+                        : runModelCommands({command(pattern->key, standIn), command(key, value)}, tr("Set %1").arg(plain));
+  if (done) {
+    qInfo().noquote() << QStringLiteral("Make card %1 %2: %3")
+                             .arg(plain, added ? QStringLiteral("added") : QStringLiteral("set"), shown);
   } else {
     showError(tr("%1: %2").arg(plain, mitcad::modelMessage(lastError())));
     qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3").arg(plain, shown, logname::text(lastError()));
+    m_makeCard->reset(); // the value the body still has
   }
   updateMakeCard();
-}
-
-void MainWindow::setMakeCardValue(const QString& set, const QString& key, const QString& typed) {
-  PrintKeyTable keys;
-  try {
-    keys = PrintKeyTable(query({{QStringLiteral("query"), QStringLiteral("print_keys")}}).toObject());
-  } catch (const std::exception& e) {
-    showError(mitcad::modelMessage(e.what()));
-    return;
+  if (done && !standIn.isUndefined()) {
+    qInfo().noquote() << QStringLiteral("Make card %1 set with it: %2")
+                             .arg(pattern->name, printValueText(*pattern, standIn));
+    showStatus(fullInfillNote(*pattern, before), NoticeLevel::Information);
   }
-  const PrintKey* printKey = keys.find(key);
-  if (printKey == nullptr) {
-    return;
-  }
-  QString error;
-  const QJsonValue value = printValueOf(*printKey, typed, &error);
-  if (!error.isEmpty() || value.isNull()) {
-    showError(tr("%1: %2").arg(printKey->name, error.isEmpty() ? tr("type a value") : error));
-    qInfo().noquote() << QStringLiteral("Make card %1: %2 refused: %3")
-                             .arg(printKey->name, typed, logname::text(error));
-    updateMakeCard();
-    return;
-  }
-  setMakeCardProperty(set == QLatin1String("printer") ? QStringLiteral("Print Printer") : QStringLiteral("Print Process"),
-                      key, value, printKey->name, typed);
+  return done;
 }
 
 void MainWindow::addMakeCardValue() {
@@ -1137,48 +1237,39 @@ void MainWindow::addMakeCardValue() {
   const QString name = bodyName(body);
   auto* picker = new PrintValuePicker(name, choices, this);
   picker->setAttribute(Qt::WA_DeleteOnClose);
-  connect(picker, &QDialog::accepted, this, [this, picker, body, name] {
+  connect(picker, &QDialog::accepted, this, [this, picker, body] {
     const PrintValueChoice* chosen = picker->chosen();
     if (chosen == nullptr) {
       return;
     }
     const PrintValueChoice choice = *chosen;
     qDebug().noquote() << QStringLiteral("Add print value chose %1").arg(choice.key);
-    QTimer::singleShot(0, this, [this, choice, body, name] {
+    QTimer::singleShot(0, this, [this, choice, body] {
       QString selected;
       QString selectedOccurrence;
       if (!selectedBody(m_selection, &selected, &selectedOccurrence) || selected != body || m_makeCard == nullptr) {
         return; // the selection moved on meanwhile
       }
       if (choice.value.isUndefined()) {
-        // Nothing to start from (the slicer's default): a row to type it
-        // in, set when typed.
-        m_makeCard->addPending(
-            MakeCardValue{choice.set, choice.key, choice.name, QString(), QStringLiteral("body"), name});
+        // Nothing to start from (the slicer's default): a row to type or
+        // choose it in, set then. The pattern of 100 % infill has its row
+        // already (mitcad#7719).
+        if (!m_makeCard->shows(choice.key)) {
+          MakeCardValue pending;
+          pending.set = choice.set;
+          pending.key = choice.key;
+          pending.name = choice.name;
+          m_makeCard->addPending(pending);
+        }
         qInfo().noquote() << QStringLiteral("Make card %1 added: no value yet").arg(choice.name);
-      } else if (runModelCommand({{QStringLiteral("cmd"), QStringLiteral("set_property")},
-                                  {QStringLiteral("owner"), body},
-                                  {QStringLiteral("set"), choice.set == QLatin1String("printer")
-                                                              ? QStringLiteral("Print Printer")
-                                                              : QStringLiteral("Print Process")},
-                                  {QStringLiteral("key"), choice.key},
-                                  {QStringLiteral("value"), choice.value}})) {
-        // At the value it prints with now: one undo step.
-        qInfo().noquote() << QStringLiteral("Make card %1 added: %2").arg(choice.name, choice.text);
-        updateMakeCard();
-      } else {
-        showError(tr("%1: %2").arg(choice.name, mitcad::modelMessage(lastError())));
-        qInfo().noquote() << QStringLiteral("Make card %1: adding refused: %2")
-                                 .arg(choice.name, logname::text(lastError()));
-        updateMakeCard();
-        return;
+      } else if (!setMakeCardValue(choice.set, choice.key, choice.value, true)) {
+        return; // at the value it prints with now: one undo step
       }
-      if (m_makeCard->focusValue(choice.key)) {
-        qDebug().noquote() << QStringLiteral("Make card value %1 focused").arg(choice.key);
-      }
-      // Where its fields are now (UI tests): the pending row changes no
-      // summary, which logs them otherwise.
-      logMakeCardPlaces(m_makeCard, 300, [this] { logSelectionCardSections(); });
+      focusMakeCardValue(m_makeCard, choice.key, [this] {
+        // Where its fields are now (UI tests): the pending row changes no
+        // summary, which logs them otherwise.
+        logMakeCardPlaces(m_makeCard, 300, [this] { logSelectionCardSections(); });
+      });
     });
   });
   // A sheet on the window, the AppKit frontend's too (mitcad#1353).
@@ -1229,6 +1320,7 @@ void MainWindow::updateMakeCard() {
   }
   MakeCardData card;
   card.body = bodyName(body);
+  card.dialect = designDialect();
   // How it lies on the bed (mitcad#2910): its print orientation, and the
   // planar face of it selected, which Lay Flat lays it on.
   {
@@ -1306,12 +1398,26 @@ void MainWindow::updateMakeCard() {
     }
     card.printers = profilePickerRows(printerItems, QStringLiteral("printer"));
     card.processes = profilePickerRows(processItems, QStringLiteral("process"), bodyPrinter);
-    // The values that differ from the profiles: those set on a level.
+    if (m_makeCard->keys().isEmpty()) {
+      m_makeCard->setKeys(
+          PrintKeyTable(query({{QStringLiteral("query"), QStringLiteral("print_keys")}}).toObject()));
+    }
+    // The values that differ from the profiles: those set on a level; and
+    // what the body prints its sparse infill with, whatever gives it
+    // (mitcad#7719).
+    const PrintKey* pattern = m_makeCard->keys().fullInfillPattern();
+    QJsonObject patternEntry;
     for (const char* layer : {"printer", "process"}) {
       const QJsonArray values =
           settings.value(QLatin1String(layer)).toObject().value(QStringLiteral("values")).toArray();
       for (const QJsonValue& value : values) {
         const QJsonObject entry = value.toObject();
+        if (pattern != nullptr && text(entry, "key") == pattern->key) {
+          patternEntry = entry;
+          card.pattern = entry.value(QStringLiteral("value"));
+        } else if (pattern != nullptr && text(entry, "key") == pattern->fullInfill.density) {
+          card.density = entry.value(QStringLiteral("value"));
+        }
         if (text(entry, "from") != QLatin1String("property")) {
           continue;
         }
@@ -1322,8 +1428,34 @@ void MainWindow::updateMakeCard() {
         row.text = text(entry, "text");
         row.level = text(entry, "level");
         row.owner = text(entry, "owner_name");
+        row.value = entry.value(QStringLiteral("value"));
         card.values.append(row);
       }
+    }
+    card.fullZone = hasFullInfillZone(settings);
+    // At 100 % the pattern has its row wherever it comes from, after the
+    // density's (else last).
+    if (pattern != nullptr && pattern->fullInfillLimits(card.dialect) &&
+        (isFullInfill(card.density) || card.fullZone) &&
+        std::none_of(card.values.cbegin(), card.values.cend(),
+                     [pattern](const MakeCardValue& value) { return value.key == pattern->key; })) {
+      MakeCardValue row;
+      row.set = pattern->set;
+      row.key = pattern->key;
+      row.name = pattern->name;
+      row.value = card.pattern;
+      row.text = patternEntry.isEmpty() ? tr("Slicer default") : text(patternEntry, "text");
+      row.fullInfill = true;
+      if (text(patternEntry, "from") == QLatin1String("plate")) {
+        row.level = QStringLiteral("plate");
+        row.owner = text(patternEntry, "owner_name");
+      } else {
+        row.profile = text(patternEntry, "profile_name");
+      }
+      const auto density = std::find_if(card.values.cbegin(), card.values.cend(), [pattern](const MakeCardValue& value) {
+        return value.key == pattern->fullInfill.density;
+      });
+      card.values.insert(density == card.values.cend() ? density : density + 1, row);
     }
   } catch (const std::exception& e) {
     qDebug().noquote() << QStringLiteral("Make card: %1").arg(logname::text(QString::fromUtf8(e.what())));

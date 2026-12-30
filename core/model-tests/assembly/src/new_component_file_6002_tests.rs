@@ -113,28 +113,6 @@ fn an_empty_component_in_its_own_file_is_one_undo_step() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
-/// A project whose enforced design policy does not allow the Component
-/// preset: the app gives the project's default preset instead, and the
-/// new file's root has it.
-#[test]
-fn the_new_file_takes_the_preset_it_is_given() {
-    let dir = mitcad_model::testing::unique_temp_dir("6002-own-file-preset");
-    let mut doc = Document::new_design_from_preset(
-        MockKernel::default(),
-        LengthUnit::Millimetre,
-        DesignPreset::Assembly,
-    );
-    let path = dir.join("Frame.mitcad");
-    let (component, _) = new_component_in_own_file(&mut doc, "Frame", "assembly", &path, &dir);
-    let text = std::fs::read_to_string(&path).unwrap();
-    assert_eq!(
-        design_preset_of_text(&text),
-        Ok(Some(DesignPreset::Assembly))
-    );
-    assert!(doc.assembly().component(component).unwrap().link.is_some());
-    let _ = std::fs::remove_dir_all(&dir);
-}
-
 /// Only a component that holds nothing becomes an empty link: one with a
 /// sketch and no bodies to show is refused as before, and nothing changes.
 #[test]

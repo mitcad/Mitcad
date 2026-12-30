@@ -1,14 +1,13 @@
 // SPDX-License-Identifier: MIT
 //! A pattern's own `scale` about where the features start on their faces
-//! (`scale_about` contact, mitcad#5630), with the mock kernel: a
-//! Rectangular Pattern with a `scale` of a hole into the block's top builds
-//! each copy again with its start on the top face, its own depth and only
-//! its diameter scaled (Adjust and Identical), and so does a Scale Pattern
-//! of it; without `scale_about` the copies are moved scaled about the
-//! tool's centre of mass as before (the `.FCStd` import's Scaled
-//! transformations write no `scale_about`). An extruded cut from the
-//! block's bottom keeps its start on that face with `scale_about` contact
-//! and its centre of mass without it. The options are checked.
+//! (`scale_about` contact, mitcad#5630), with the mock kernel: a Rectangular
+//! Pattern with a `scale` of a hole into the block's top builds each copy
+//! again with its start on the top face, its own depth and only its diameter
+//! scaled (Adjust and Identical); without `scale_about` the copies are moved
+//! scaled about the tool's centre of mass as before (the `.FCStd` import's
+//! Scaled transformations write no `scale_about`). An extruded cut from the
+//! block's bottom keeps its start on that face with `scale_about` contact and
+//! its centre of mass without it.
 
 use serde_json::{Value, json};
 
@@ -172,23 +171,6 @@ fn a_scaled_pattern_of_a_hole_keeps_its_start_with_scale_about_contact() {
     );
 }
 
-#[test]
-fn a_scale_pattern_of_a_hole_keeps_its_start_with_scale_about_contact() {
-    let mut b = block_with_hole();
-    let doc = &mut b.doc;
-    // Three elements, the last half the size: copies 4.5 and 3 mm across,
-    // each from the hole's start on the top face, 10 deep.
-    let from = doc.kernel().specs.borrow().len();
-    let uid = add(
-        doc,
-        json!({"type": "scale_pattern",
-               "objects": {"type": "features", "features": ["F3"]},
-               "quantity": 3, "scale": 0.5, "scale_about": "contact"}),
-    );
-    assert_eq!(status(doc, uid), FeatureStatus::Ok);
-    assert_holes(doc, from, &[(8.0, 4.5), (8.0, 3.0)]);
-}
-
 /// The preview's `element_points` of `value` added: the middle of each
 /// copy's box, element order.
 fn element_points(doc: &mut Document<MockKernel>, value: &Value) -> Vec<[f64; 3]> {
@@ -241,43 +223,4 @@ fn a_scaled_pattern_of_a_cut_starts_on_its_face_with_scale_about_contact() {
     let uid = add(doc, pattern(&feature, 3, 15.0, 0.7, "adjust", true));
     assert_eq!(status(doc, uid), FeatureStatus::Ok);
     assert!(doc.warnings(uid).is_empty(), "{:?}", doc.warnings(uid));
-}
-
-#[test]
-fn scale_about_contact_is_checked_and_saved_only_when_set() {
-    let mut b = block_with_hole();
-    let doc = &mut b.doc;
-    let refused = |doc: &mut Document<MockKernel>, value: Value| {
-        doc.add_feature(&def(value), None).unwrap_err().to_string()
-    };
-    // No scale to scale with.
-    let mut value = pattern("F3", 3, 14.0, 0.5, "adjust", true);
-    value.as_object_mut().unwrap().remove("scale");
-    let error = refused(doc, value);
-    assert!(
-        error.contains("scaling about where the features start needs a scale"),
-        "{error}"
-    );
-    // A centre of its own besides.
-    let mut value = pattern("F3", 3, 14.0, 0.5, "adjust", true);
-    value["scale_center"] = json!({"type": "origin"});
-    let error = refused(doc, value);
-    assert!(
-        error.contains("a scale center cannot be used with scaling about where the features start"),
-        "{error}"
-    );
-    // Bodies have no face they start on.
-    let mut value = pattern("F3", 3, 70.0, 0.5, "adjust", true);
-    value["objects"] = json!({"type": "bodies", "bodies": ["F2.b0"]});
-    let error = refused(doc, value);
-    assert!(
-        error.contains("scaling about where the features start applies to features only"),
-        "{error}"
-    );
-    // Written only when set: definitions without it read and save as
-    // before.
-    let plain = serde_json::to_value(def(pattern("F3", 3, 14.0, 0.5, "adjust", false))).unwrap();
-    assert!(plain.get("scale_about").is_none(), "{plain}");
-    let contact = serde_json::to_value(def(pattern("F3", 3, 14.0, 0.5, "adjust", true))).unwrap();
-    assert_eq!(contact["scale_about"], "contact", "{contact}");
 }

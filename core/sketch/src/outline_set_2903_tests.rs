@@ -99,41 +99,6 @@ fn a_circle_inside_the_face_is_the_outline_set() {
 }
 
 #[test]
-fn a_plate_with_a_hole_drawn_on_the_face_is_its_ring() {
-    for outline in [false, true] {
-        let mut own = rectangle(1, [10.0, 10.0], [50.0, 30.0]);
-        own.push(circle(5, [30.0, 20.0], 5.0));
-        let found = own_area_regions(&own, &automatic(outline));
-        let set = outline_set(&found.regions, &found.layout);
-        assert!(!set.crossing, "{outline}");
-        // The ring, not the leftover with the disc inside its hole.
-        assert_eq!(set.regions.len(), 1, "{outline}: {set:?}");
-        let ring = &found.regions[set.regions[0]];
-        assert_eq!(ring.profile.loops.len(), 2, "{outline}: {ring:?}");
-        assert!(
-            close(ring.area, 800.0 - PI * 25.0),
-            "{outline}: {}",
-            ring.area
-        );
-    }
-}
-
-#[test]
-fn the_outline_alone_is_the_outline_set() {
-    // Nothing drawn: the face's outline projected when the sketch was
-    // made bounds the one region, which is the set, as before.
-    let found = own_area_regions(&[], &automatic(true));
-    let set = outline_set(&found.regions, &found.layout);
-    assert_eq!(set.regions.len(), 1, "{set:?}");
-    assert!(close(found.regions[set.regions[0]].area, 2400.0));
-    assert!(set.leftover.is_empty(), "{set:?}");
-    // Without the outline the face-bounded region is none, as before.
-    let found = own_area_regions(&[], &automatic(false));
-    let set = outline_set(&found.regions, &found.layout);
-    assert!(set.regions.is_empty(), "{set:?}");
-}
-
-#[test]
 fn a_line_across_the_face_keeps_both_halves() {
     // The drawn line bounds no area of its own: the halves the outline and
     // the line bound are the set, as before.

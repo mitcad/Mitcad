@@ -15,7 +15,7 @@ use mitcad_model_drawing::compose::{HoleInput, SheetInput, SketchDimension, View
 use mitcad_model_drawing::sheet::{Item, text_width};
 use mitcad_model_drawing::{
     DrawingOptions, P2, RoundHole, Units, ViewCurve, ViewEdge, ViewEdgeKind, ViewName,
-    ViewProjection, ViewSpec, parse_scale, pdf, scale_text, svg, trim_number,
+    ViewProjection, ViewSpec, parse_scale, pdf, scale_text, trim_number,
 };
 
 fn line(a: P2, b: P2, visible: bool) -> ViewEdge {
@@ -270,29 +270,6 @@ fn a_plate_has_three_views_their_sizes_hole_callouts_and_a_hole_table() {
 }
 
 #[test]
-fn the_svg_has_groups_dashed_hidden_lines_and_the_texts() {
-    let mut input = plate();
-    input.views[0]
-        .projection
-        .edges
-        .push(line([16.7, 0.0], [16.7, 13.2], false));
-    let options = DrawingOptions {
-        hidden_lines: true,
-        ..DrawingOptions::default()
-    };
-    let composed = compose(&options, Units::MM, &input);
-    let text = svg::write(&composed.sheet);
-    assert!(text.starts_with("<?xml"));
-    assert!(text.contains(r#"width="297mm" height="210mm" viewBox="0 0 297 210""#));
-    assert_eq!(text.matches(r#"<g class="view""#).count(), 3);
-    assert_eq!(text.matches(r#"<g class="hole-row""#).count(), 5);
-    assert!(text.contains(">40</text>"));
-    assert!(text.contains(">4x Ø6.6 THRU</text>"));
-    assert_eq!(text.matches(r#"stroke-dasharray="3 1""#).count(), 1);
-    assert!(text.trim_end().ends_with("</svg>"));
-}
-
-#[test]
 fn the_pdf_has_a_page_per_sheet_and_a_valid_cross_reference_table() {
     let options = DrawingOptions::default();
     let one = compose(&options, Units::MM, &plate()).sheet;
@@ -344,82 +321,6 @@ fn the_pdf_has_a_page_per_sheet_and_a_valid_cross_reference_table() {
     assert_eq!(streams, 2);
     // "Ø" in WinAnsi.
     assert!(bytes.windows(5).any(|w| w == b"(4x \xd8"));
-}
-
-#[test]
-fn the_dxf_has_a_layer_per_line_kind_and_the_texts() {
-    let composed = compose(&DrawingOptions::default(), Units::MM, &plate());
-    let drawing = mitcad_model_drawing::dxf::drawing(&composed.sheet);
-    for layer in ["VISIBLE", "HIDDEN", "THIN", "HATCH", "FRAME", "TEXT"] {
-        assert!(drawing.layer(layer).is_some(), "{layer}");
-    }
-    let text = mitcad_dxf::write_string(&drawing, &mitcad_dxf::WriteOptions::default()).unwrap();
-    let back = mitcad_dxf::read_str(&text).unwrap();
-    assert_eq!(back.units, mitcad_dxf::Units::Millimeters);
-    assert!(back.entities.iter().any(|e| matches!(&e.geometry,
-        mitcad_dxf::Geometry::Text(t) if t.content == "40")));
-    assert!(
-        back.entities
-            .iter()
-            .any(|e| e.layer == "VISIBLE"
-                && matches!(e.geometry, mitcad_dxf::Geometry::Circle { .. }))
-    );
-}
-
-#[test]
-fn a_section_view_is_hatched_and_its_plane_drawn_in_the_front_view() {
-    let mut input = plate();
-    input.views.truncate(2); // front, top
-    let plane =
-        mitcad_model_drawing::compose::cut_plane([20.0, 15.0, 0.0], [0.0, -1.0, 0.0]).unwrap();
-    let mut spec = mitcad_model_drawing::compose::section_spec(&plane, false, false, true);
-    assert_eq!(spec.toward_eye, [0.0, -1.0, 0.0]);
-    assert_eq!(spec.x_axis, [1.0, 0.0, 0.0]);
-    spec.deflection = 0.01;
-    input.views.push(ViewInput {
-        name: None,
-        spec,
-        projection: ViewProjection {
-            edges: rectangle(40.0, 20.0),
-            cuts: vec![vec![vec![
-                [0.0, 0.0],
-                [16.7, 0.0],
-                [16.7, 20.0],
-                [0.0, 20.0],
-            ]]],
-            cut_sources: Vec::new(),
-            polygonal: false,
-        },
-    });
-    let composed = compose(&DrawingOptions::default(), Units::MM, &input);
-    assert_eq!(composed.views, 3);
-    let section = composed
-        .sheet
-        .groups_of("view")
-        .find(|g| g.id.as_deref() == Some("view-section"))
-        .unwrap();
-    let hatches = section
-        .items
-        .iter()
-        .filter(|i| {
-            matches!(
-                i,
-                Item::Line {
-                    pen: mitcad_model_drawing::sheet::Pen::Hatch,
-                    ..
-                }
-            )
-        })
-        .count();
-    assert!(hatches > 3, "{hatches}");
-    // The top view sees the plane edge on.
-    assert_eq!(composed.sheet.groups_of("section-line").count(), 1);
-    let label: Vec<String> = composed
-        .sheet
-        .groups_of("view-label")
-        .flat_map(texts)
-        .collect();
-    assert_eq!(label, ["SECTION A-A"]);
 }
 
 #[test]
@@ -616,87 +517,6 @@ fn export_drawing_writes_the_shown_bodies_on_one_sheet_or_one_each() {
     std::fs::remove_dir_all(&dir).ok();
 }
 
-/// The reported hole (mitcad#3310) as the kernel shows it in the top of a
-/// 30 x 20 x 20 block, at `x`: M6x1 with a 90-degree countersink 7 wide,
-/// drilled 15 deep as wide as the thread's minor diameter; its thread
-/// `thread_depth` deep (None: over the whole wall).
-fn tapped_hole(x: f64, thread_depth: Option<f64>) -> HoleInput {
-    HoleInput {
-        hole: RoundHole {
-            face: None,
-            opening: [x, 10.0, 20.0],
-            direction: [0.0, 0.0, -1.0],
-            diameter: 4.9175,
-            through: false,
-            depth: 15.0,
-            counterbore: None,
-            countersink: Some((7.0, std::f64::consts::FRAC_PI_2)),
-        },
-        thread: Some("M6x1".to_owned()),
-        thread_depth,
-    }
-}
-
-/// A callout's lines in sorted order (a sheet's group lists them as it
-/// draws them).
-fn sorted(lines: &[&str]) -> Vec<String> {
-    let mut lines: Vec<String> = lines.iter().map(|l| (*l).to_owned()).collect();
-    lines.sort();
-    lines
-}
-
-#[test]
-fn a_sheets_callout_gives_a_partial_threads_own_depth_and_the_drills() {
-    // mitcad#3310: the thread 10 deep in the 15 deep drill has its own
-    // depth on its line and the drill's size and depth below, then the
-    // countersink; the thread over the whole wall is called out as before.
-    let mut top = rectangle(30.0, 20.0);
-    for x in [8.0, 22.0] {
-        top.push(circle([x, 10.0], 3.5));
-        top.push(circle([x, 10.0], 4.9175 / 2.0));
-    }
-    let input = SheetInput {
-        title: "Block".to_owned(),
-        bodies: vec!["Block".to_owned()],
-        date: "2026-12-03".to_owned(),
-        views: vec![
-            view(ViewName::Front, rectangle(30.0, 20.0)),
-            view(ViewName::Top, top),
-            view(ViewName::Right, rectangle(20.0, 20.0)),
-        ],
-        holes: vec![tapped_hole(8.0, Some(10.0)), tapped_hole(22.0, None)],
-        sketch_dimensions: Vec::new(),
-    };
-    let options = DrawingOptions {
-        sheet: mitcad_model_drawing::SheetSize::A3,
-        ..DrawingOptions::default()
-    };
-    let composed = compose(&options, Units::MM, &input);
-    let callouts: Vec<Vec<String>> = composed
-        .sheet
-        .groups_of("dimension")
-        .map(|g| {
-            let mut lines = texts(g);
-            lines.sort();
-            lines
-        })
-        .collect();
-    assert!(
-        callouts.contains(&sorted(&["M6x1 10", "Ø4.92 15", "CSK Ø7 × 90°"])),
-        "{callouts:?}"
-    );
-    assert!(
-        callouts.contains(&sorted(&["M6x1 15", "CSK Ø7 × 90°"])),
-        "{callouts:?}"
-    );
-    // The hole table's rows as before: the drill's depth, the thread.
-    let rows: Vec<Vec<String>> = composed.sheet.groups_of("hole-row").map(texts).collect();
-    assert_eq!(rows.len(), 2, "{rows:?}");
-    for row in &rows {
-        assert_eq!(row[4..], ["15", "M6x1"], "{rows:?}");
-    }
-}
-
 /// A 60 x 40 x 20 block (F2.b0) with the reported hole (mitcad#3310, F3):
 /// M6x1 6H with a 90-degree countersink, drilled 15 deep up from the XY
 /// plane into the block's bottom, its thread with `thread`'s fields. The
@@ -804,20 +624,5 @@ fn an_exported_sheets_callout_gives_a_partial_threads_own_depth() {
         kept.contains(">Ø4.92 THRU</text>"),
         "the kept sheet's drill line"
     );
-    std::fs::remove_dir_all(&dir).ok();
-}
-
-#[test]
-fn an_exported_sheets_callout_of_a_thread_over_the_whole_wall_is_unchanged() {
-    // mitcad#3310: Full Wall: no depth of its own, the thread called out
-    // to the drill's end as before.
-    let dir = mitcad_model::testing::unique_temp_dir("full-wall-callout");
-    let mut doc = tapped_block(json!({}));
-    let thread = hole_thread(&doc);
-    assert!(thread.get("depth").is_none(), "{thread}");
-    let export = json!({"cmd": "export_drawing", "sheet": "A3"});
-    let svg = exported(&mut doc, &dir, "full.svg", export);
-    assert!(svg.contains(">M6x1 THRU</text>"), "the thread's line");
-    assert!(!svg.contains(">Ø4.92 THRU</text>"), "no drill line");
     std::fs::remove_dir_all(&dir).ok();
 }

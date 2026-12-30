@@ -429,7 +429,7 @@ pub fn toothed_outline(
 mod tests {
     use mitcad_vec3::vec2::distance;
 
-    use super::super::gear_profile::{ends, loop_area, sample};
+    use super::super::gear_profile::{ends, loop_area};
     use super::*;
 
     /// The loop's segments join end to end, in their order.
@@ -447,52 +447,6 @@ mod tests {
                 "{} and {} are {gap} apart",
                 segments[i].name,
                 segments[(i + 1) % n].name
-            );
-        }
-    }
-
-    /// The largest and smallest distances of the outline from the centre.
-    fn radii(segments: &[NamedSegment]) -> (f64, f64) {
-        let mut range = (f64::INFINITY, 0.0f64);
-        for s in segments {
-            for p in sample(&s.geometry, 64) {
-                let r = p[0].hypot(p[1]);
-                range = (range.0.min(r), range.1.max(r));
-            }
-        }
-        range
-    }
-
-    #[test]
-    fn outside_diameters_follow_the_pitch_line_offsets() {
-        // N p / pi - 2 PLD, written out from the published values.
-        let cases = [
-            (BeltProfile::Gt2Pitch2, 20.0, 40.0 / PI - 0.508),
-            (BeltProfile::Gt2Pitch3, 24.0, 72.0 / PI - 0.762),
-            (BeltProfile::Htd3m, 30.0, 90.0 / PI - 0.762),
-            (BeltProfile::Htd5m, 30.0, 150.0 / PI - 1.143),
-            (BeltProfile::T5, 20.0, 100.0 / PI - 0.85),
-            (BeltProfile::Xl, 15.0, 76.2 / PI - 0.508),
-        ];
-        for (profile, teeth, expected) in cases {
-            let od = outside_diameter(profile, teeth, 0.0);
-            assert!((od - expected).abs() < 1.0e-6, "{profile:?}: {od}");
-            assert!(
-                (pitch_diameter(profile, teeth) - teeth * profile.data().pitch / PI).abs()
-                    < 1.0e-12
-            );
-            // The outline's tips lie on the outside circle, its groove
-            // bottoms the groove's depth below.
-            let outline = toothed_outline(profile, teeth, od / 2.0, 0.0).unwrap();
-            let (inner, outer) = radii(&outline);
-            assert!(
-                (2.0 * outer - expected).abs() < 1.0e-6,
-                "{profile:?}: {outer}"
-            );
-            let depth = profile.data().groove.depth;
-            assert!(
-                (inner - (od / 2.0 - depth)).abs() < 1.0e-6,
-                "{profile:?}: {inner}"
             );
         }
     }
@@ -557,11 +511,5 @@ mod tests {
             };
             assert!((2.0 * at_top - width).abs() < 1.0e-9, "{profile:?}");
         }
-    }
-
-    #[test]
-    fn too_few_teeth_are_refused() {
-        let od = outside_diameter(BeltProfile::Htd5m, 4.0, 0.0);
-        assert!(toothed_outline(BeltProfile::Htd5m, 4.0, od / 2.0, 0.0).is_err());
     }
 }

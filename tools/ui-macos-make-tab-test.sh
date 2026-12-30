@@ -11,8 +11,7 @@
 # set on the body, and the Browser marks Body2. AppKit: the outline's row
 # of Body2 has the Make marker after its name, with its tooltip, Body1's
 # none, and back on Solid Body2's goes (mitcad#1352).
-# tools/ui-make-tab-test.sh (Linux) and tools/ui-windows-make-tab-test.ps1
-# do the rest of the Make tab.
+# tools/ui-make-tab-test.sh (Linux) do the rest of the Make tab.
 # Usage: tools/ui-macos-make-tab-test.sh <app> <cli> <output> [qt|native|both]
 set -uo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -86,7 +85,7 @@ for frontend in $frontends; do
     else
       echo 'window-resize 1280 820'
     fi
-    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser CNC Manage"
+    echo "expect-ribbon-labels Start Solid Surface Mesh 'Sheet Parts' Assembly Build Static Modal Buckling Thermal 'Thermal Stress' Nonlinear Fatigue 'Drop Test' Vibration Topology 'Print Strength' Aircraft Propeller Pump 'External Flow' '3D Print' Laser Saw CNC Manage"
     if [ "$frontend" = qt ]; then
       echo 'mark'
       # Make's workspace first where the toolbar panel has the selector

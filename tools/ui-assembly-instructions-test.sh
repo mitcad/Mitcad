@@ -8,10 +8,8 @@
 # check-all sources: core/model-api/src/drawings.rs tools/ui-scripts/explode-view.json
 # check-all sources: tools/ui-scripts/assembly-instructions-check.json
 # check-all sources: tools/ui-scripts/assembly-instructions.mitcad-ui
-# Assembly instructions (mitcad#7285) through the real UI, the shared input
-# script tools/ui-scripts/assembly-instructions.mitcad-ui (also run by
-# tools/ui-windows-assembly-instructions-test.ps1 and
-# tools/ui-macos-assembly-instructions-test.sh) on a design mitcad-cli makes
+# Assembly instructions (mitcad#7285) through the real UI, the input
+# script tools/ui-scripts/assembly-instructions.mitcad-ui on a design mitcad-cli makes
 # (tools/ui-scripts/explode-view.json: three stacked components and a
 # drawing): Create Drawing's kind Assembly Instructions with Auto Explode
 # from the dialog, a step's Note, Create Instructions… of the Explode panel
@@ -26,7 +24,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-assembly-instructions.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-assembly-instructions.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 design=$work/assembly-instructions.mitcad
 export MITCAD_TEST_WORK=$work

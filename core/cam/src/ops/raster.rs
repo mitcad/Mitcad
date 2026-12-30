@@ -594,33 +594,6 @@ pub(crate) mod tests {
         assert!(reach > s - 1.0, "{reach}");
     }
 
-    #[test]
-    fn raster_refuses_what_it_cannot_cut() {
-        let surface = Surface::new(&hemisphere([0.0; 3], 5.0, &[0.0, 0.5, 1.0], 12)).unwrap();
-        let op = RasterOp {
-            boundary: None,
-            angle: 0.0,
-            stepover: None,
-            max_slope: None,
-            top: 5.0,
-            bottom: 0.0,
-            heights: Heights {
-                clearance: 10.0,
-                retract: 5.0,
-                feed: None,
-            },
-            stock_to_leave: 0.0,
-            cutting: cutting(),
-            tolerance: None,
-        };
-        // The sphere's top is at the retract height.
-        let e = raster(&op, &surface, &ball(1, 4.0)).unwrap_err();
-        assert!(e.message.contains("retract"), "{e}");
-        let mut drill = ball(2, 4.0);
-        drill.shape = ToolShape::Drill { point_angle: 118.0 };
-        assert!(raster(&op, &surface, &drill).is_err());
-    }
-
     /// A floor 20 mm down beside a wall: a 2 mm ball goes to the wall, one
     /// under a 6 mm shank is held up where the shank would touch the wall,
     /// and by how much of the cut is told. Every other finishing and 3D

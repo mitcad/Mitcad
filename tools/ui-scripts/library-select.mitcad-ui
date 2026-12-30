@@ -11,9 +11,7 @@
 #      its details are still on their way.
 #   4. The window opens where it was left; another group and Esc without
 #      waiting: the window is gone, nothing is inserted.
-# Run by tools/ui-library-select-test.sh (Linux),
-# tools/ui-windows-library-select-test.ps1 and
-# tools/ui-macos-library-select-test.sh.
+# Run by tools/ui-library-select-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 capture-undo-depth start

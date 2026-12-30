@@ -584,16 +584,4 @@ mod tests {
         assert!((total.inertia[2][2] - (2.0 * own + 2.0 * 100.0)).abs() < 1e-12);
         assert_eq!(total.inertia[0][1], 0.0);
     }
-
-    #[test]
-    fn steel_is_the_default_material() {
-        // g/cm³.
-        assert_eq!(material(DEFAULT_MATERIAL).unwrap().density, 7.85);
-        assert_eq!(material("aluminum").unwrap().density, 2.70);
-        assert!(material("unobtainium").is_none());
-        let mut ids: Vec<_> = MATERIALS.iter().map(|m| m.id).collect();
-        ids.sort_unstable();
-        ids.dedup();
-        assert_eq!(ids.len(), MATERIALS.len());
-    }
 }

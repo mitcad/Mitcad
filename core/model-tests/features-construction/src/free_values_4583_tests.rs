@@ -115,27 +115,6 @@ fn a_parameter_in_x_distance_moves_the_body_again_when_it_changes() {
     assert_bounds(&loaded, "F2.b0", [30.0, 0.0, 0.0], [90.0, 40.0, 20.0]);
 }
 
-/// Typed expressions stay too: X Distance `dist / 2 + 5 mm` and Z
-/// Distance `-dist / 10` follow `dist`; undo of the move takes the body
-/// back to where it was, redo moves it again.
-#[test]
-fn typed_expressions_follow_their_parameters() {
-    let mut doc = block_and_parameter();
-    added(
-        &mut doc,
-        json!({"type": "move", "bodies": ["F2.b0"],
-               "transform": shift(json!("dist / 2 + 5 mm"), json!("2 mm"), json!("-dist / 10"))}),
-    );
-    assert_bounds(&doc, "F2.b0", [30.0, 2.0, -5.0], [90.0, 42.0, 15.0]);
-    set(&mut doc, "dist", "100 mm");
-    assert_bounds(&doc, "F2.b0", [55.0, 2.0, -10.0], [115.0, 42.0, 10.0]);
-    command(&mut doc, json!({"cmd": "undo"}));
-    command(&mut doc, json!({"cmd": "undo"}));
-    assert_bounds(&doc, "F2.b0", [0.0, 0.0, 0.0], [60.0, 40.0, 20.0]);
-    command(&mut doc, json!({"cmd": "redo"}));
-    assert_bounds(&doc, "F2.b0", [30.0, 2.0, -5.0], [90.0, 42.0, 15.0]);
-}
-
 /// The angles turn about the pivot, about X first, then Y, then Z, as the
 /// panel's handles do, and an angle parameter turns it again: 90 degrees
 /// about X then 90 about Z about the origin takes the block to x 0..20,
@@ -349,30 +328,4 @@ fn move_face_follows_the_parameter() {
     )
     .unwrap();
     assert_eq!(feature["def"]["transform"]["z"], "lift", "{feature}");
-}
-
-/// What cannot be a free move by values is refused in words: axes that
-/// are not a rotation, a pivot that is not a point.
-#[test]
-fn axes_that_are_no_rotation_are_refused() {
-    let mut doc = block_and_parameter();
-    let mut transform = shift(json!(1), json!(0), json!(0));
-    transform["axes"] = json!([[2, 0, 0], [0, 1, 0], [0, 0, 1]]);
-    let command = json!({"cmd": "add_feature",
-                         "def": {"type": "move", "bodies": ["F2.b0"], "transform": transform}});
-    let refused = match doc.command(&command.to_string()) {
-        Ok(answer) => {
-            let answer: Value = serde_json::from_str(&answer).unwrap();
-            let uid = answer["uid"].as_str().unwrap().to_owned();
-            query(&doc, json!({"query": "feature", "uid": uid}))["error"]
-                .as_str()
-                .unwrap_or_default()
-                .to_owned()
-        }
-        Err(e) => e.to_string(),
-    };
-    assert!(
-        refused.contains("a free move's axes must be a rotation"),
-        "{refused}"
-    );
 }

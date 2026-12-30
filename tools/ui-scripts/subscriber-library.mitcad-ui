@@ -1,12 +1,10 @@
 # SPDX-License-Identifier: MIT
 # A library for Pro subscribers after the subscription (mitcad#6093),
 # against the stand-in service (its scenario subscriber-libraries). The
-# wrapper, tools/ui-subscriber-library-test.sh (on Windows and macOS
-# tools/ui-windows-subscriber-library-test.ps1 and
-# tools/ui-macos-subscriber-library-test.sh), put precision-pins 1.0.0 in
+# wrapper, tools/ui-subscriber-library-test.sh, put precision-pins 1.0.0 in
 # the library cache and a newer 1.1.0 for Pro subscribers in the service.
 #   0. MitCad Cloud lets the application show the Pro and Enterprise
-#      libraries: the check box appears, off, and takes the library on this
+#      libraries: the check box appears in Filters, off, and takes the library on this
 #      computer out of the list with the catalog's (mitcad#7159): none of
 #      their tiles in All components, in a search, in their group or in
 #      Favorites, and the groups' counts without them. On, all of them are
@@ -57,8 +55,10 @@ wait-log '^Library browser: 1 Community components$' 30
 wait-log '^Part picker group All components: 1 parts, first example-bolts/hex-bolt$' 30
 wait-log '^Part picker groups: .*All components [(]1[)], Fasteners [(]1[)], Fasteners/Screws [(]1[)]$' 10
 wait-idle
+button '^Filters$' partPickerFilters
 expect-widget-property librarySubscriber visible true
 expect-widget-property librarySubscriber checked false
+key Escape
 expect-no-log '^Part picker tiles: .*(index-pin|[[](Pro|Enterprise)[]])'
 # Off, a search does not find it; on, it does, with its badge.
 mark
@@ -68,7 +68,9 @@ wait-log '^Library search .Dowel.: 1 components, 0 hidden by the licence$' 10
 wait-log '^Part picker group All components: 0 parts, first -$' 10
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries listed$' 10
 wait-log '^Part picker tiles: precision-pins/dowel-pin [[]Pro[]]$' 10
 wait-log '^Library browser selected precision-pins/dowel-pin: version v1\.0\.0 ' 30
@@ -76,7 +78,7 @@ wait-log '^Library browser versions of the installed Community library precision
 expect-setting libraryBrowser/showSubscriberLibraries true
 wait-idle
 mark
-button '^Star$' partPickerStar
+key ctrl+d
 wait-log '^Part picker star dowel-pin on$' 10
 expect-setting partPicker/starredParts '[{"component":"dowel-pin","library":"precision-pins"}]'
 # The catalog's.
@@ -89,7 +91,9 @@ wait-log '^Library browser details badges of machine-pins/index-pin: MitCad$' 10
 wait-log '^Library browser versions of the Community library machine-pins: 1\.0\.0 [(]needs Enterprise[)]; chosen 1\.0\.0 [(]needs Enterprise[)]$' 30
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries not listed$' 10
 wait-log '^Part picker group All components: 0 parts, first -$' 10
 expect-setting libraryBrowser/showSubscriberLibraries false
@@ -102,7 +106,9 @@ key Delete
 wait-log '^Part picker group All components: 1 parts, first example-bolts/hex-bolt$' 30
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: 3 Community components$' 30
 wait-log '^Part picker groups: Favorites [(]1[)], All components [(]3[)], Fasteners [(]3[)], Fasteners/Pins [(]2[)], Fasteners/Screws [(]1[)]$' 30
 wait-log '^Part picker group All components: 3 parts, first precision-pins/dowel-pin$' 10
@@ -113,14 +119,16 @@ wait-log '^Library browser tile badges: .*example-bolts/hex-bolt "Community"' 10
 wait-idle
 screenshot-dialog '${MITCAD_TEST_WORK}/look-official.png'
 mark
+button '^Filters$' partPickerFilters
 qt-choice librarySource 'Community'
 wait-log '^Library browser source: community$' 10
 wait-log '^Library browser tile badges: .*machine-pins/index-pin "MitCad"' 10
 wait-log '^Library browser tile badges: .*example-bolts/hex-bolt "Community"' 10
 wait-idle
 mark
-qt-choice librarySource 'All sources'
+qt-choice librarySource 'All'
 wait-log '^Library browser source: all$' 10
+key Escape
 wait-idle
 # Their group shown as the box is cleared: it goes, and All components is
 # shown, at once.
@@ -130,7 +138,9 @@ type 'P'
 wait-log '^Part picker group Fasteners/Pins: 2 parts, first precision-pins/dowel-pin$' 10
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries not listed$' 10
 wait-log '^Part picker group Fasteners/Pins has none of the parts: All components$' 10
 wait-log '^Part picker groups: Favorites [(]0[)], All components [(]1[)], Fasteners [(]1[)], Fasteners/Screws [(]1[)]$' 10
@@ -145,7 +155,9 @@ wait-log '^Part picker group Favorites: 0 parts, first -$' 10
 expect-setting partPicker/starredParts '[{"component":"dowel-pin","library":"precision-pins"}]'
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Part picker group Favorites: 1 parts, first precision-pins/dowel-pin$' 10
 wait-log '^Library browser selected precision-pins/dowel-pin: version v1\.0\.0 ' 10
 wait-idle
@@ -242,7 +254,9 @@ expect-no-log '^Library browser got '
 # The check box off from here on: the library is not listed, the design's
 # part of it is as before.
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries not listed$' 10
 wait-log '^Part picker group All components: 1 parts, first example-bolts/hex-bolt$' 10
 wait-idle
@@ -283,15 +297,23 @@ focus-widget librarySearch
 type 'Dowel'
 wait-log '^Part picker group All components: 0 parts, first -$' 10
 wait-idle
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser versions of the installed Community library precision-pins: 1\.1\.0 [(]not downloaded[)], v1\.0\.0 [(][0-9a-f]+[)]; chosen 1\.1\.0 [(]not downloaded[)]$' 30
 wait-log '^Library browser selected precision-pins/dowel-pin: version 1\.1\.0 not downloaded$' 30
-wait-log '^Part picker picture of precision-pins/dowel-pin: 128x96 from the kept file$' 30
 wait-log '^Library browser details picture of precision-pins/dowel-pin: version 1\.1\.0, 128x96$' 30
+wait-idle
+# (A tile asks for its picture as it is painted, and Windows' session 0
+# paints a widget only when it is grabbed.)
+screenshot-dialog '${MITCAD_TEST_WORK}/look-newer.png'
+wait-log '^Part picker picture of precision-pins/dowel-pin: 128x96 from the kept file$' 30
 expect-no-log '^Library browser: getting '
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Part picker group All components: 0 parts, first -$' 10
 expect-setting libraryBrowser/showSubscriberLibraries false
 wait-idle
@@ -308,7 +330,10 @@ focus-dialog '^Insert from Library$'
 wait-log '^Library browser: Pro and Enterprise libraries hidden$' 30
 wait-log '^Part picker tiles: .*precision-pins/dowel-pin x1(,|$)' 30
 wait-log '^Library browser: versions of precision-pins not read: ' 30
+button '^Filters$' partPickerFilters
+expect-widget-property librarySource visible true
 expect-no-widget librarySubscriber
+key Escape
 wait-idle
 button '^Close$'
 focus-main
@@ -324,7 +349,10 @@ focus-widget librarySearch
 type 'Dowel'
 wait-log '^Library browser selected precision-pins/dowel-pin: version v1\.0\.0 ' 30
 wait-idle
+button '^Filters$' partPickerFilters
+expect-widget-property librarySource visible true
 expect-no-widget librarySubscriber
+key Escape
 expect-no-log '^Part picker tiles: .*[[](Pro|Enterprise)[]]'
 expect-no-log '^Library browser versions of .*needs '
 sleep 300
@@ -354,10 +382,12 @@ type 'W'
 wait-log '^Part picker group Workshop: 50 parts, first workshop-grid/workshop-grid-01$' 10
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries listed$' 10
-wait-log '^Part picker groups: .*, Fasteners [(]3[)], Fasteners/Pins [(]2[)], Fasteners/Screws [(]1[)], Lifting [(]6[)], Motors [(]50[)], Workshop [(]50[)]' 10
 wait-log '^Library browser: 109 Community components$' 30
+wait-log '^Part picker groups: .*, Fasteners [(]3[)], Fasteners/Pins [(]2[)], Fasteners/Screws [(]1[)], Lifting [(]6[)], Motors [(]50[)], Workshop [(]50[)]' 10
 wait-idle
 mark
 focus-widget partPickerGroups
@@ -366,7 +396,9 @@ wait-log '^Part picker group Motors: 50 parts, first drive-motors/drive-motors-0
 wait-log '^Library browser selected drive-motors/drive-motors-01 of the Community library 1\.0\.0, ' 10
 wait-idle
 mark
+button '^Filters$' partPickerFilters
 button '^Show Pro and Enterprise libraries$' librarySubscriber
+key Escape
 wait-log '^Library browser: Pro and Enterprise libraries not listed$' 10
 wait-log '^Part picker group Motors has none of the parts: All components$' 10
 wait-log '^Part picker groups: .*, Fasteners [(]1[)], Fasteners/Screws [(]1[)], Workshop [(]50[)]' 10

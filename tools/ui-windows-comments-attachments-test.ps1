@@ -1,13 +1,12 @@
 # SPDX-License-Identifier: MIT
 # check-all sources: app/MainWindowComments.cpp app/view/Comments.cpp app/view/CommentsWindow.cpp app/view/CommentImages.cpp app/view/CommentMarkup.cpp app/framework/TestDriver.cpp core/model/src/document core/model-api/src tools/cli tools/ui-scripts/comments-attachments.mitcad-ui
-# Images on comments and replies (mitcad#2011) in the build VM, as
-# tools/ui-comments-attachments-test.sh on Linux: the shared steps
-# tools/ui-scripts/comments-attachments.mitcad-ui on the block mitcad-cli
-# makes (tools/ui-scripts/comments-attachments.json). Capture and
-# Annotate... from Add Comment's panel (a rectangle over the view, a line,
-# an arc and a rectangle, one undone, attached), Reply... with Attach
-# Image..., the thumbnails and the viewer; the saved file has the images.
-# A design opened again with its images: comments-edit's second start.
+# Images on comments and replies (mitcad#2011) in the build VM: the shared
+# steps tools/ui-scripts/comments-attachments.mitcad-ui on the block mitcad-cli
+# makes (tools/ui-scripts/comments-attachments.json). Capture and Annotate...
+# from Add Comment's panel (a rectangle over the view, a line, an arc and a
+# rectangle, one undone, attached), Reply... with Attach Image..., the
+# thumbnails and the viewer; the saved file has the images. A design opened
+# again with its images: comments-edit's second start.
 #
 # Usage: powershell -ExecutionPolicy Bypass -File tools\ui-windows-comments-attachments-test.ps1 -App build\dev\mitcad.exe -Cli build\dev\tools\cli\mitcad-cli.exe [-Out dir] [-QtBin dir]
 param(

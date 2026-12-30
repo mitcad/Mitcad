@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Rubber in the Materials window and the Results panel (mitcad#6862,
 # app/command-notes/rubber.md), the input script of tools/ui-simulate-rubber-test.sh,
-# app.ui-windows-simulate-rubber and app.ui-macos-simulate-rubber, on
-# tools/ui-scripts/simulate-rubber.json:
+# on tools/ui-scripts/simulate-rubber.json:
 #
 #   1. Edit Materials: Test rubber, which is no rubber, gets the
 #      Mooney-Rivlin law: its constants are asked for one after another and

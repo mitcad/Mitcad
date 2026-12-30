@@ -17,8 +17,6 @@
 #include <BRepAlgoAPI_Section.hxx>
 #include <BRepAlgoAPI_Splitter.hxx>
 #include <BRepBuilderAPI_Copy.hxx>
-#include <BRepBuilderAPI_MakeVertex.hxx>
-#include <BRepExtrema_DistShapeShape.hxx>
 #include <BRepFeat_SplitShape.hxx>
 #include <BRepGProp.hxx>
 #include <BRepPrimAPI_MakeBox.hxx>
@@ -44,6 +42,7 @@
 
 #include "face_select.hpp"
 #include "history.hpp"
+#include "measured_distance.hpp"
 #include "util.hpp"
 
 namespace mitcad::geometry {
@@ -64,9 +63,8 @@ double along(const TopoDS_Shape& solid, const gp_Dir& normal) {
 using ShapeList = NCollection_List<TopoDS_Shape>;
 using ShapeSet = NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher>;
 
-double distance_to(const gp_Pnt& point, const TopoDS_Shape& shape) {
-  BRepExtrema_DistShapeShape distance(BRepBuilderAPI_MakeVertex(point).Vertex(), shape);
-  return distance.IsDone() && distance.NbSolution() > 0 ? distance.Value() : Precision::Infinite();
+double distance_to(const gp_Pnt& point, detail::DistanceTo& shape) {
+  return shape.distance(point).value_or(Precision::Infinite());
 }
 
 // Whether the import's trace is asked for (MITCAD_IMPORT_TRACE).
@@ -180,6 +178,7 @@ std::optional<Joined> joined_across_seams(const TopoDS_Shape& split, BRepFeat_Sp
     NCollection_IndexedDataMap<TopoDS_Shape, ShapeList, TopTools_ShapeMapHasher> faces_of;
     TopExp::MapShapesAndUniqueAncestors(shape, TopAbs_EDGE, TopAbs_FACE, faces_of);
     ShapeSet across;
+    detail::DistanceTo to_cuts(cuts);
     for (const int f : chosen) {
       const TopoDS_Face& face = body.face(f);
       // The face's seam: its edges that it holds twice.
@@ -206,6 +205,7 @@ std::optional<Joined> joined_across_seams(const TopoDS_Shape& split, BRepFeat_Sp
           pieces.Add(copy);
         }
       }
+      detail::DistanceTo to_seams(seams);
       // An edge between two of them on the seam, not along a cut.
       for (int i = 1; i <= faces_of.Extent(); ++i) {
         const ShapeList& faces = faces_of(i);
@@ -219,7 +219,8 @@ std::optional<Joined> joined_across_seams(const TopoDS_Shape& split, BRepFeat_Sp
         }
         const BRepAdaptor_Curve curve(edge);
         const gp_Pnt middle = curve.Value(0.5 * (curve.FirstParameter() + curve.LastParameter()));
-        if (distance_to(middle, seams) <= tolerance && (cuts.IsNull() || distance_to(middle, cuts) > tolerance)) {
+        if (distance_to(middle, to_seams) <= tolerance &&
+            (cuts.IsNull() || distance_to(middle, to_cuts) > tolerance)) {
           across.Add(edge);
         }
       }

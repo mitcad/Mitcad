@@ -12,8 +12,7 @@
 # held there, and without Shift it snaps to the first point, is held there
 # and closes the profile, one undo step with the drag; and a hold that the
 # model refuses is told as a warning (mitcad#6322). The steps are
-# tools/ui-scripts/sketch-drag-join.mitcad-ui, which
-# tools/ui-windows-sketch-drag-join-test.ps1 runs on Windows.
+# tools/ui-scripts/sketch-drag-join.mitcad-ui.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-sketch-drag-join-test.sh
@@ -23,7 +22,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-sketch-drag-join.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-sketch-drag-join.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_WORK=$work
 export MITCAD_TEST_INPUT=$here/ui-scripts/sketch-drag-join.mitcad-ui

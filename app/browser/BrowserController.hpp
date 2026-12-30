@@ -298,8 +298,8 @@ public:
   // A body's, an occurrence's or a component's own process settings in
   // the settings form (mitcad#655): `owner` its uid, `name` as the design
   // shows it (3D Print's own-settings links, Property Sets' Edit… of
-  // Process).
-  void openOwnSettings(const QString& owner, const QString& name);
+  // Process), `occurrence` its path (OwnSettingsDialog::setOwner).
+  void openOwnSettings(const QString& owner, const QString& name, const QString& occurrence = QString());
   // A print plate's own settings in the same window and form (mitcad#1050,
   // Plates…' Plate Settings…): `plate` its id, `name` its name.
   void openPlateSettings(const QString& plate, const QString& name);
@@ -386,17 +386,29 @@ public:
   // bulbs, one undo step.
   void hideBodies(const Selection& items);
   void hideOccurrences(const Selection& items);
+  // Its joint origins (a library component's mount frames, mitcad#7679):
+  // the features of those selected that are shown, the one component they
+  // all belong to (none when they are of several), and Hide Joint Origin:
+  // each one's own light bulb, one undo step.
+  QStringList hideableJointOrigins(const Selection& items) const;
+  QString originsComponent(const Selection& items) const;
+  void hideJointOrigins(const Selection& items);
+  // Hide Origins and Show Origins of a component (mitcad#3997): its origin
+  // and joint origins hidden or shown for it alone, in every occurrence;
+  // one undo step, also in a read-only window, as the light bulbs.
+  void setOriginsShown(const QString& component, bool show);
   // Hide/Show (`view.toggle_visibility`, key V; mitcad#2356, GitHub
   // mitcad/Mitcad#612): the light bulbs of what the items are, each once:
   // the bodies of the faces, edges, vertices and bodies, the occurrences of
   // the components (not the root), the sketches of the sketches, profiles,
-  // sketch curves and sketch points, and the construction planes, axes and
-  // points (not the origin's). All hidden when the first is shown, else all
-  // shown, one undo step (setTargetsVisible). One target alone goes as its
+  // sketch curves and sketch points, the construction planes, axes and
+  // points (not the origin's), and the joint origins. All hidden when the
+  // first is shown, else all shown, one undo step (setTargetsVisible). One target alone goes as its
   // row's eye does (toggleVisibility: Isolate, the hidden occurrences above
   // it, its Show When removed). False when the items have none. The
   // Browser row's Hide/Show (on the rows selected with it) and the view's
-  // Hide submenu (hideBodies, hideOccurrences) run the same.
+  // Hide submenu (hideBodies, hideOccurrences, hideJointOrigins) run the
+  // same.
   bool toggleItemsVisibility(const Selection& items);
   // Isolate and Unisolate (`view.isolate`, `view.unisolate`; mitcad#2482,
   // GitHub mitcad/Mitcad#613), the Browser row menu's entries as commands
@@ -500,6 +512,12 @@ public:
   static QString separateMountsTip();
   // An unhandled Delete in the view/window uses the same feature selection.
   void deleteSelection(const Selection& items);
+  // Why the things of `kept` (the `keep` of `delete_plan`, mitcad#7409, and
+  // of `delete_set_plan`, mitcad#7845) stay: a sentence for each cause, the
+  // things that share it in one, without its period. `shown` gives a
+  // feature's name as it is shown from its uid and its stored name.
+  using ShownFeatureName = std::function<QString(const QString& uid, const QString& name)>;
+  static QStringList keptReasons(const QJsonArray& kept, const ShownFeatureName& shown);
   // Copy and Paste of bodies between designs (mitcad#4094, reference/solid-features.md
   // "copy_bodies" and "paste_bodies"). copyItems copies the
   // bodies (each where it is shown) and the occurrences among the items
@@ -659,6 +677,11 @@ private:
   void moveOccurrencesToFolder(const QStringList& paths, const QString& folder, bool renameNext = false);
   void moveBodiesToFolder(const QString& component, const QString& at, const QStringList& bodies,
                           const QString& folder, bool renameNext = false);
+  // Sketches or construction features (mitcad#7754), as
+  // moveBodiesToFolder: into a folder of the component's Sketches or
+  // Construction folder, or out (`Move 3 Sketches to Wing`).
+  void moveFeaturesToFolder(bool sketches, const QString& component, const QString& at, const QStringList& features,
+                            const QString& folder, bool renameNext = false);
   // Dissolve Folder on a folder's row: everything in it out of it, nothing
   // deleted; one undo step `Dissolve Folder Frame`, logged "Dissolved
   // folder Frame".
@@ -693,6 +716,18 @@ private:
   // body's folder in the component of a body folder's row, by uid.
   QStringList folderOccurrences(const BrowserNode& folder) const;
   QHash<QString, QString> bodyFoldersOf(const QString& component) const;
+  // Sketches and construction geometry (mitcad#7754): every sketch's or
+  // construction feature's folder in the component, by uid, and those
+  // folders in the order of their first features, also of features after
+  // the timeline marker or in a construction set, which keep theirs; what a
+  // folder's row lists; and what a row's Move to Folder is for, the
+  // selected rows of its kind and component when the row is one of them,
+  // else the row's own (none for a row its Sketches or Construction folder
+  // does not list: in a construction set, under the feature that uses it).
+  QHash<QString, QString> featureFoldersOf(bool sketches, const QString& component) const;
+  QStringList featureFolderNames(bool sketches, const QString& component) const;
+  QStringList featureFolderRows(const BrowserNode& folder) const;
+  QStringList menuFolderFeatures(const BrowserNode& node) const;
   // Body or component rows dragged onto a row that takes them
   // (BrowserPanel::dropFor): into its folder, or out of their folders;
   // component rows before or after a sibling's row (mitcad#2104); a block of
@@ -837,8 +872,9 @@ private:
   // to its other shape (commands/BoardSwitchCommands.hpp).
   void switchBoardShape(const BrowserNode& node);
   // Hide/Show (mitcad#2356): what a light bulb shows or hides, the body
-  // (uid), the occurrence (path) or the sketch or construction feature
-  // (uid), with its name, its light bulb and its Show When condition.
+  // (uid), the occurrence (path) or the sketch, construction feature or
+  // joint origin (uid), with its name, its light bulb and its Show When
+  // condition.
   struct VisibilityTarget {
     enum class Kind { Body, Occurrence, Feature };
     Kind kind = Kind::Body;
@@ -847,6 +883,9 @@ private:
     bool visible = true;
     QString condition;
     SelectionItem item; // its row's
+    // The component whose hidden origins hide this joint origin
+    // (mitcad#3997); showing it shows them.
+    QString hiddenOriginsOf;
   };
   VisibilityTarget bodyTarget(const QString& uid) const;
   VisibilityTarget occurrenceTarget(const QString& path) const;
@@ -861,6 +900,11 @@ private:
                          QStringList* changed);
   // The command that sets a target's light bulb.
   static QJsonObject targetCommand(const VisibilityTarget& target, bool show);
+  // The commands that hide or show it: the one above, for a joint origin of
+  // a component whose origins are hidden also (or only) theirs.
+  void appendTargetCommands(const VisibilityTarget& target, bool show, QJsonArray& commands) const;
+  // set_folder_visible of a component's origins.
+  static QJsonObject originsCommand(const QString& component, bool show);
   // A selection set's eye (mitcad#3263, BrowserPanel::setEyeRows): the
   // light bulbs of its bodies, occurrences, sketches and construction
   // geometry, the selection as it is. Hidden while every one of them is
@@ -960,22 +1004,19 @@ private:
   // A body row deletes only its body (mitcad#1287): Delete Body's
   // remove_body, with the other rows' deletions in one undo step.
   void deleteNodes(const QVector<BrowserNode>& nodes);
-  // `bodies` are taken out after the features go, those of a deleted
-  // feature with it. A selected feature that this design cannot change, or
-  // that one it cannot change uses, stays (mitcad#7409, the `delete_plan`
-  // query): the question then lists what goes, what stays and why.
+  // The features, the components of `otherCommands` and the bodies go in one
+  // `delete_set` (mitcad#7845); its plan tells what goes with them. What this
+  // design cannot change, or a feature that one it cannot change uses, stays
+  // (mitcad#7409): the question then lists what goes, what stays and why.
   // `othersGone`: other items of the same Delete are gone already (a Build
   // mount's), so that a message does not say that nothing was deleted.
   void deleteTargets(const QStringList& features, const QJsonArray& otherCommands,
                      const QStringList& otherNames, const QStringList& skipped,
                      const QStringList& bodies = {}, bool othersGone = false);
-  // Says that a Delete deleted nothing: every feature of it is in `kept`
-  // (the `keep` of `delete_plan`), with the linked design's actions when
+  // Says that a Delete deleted nothing: everything of it is in `kept`
+  // (the `keep` of `delete_set_plan`), with the linked design's actions when
   // they all stay for one.
   void showNothingDeleted(const QJsonArray& kept, bool othersGone);
-  // The remove_body features that take the bodies out (one in each body's
-  // component), their names appended to `names`.
-  QJsonArray removeBodyCommands(const QStringList& bodies, QStringList& names) const;
   // The Delete key in the browser and the timeline: as deleteNode and
   // deleteFeature, except of model items while a drawing is open.
   bool keyDeletesModel();
@@ -1228,6 +1269,9 @@ private:
   // and opens the item's own panel; OK merges the two into one undo step,
   // Cancel takes the dissolve back.
   void showMountList(const QString& joint, const QRect& anchor);
+  // Opens a placed piping component's cell in the Piping panel; false where
+  // Piping does not edit it (it is in a component that is not active).
+  bool editPipingCell(const QJsonObject& cell);
   void mountHoverLeft();
   void hoverMountRow(const MountCard::Row* row);
   void editMountItem(const MountCard::Row& row);

@@ -537,14 +537,14 @@ pub(super) const LARGE: &str = "r{c9[c12,c10],c10[c9,c11],c11[c10,c12],c12[c11,c
 /// decoded direction along the sketch's normal first), against the file's
 /// state `right`: an extrusion of a region by a distance (mm), flipped or
 /// not, which the history names when `known`; `slow` extrusions take
-/// long (mitcad#78). The report, the definition of the item's feature
+/// long (mitcad#78), imported with `options`. The report, the definition of the item's feature
 /// (when it has one), how many slow extrusions were asked for, and the
 /// seconds the import took.
 pub(super) fn slow_profile_import(
     known: bool,
     right: (&str, f64, bool),
     slow: SlowExtrusions,
-    item_seconds: f64,
+    options: Options,
 ) -> (DesignReport, Value, usize, f64) {
     let items = vec![
         two_rectangles(0),
@@ -582,15 +582,7 @@ pub(super) fn slow_profile_import(
         ..kernel()
     });
     let started = std::time::Instant::now();
-    let report = import_design(
-        &mut doc,
-        &timeline_dump(items),
-        &mut geometry,
-        &Options {
-            item_seconds,
-            ..Options::default()
-        },
-    );
+    let report = import_design(&mut doc, &timeline_dump(items), &mut geometry, &options);
     let elapsed = started.elapsed().as_secs_f64();
     let def = report.items[1]
         .features

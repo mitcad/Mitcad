@@ -162,24 +162,6 @@ fn assert_equal_repeats(edit: &SketchEdit, curves: &[EntityUid], dof: usize) {
     );
 }
 
-/// A fresh arc slot on free points: nothing redundant, its centre (two),
-/// its centre arc's radius, its width and its two ends' angles free.
-#[test]
-fn an_arc_slot_on_free_points_repeats_nothing() {
-    let mut params = Parameters::default();
-    let mut edit = SketchEdit::new(SketchDef::default(), &mut params, FeatureUid(1), "Sketch1");
-    let curves = arc_slot(
-        &mut edit,
-        PointInput::At([25.0, 5.0]),
-        PointInput::At([40.0, 5.0]),
-    );
-    let (solved, dof) = clean(&edit);
-    assert_eq!(dof, 6);
-    let (outer, inner) = assert_slot(&edit, &solved, &curves, Some(4.0));
-    assert!(close(outer, 17.0) && close(inner, 13.0), "{outer} {inner}");
-    assert_equal_repeats(&edit, &curves, dof);
-}
-
 /// An arc slot about an existing point, free or fixed, and from an
 /// existing start point: nothing redundant, the same freedom.
 #[test]

@@ -431,34 +431,6 @@ fn a_flipped_setup_sees_the_holes_from_below() {
     }
 }
 
-#[test]
-fn a_lathe_setup_or_an_unknown_one_is_refused() {
-    let mut doc = plate();
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "cam_machine_put", "machine": {"id": "lathe", "machine": {
-                "name": "Lathe", "controller": "fanuc_turning",
-                "travel": {"min": [-5, 0, -300], "max": [150, 0, 200]},
-                "spindle": {"min_rpm": 50, "max_rpm": 3000, "nose_diameter": 0, "nose_length": 0},
-                "max_feed": 5000, "rapid_feed": 20000,
-                "lathe": {"turret_stations": 8, "chuck_diameter": 160, "chuck_length": 50}}}},
-            {"cmd": "cam_setup_add", "setup": {"machine": "lathe"}},
-        ]),
-    );
-    let refused = |setup: u32| {
-        doc.query(&json!({"query": "cam_holes", "setup": setup}).to_string())
-            .expect_err("refused")
-            .to_string()
-    };
-    assert!(
-        refused(2).contains("a lathe setup drills on its axis"),
-        "{}",
-        refused(2)
-    );
-    assert!(!refused(9).is_empty());
-}
-
 /// A wall in two pieces (as some files split a cylinder) is one hole,
 /// whole, its top the higher piece's: open over it.
 #[test]

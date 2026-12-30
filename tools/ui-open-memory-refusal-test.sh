@@ -26,7 +26,7 @@ root=$(cd "$here/.." && pwd)
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-open-memory-refusal.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-open-memory-refusal.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 
 cli() {

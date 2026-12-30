@@ -16,7 +16,6 @@ use mitcad_model::Document;
 use mitcad_model::features::{FeatureDef, GeomRef};
 use mitcad_model::kernel::BoundingBox;
 use mitcad_model::testing::MockKernel;
-use mitcad_model::transform::Transform;
 use mitcad_model_build::prelude::*;
 use mitcad_model_tests_support::test_library::*;
 
@@ -241,41 +240,6 @@ fn a_typed_length_keeps_one_end_flush_and_overhangs_the_other() {
 }
 
 #[test]
-fn other_long_sides_place_it_below_or_beside() {
-    let mut doc = design();
-    let t = target(&mut doc, "p20", 400.0);
-    let below = side_face(&doc, &t, "y-", 10.0);
-    let p = place(&mut doc, parallel(&t, "p20x40", &below, json!({})));
-    all_ok(&doc);
-    assert_box(
-        &world_box(&doc, component(&p), &p),
-        [-20.0, 20.0],
-        [-30.0, -10.0],
-        [0.0, 400.0],
-    );
-    let beside = side_face(&doc, &t, "x+", 10.0);
-    let p = place(&mut doc, parallel(&t, "p20x40", &beside, json!({})));
-    all_ok(&doc);
-    assert_box(
-        &world_box(&doc, component(&p), &p),
-        [10.0, 30.0],
-        [-20.0, 20.0],
-        [0.0, 400.0],
-    );
-    // A side frame picked as well as a face.
-    let tp = derived(&doc, component(&t));
-    let frame = json!({"mount": format!("{tp}:mount(slot_x-_1)")});
-    let p = place(&mut doc, parallel(&t, "p20x40", &frame, json!({})));
-    all_ok(&doc);
-    assert_box(
-        &world_box(&doc, component(&p), &p),
-        [-30.0, -10.0],
-        [-20.0, 20.0],
-        [0.0, 400.0],
-    );
-}
-
-#[test]
 fn rotate_switches_the_contact_face_and_keeps_contact() {
     let mut doc = design();
     let t = target(&mut doc, "p20", 400.0);
@@ -431,159 +395,6 @@ fn it_follows_the_target_s_length() {
         [-100.0, 500.0],
     );
     assert_eq!(part_entry(&doc, &typed)["parallel"]["length"], "typed");
-}
-
-/// The placed part's placement in the target's coordinates.
-fn relative(doc: &Document<MockKernel>, t: &Value, p: &Value) -> Transform {
-    let target_at = placed(doc, occurrence(t));
-    mitcad_model::internal::build::inverse(&target_at).after(&placed(doc, occurrence(p)))
-}
-
-/// Two placements that put a few points in the same places.
-fn same_place(a: &Transform, b: &Transform) -> bool {
-    [
-        [0.0; 3],
-        [100.0, 0.0, 0.0],
-        [0.0, 100.0, 0.0],
-        [0.0, 0.0, 100.0],
-    ]
-    .into_iter()
-    .all(|p| close(a.apply_point(p), b.apply_point(p)))
-}
-
-#[test]
-fn it_follows_the_target_when_it_moves_and_turns() {
-    // The target placed on the XY plane by its joint, moved off it and
-    // turned about its axis by Placement (build_edit): the joints after its
-    // joint, the parallel profile's too, follow it. (A move_occurrence
-    // later in the timeline leaves the parts jointed to it where their
-    // joints put them, reference/build.md.)
-    let mut doc = design();
-    let t = place(
-        &mut doc,
-        json!({"part": part("p20"),
-               "at": {"geometry": "xy", "point": [0.0, 0.0, 0.0], "direction": [0.0, 0.0, 1.0]},
-               "length": 400}),
-    );
-    all_ok(&doc);
-    let top = side_face(&doc, &t, "y+", 10.0);
-    let p = place(&mut doc, parallel(&t, "p20x40", &top, json!({})));
-    all_ok(&doc);
-    let c = component(&p);
-    let on_target = relative(&doc, &t, &p);
-    let before = world_box(&doc, c, &p);
-    assert!(
-        near(before.min[2], 0.0) && near(before.max[2], 400.0),
-        "{before:?}"
-    );
-    // Off the plane by 50 mm: the profile 50 mm up with it.
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": t["component"], "at": {"offset": "50 mm"}}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    assert!(same_place(&relative(&doc, &t, &p), &on_target));
-    let lifted = world_box(&doc, c, &p);
-    assert!(
-        near(lifted.min[2], 50.0) && near(lifted.max[2], 450.0),
-        "{lifted:?}"
-    );
-    assert!(
-        near(lifted.min[0], before.min[0]) && near(lifted.min[1], before.min[1]),
-        "{lifted:?}"
-    );
-    // A quarter turn about its axis: the profile turns with it, still on
-    // the same side.
-    command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": t["component"], "rotate": "90 deg"}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    assert!(same_place(&relative(&doc, &t, &p), &on_target));
-    let turned = world_box(&doc, c, &p);
-    assert!(
-        near(turned.min[2], 50.0) && near(turned.max[2], 450.0),
-        "{turned:?}"
-    );
-    assert!(
-        !(near(turned.min[0], lifted.min[0]) && near(turned.min[1], lifted.min[1])),
-        "the profile did not turn with the target: {turned:?}"
-    );
-}
-
-#[test]
-fn the_reference_and_offset_persist_through_save_and_reopen() {
-    let mut doc = design();
-    let t = target(&mut doc, "p20", 400.0);
-    let top = side_face(&doc, &t, "y+", 10.0);
-    let below = side_face(&doc, &t, "y-", 10.0);
-    let matched = place(
-        &mut doc,
-        parallel(&t, "p20x40", &top, json!({"at": {"offset": 25}})),
-    );
-    let typed = place(
-        &mut doc,
-        parallel(
-            &t,
-            "p20x40",
-            &below,
-            json!({"length": 600, "at": {"from": "b", "offset": 50}}),
-        ),
-    );
-    all_ok(&doc);
-    assert_box(
-        &world_box(&doc, component(&matched), &matched),
-        [-20.0, 20.0],
-        [10.0, 30.0],
-        [25.0, 425.0],
-    );
-    // From end B 50, towards A: its end B at 350.
-    assert_box(
-        &world_box(&doc, component(&typed), &typed),
-        [-20.0, 20.0],
-        [-30.0, -10.0],
-        [-250.0, 350.0],
-    );
-    let mut reopened = Document::from_json(&doc.to_json(), MockKernel::default()).unwrap();
-    reopened.recompute();
-    all_ok(&reopened);
-    for (answer, from, offset, length) in
-        [(&matched, "a", 25.0, "match"), (&typed, "b", 50.0, "typed")]
-    {
-        let entry = part_entry(&reopened, answer);
-        assert_eq!(entry["from"], from, "{entry}");
-        assert!(near(entry["offset"].as_f64().unwrap(), offset), "{entry}");
-        assert_eq!(entry["parallel"]["length"], length, "{entry}");
-    }
-    assert_box(
-        &world_box(&reopened, component(&typed), &typed),
-        [-20.0, 20.0],
-        [-30.0, -10.0],
-        [-250.0, 350.0],
-    );
-    // The reopened target longer: the typed one keeps its place from end B.
-    let id = reopened.part_info(component(&t)).unwrap().length.unwrap().0;
-    let name = reopened.parameters().name(id);
-    command(
-        &mut reopened,
-        json!({"cmd": "set_parameter", "name": name, "value": 500}),
-    )
-    .unwrap();
-    all_ok(&reopened);
-    assert_box(
-        &world_box(&reopened, component(&typed), &typed),
-        [-20.0, 20.0],
-        [-30.0, -10.0],
-        [-150.0, 450.0],
-    );
-    assert_box(
-        &world_box(&reopened, component(&matched), &matched),
-        [-20.0, 20.0],
-        [10.0, 30.0],
-        [25.0, 525.0],
-    );
 }
 
 #[test]

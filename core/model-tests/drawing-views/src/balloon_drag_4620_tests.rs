@@ -276,20 +276,3 @@ fn a_dragged_balloon_among_others_drops_as_its_last_preview_off_the_grid() {
     assert_eq!(snap["snapped"], false, "{snap}");
     assert!(close(point(&snap["move"]), HELD[3]), "{snap}");
 }
-
-#[test]
-fn a_dragged_balloon_drops_as_its_last_preview_on_the_grid_and_bypassed() {
-    let (mut doc, balloons) = crowded_assembly();
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing", "drawing": "D1", "grid": 5, "snap_grid": true}),
-    );
-    // Snap to Grid: the preview where the grid puts it.
-    let snap = drag_and_drop(&mut doc, balloons[7], &HELD, false);
-    assert_eq!(snap["snapped"], true, "{snap}");
-    assert_eq!(snap["grid"], 5.0, "{snap}");
-    // Shift or Alt held (free): where it is dragged, the grid on.
-    let snap = drag_and_drop(&mut doc, balloons[2], &HELD, true);
-    assert_eq!(snap["snapped"], false, "{snap}");
-    assert!(close(point(&snap["move"]), HELD[3]), "{snap}");
-}

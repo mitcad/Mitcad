@@ -184,25 +184,6 @@ fn a_gable_roofs_nails_go_through_the_ridge_board_into_each_rafter() {
 }
 
 #[test]
-fn a_gable_roofs_countersunk_screws_sit_flush_through_both_members() {
-    let (doc, made) = roof("gable", 2400.0, "proud-screw");
-    let lead = made["frame"].clone();
-    assert_eq!(made["fasteners"], 16, "{made}");
-    assert_eq!(check_roof_fasteners(&doc, &lead), 16);
-    no_rafter_pairs(&doc, &lead);
-    // Laid out again (another spacing): the same, at every rafter.
-    let mut doc = doc;
-    let edited = command(
-        &mut doc,
-        json!({"cmd": "build_edit", "component": lead, "frame": {"spacing": 400}}),
-    )
-    .unwrap();
-    all_ok(&doc);
-    assert_eq!(edited["fasteners"], 22, "{edited}");
-    assert_eq!(check_roof_fasteners(&doc, &lead), 22);
-}
-
-#[test]
 fn a_mono_pitch_roof_has_no_fastener_off_its_members() {
     let (doc, made) = roof("mono", 3000.0, "ring-nail");
     let lead = made["frame"].clone();

@@ -3,7 +3,7 @@
 //! query (the bodies' S-N curves with what the part's factors do to them),
 //! the `simulation_load_history` query (a CSV file's column as factors of a
 //! load case), the results, fields, solve and report of a fatigue study.
-//! See `reference/simulation.md`, "Simulation studies: fatigue".
+//! See `reference/simulation.md`, "Simulation: fatigue".
 
 use serde::Deserialize;
 use serde_json::{Value, json};

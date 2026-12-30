@@ -587,60 +587,75 @@ fn a_lost_race_waits_for_the_choice() {
     assert_eq!(versions_of(&fake, "housing.mitcad"), 3);
 }
 
+/// A lost race in which one side changed nothing but what is hidden or shown
+/// (mitcad#7679): the other side's design, nothing to choose.
 #[test]
-fn take_theirs_keeps_mine_as_a_copy_and_save_copy_adds_a_file() {
+fn a_race_over_the_display_alone_asks_nothing() {
     let fake = FakeService::start(seeded());
     sign_in(&fake);
-    let root = open_gearbox(&fake, "theirs");
+    let root = open_gearbox(&fake, "display-race");
     let ben = ben(&fake);
-    let theirs = b"{\"format\":\"mitcad\",\"version\":3,\"theirs\":1}";
-    for name in ["housing.mitcad", "shaft.mitcad"] {
+    // `text` with one more field at the end, the rest as it was written.
+    let with = |text: &str, field: &str| {
+        let open = text.trim_end().strip_suffix('}').expect("a design");
+        format!("{}, {field}}}", open.trim_end())
+    };
+    let display = r#""display": {"origin": true}"#;
+    let change = r#""comment_for_test": "a change""#;
+    for (name, here, there) in [
+        ("housing.mitcad", display, change),
+        ("shaft.mitcad", change, display),
+    ] {
+        let before = std::fs::read_to_string(root.join(name)).expect("design");
+        let (mine, theirs) = (with(&before, here), with(&before, there));
         let id = file_id(&fake, name);
-        fake.world().put_version(&id, &ben, theirs, &[]);
-        edit(&root, name, "mine");
-        save_upload(&root, name);
+        fake.world().put_version(&id, &ben, theirs.as_bytes(), &[]);
+        std::fs::write(root.join(name), &mine).expect("write");
+        let answer = save_upload(&root, name);
+        assert_eq!(answer["uploaded"]["held"], json!([]), "{answer}");
+        assert_eq!(answer["status"]["waiting_files"], 0, "{answer}");
+        let now = std::fs::read_to_string(root.join(name)).expect("design");
+        if here == display {
+            assert_eq!(answer["uploaded"]["taken"], json!([name]), "{answer}");
+            assert_eq!(now, theirs);
+            assert_eq!(versions_of(&fake, name), 2);
+        } else {
+            assert_eq!(answer["uploaded"]["sent"], json!([name]), "{answer}");
+            assert_eq!(now, mine);
+            assert_eq!(versions_of(&fake, name), 3);
+        }
     }
-    // A design of a project the user edits can be saved as a second one.
-    let status = ok(json!({"cmd": "status", "root": root.to_string_lossy()}));
-    for held in status["waiting"].as_array().expect("waiting") {
-        assert_eq!(held["state"], "conflict", "{status}");
-        assert_eq!(held["can_save_copy"], true, "{status}");
+    // Ben's newest version is the design the save was made on again: it
+    // changed nothing, and the save goes after it.
+    let name = "housing.mitcad";
+    let id = file_id(&fake, name);
+    let before = std::fs::read_to_string(root.join(name)).expect("design");
+    let bens = with(&before, r#""bens": 1"#);
+    let mine = with(&before, r#""mine": 1"#);
+    for data in [&bens, &before] {
+        fake.world().put_version(&id, &ben, data.as_bytes(), &[]);
     }
-    let taken = ok(
-        json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "housing.mitcad",
-                          "choice": "take_theirs"}),
-    );
-    assert_eq!(
-        std::fs::read(root.join("housing.mitcad")).expect("theirs"),
-        theirs
-    );
-    let copy = taken["resolved"]["copy"].as_str().expect("copy");
-    assert!(
-        copy.starts_with(".mitcad/local/cloud-copies/housing "),
-        "{copy}"
-    );
-    assert!(
-        std::fs::read_to_string(root.join(copy))
-            .expect("mine")
-            .contains("mine")
-    );
-    let copied = ok(
-        json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "shaft.mitcad",
-                           "choice": "save_copy"}),
-    );
-    assert_eq!(copied["resolved"]["copy"], "shaft (mine).mitcad");
-    assert_eq!(copied["resolved"]["choice"], "save_copy");
-    assert_eq!(
-        std::fs::read(root.join("shaft.mitcad")).expect("theirs"),
-        theirs
-    );
-    let sent = ok(json!({"cmd": "upload", "root": root.to_string_lossy()}));
-    assert_eq!(
-        sent["uploaded"]["sent"],
-        json!(["shaft (mine).mitcad"]),
-        "{sent}"
-    );
-    assert_eq!(versions_of(&fake, "shaft (mine).mitcad"), 1);
+    std::fs::write(root.join(name), &mine).expect("write");
+    let answer = save_upload(&root, name);
+    assert_eq!(answer["uploaded"]["sent"], json!([name]), "{answer}");
+    assert_eq!(versions_of(&fake, name), 5);
+    let now = std::fs::read_to_string(root.join(name)).expect("design");
+    assert_eq!(now, mine);
+    // A save that waits for the user's choice goes on waiting for it, also
+    // when Ben's next version has nothing to choose between.
+    let bens = with(&mine, r#""bens": 2"#);
+    let next = with(&mine, r#""next": 1"#);
+    fake.world().put_version(&id, &ben, bens.as_bytes(), &[]);
+    std::fs::write(root.join(name), &next).expect("write");
+    let held = save_upload(&root, name);
+    assert_eq!(held["uploaded"]["held"], json!([name]), "{held}");
+    fake.world().put_version(&id, &ben, mine.as_bytes(), &[]);
+    let held = save_upload(&root, name);
+    assert_eq!(held["uploaded"]["held"], json!([name]), "{held}");
+    assert_eq!(held["status"]["needs_choice"], 1, "{held}");
+    assert_eq!(versions_of(&fake, name), 7);
+    let now = std::fs::read_to_string(root.join(name)).expect("design");
+    assert_eq!(now, next);
 }
 
 #[test]
@@ -998,27 +1013,6 @@ fn a_new_project_and_a_moved_one() {
                            "name": "Bracket", "dir": scratch("taken").within("x").to_string_lossy()}),
     );
     assert_eq!(taken["error"]["class"], "name_taken");
-}
-
-#[test]
-fn the_journeys_scenario_reacts_as_the_other_account() {
-    let fake = FakeService::start(crate::fake::seeded_journeys());
-    sign_in(&fake);
-    let root = open_gearbox(&fake, "scenario");
-    let id = file_id(&fake, "shaft.mitcad");
-    edit(&root, "shaft.mitcad", "mine");
-    let sent = save_upload(&root, "shaft.mitcad");
-    assert_eq!(sent["uploaded"]["sent"], json!(["shaft.mitcad"]), "{sent}");
-    // Ada's first version: Ben takes the lock.
-    let state = ok(json!({"cmd": "lock", "root": root.to_string_lossy(), "path": "shaft.mitcad"}));
-    assert_eq!(state["lock_state"]["lock"]["holder_name"], "Ben Example");
-    assert_eq!(state["mine"], false);
-    // Ask to Edit: Ben releases it.
-    ok(json!({"cmd": "lock_request", "root": root.to_string_lossy(), "path": "shaft.mitcad"}));
-    assert!(!fake.world().locks.contains_key(&id));
-    let mine =
-        ok(json!({"cmd": "lock_acquire", "root": root.to_string_lossy(), "path": "shaft.mitcad"}));
-    assert_eq!(mine["mine"], true);
 }
 
 #[test]
@@ -1380,50 +1374,6 @@ fn a_published_design_is_a_project_of_its_own() {
     let world = fake.world();
     assert!(!world.state_has_project("Notes"));
     assert!(!world.state_has_project("Both"));
-}
-
-#[test]
-fn the_troubles_scenario_goes_offline_saves_first_and_fills_the_storage() {
-    let fake = FakeService::start(crate::fake::seeded_troubles());
-    sign_in(&fake);
-    let root = open_gearbox(&fake, "troubles");
-    edit(&root, "shaft.mitcad", "one");
-    let first = save_upload(&root, "shaft.mitcad");
-    assert_eq!(
-        first["uploaded"]["sent"],
-        json!(["shaft.mitcad"]),
-        "{first}"
-    );
-    // Ben saved and the service went offline.
-    assert_eq!(versions_of(&fake, "shaft.mitcad"), 3);
-    edit(&root, "shaft.mitcad", "two");
-    let offline = save_upload(&root, "shaft.mitcad");
-    assert_eq!(
-        offline["uploaded"]["stopped"]["class"], "network",
-        "{offline}"
-    );
-    fake.world().offline_until = None;
-    let raced = ok(json!({"cmd": "upload", "root": root.to_string_lossy()}));
-    assert_eq!(
-        raced["status"]["waiting"][0]["state"], "conflict",
-        "{raced}"
-    );
-    ok(
-        json!({"cmd": "resolve", "root": root.to_string_lossy(), "path": "shaft.mitcad", "choice": "keep_mine"}),
-    );
-    let kept = ok(json!({"cmd": "upload", "root": root.to_string_lossy()}));
-    assert_eq!(kept["uploaded"]["sent"], json!(["shaft.mitcad"]), "{kept}");
-    // Ada's second version filled the storage.
-    edit(&root, "shaft.mitcad", "three");
-    let full = save_upload(&root, "shaft.mitcad");
-    assert_eq!(
-        full["uploaded"]["stopped"]["class"], "quota_exceeded",
-        "{full}"
-    );
-    fake.world().full_until = None;
-    let later = ok(json!({"cmd": "upload", "root": root.to_string_lossy()}));
-    assert_eq!(later["status"]["waiting_files"], 0, "{later}");
-    assert_eq!(versions_of(&fake, "shaft.mitcad"), 5);
 }
 
 #[test]

@@ -21,8 +21,7 @@
 #      "Project: Rama (Local)"; Save with Description is on.
 # The File menu is logged as it opens (`menu` opens it, Design Properties…
 # is chosen and closed).
-# Run by tools/ui-file-menu-test.sh (Linux),
-# tools/ui-windows-file-menu-test.ps1 (Windows) and
+# Run by tools/ui-file-menu-test.sh (Linux) and
 # tools/ui-macos-file-menu-test.sh (macOS).
 expect-ever 'View area'
 wait-idle

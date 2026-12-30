@@ -4,12 +4,10 @@
 # check-all sources: tools/ui-scripts/cam-machine-controllers.mitcad-ui tools/ui-scripts/cam-machine-controllers.json
 # The Controller list of Machines and Tools… > Edit Machine (mitcad#2119,
 # app/COMMANDS.md "Machines and Tools…"), the shared input script
-# tools/ui-scripts/cam-machine-controllers.mitcad-ui (also run by
-# tools/ui-windows-cam-machine-controllers-test.ps1 and
-# tools/ui-macos-cam-machine-controllers-test.sh) on a router and a lathe
-# put by model commands (tools/ui-scripts/cam-machine-controllers.json):
-# the router's list has the milling dialects and no lathe dialect, the
-# lathe's only the lathe dialects.
+# tools/ui-scripts/cam-machine-controllers.mitcad-ui on a router and a lathe
+# put by model commands (tools/ui-scripts/cam-machine-controllers.json): the
+# router's list has the milling dialects and no lathe dialect, the lathe's only
+# the lathe dialects.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-cam-machine-controllers-test.sh
@@ -19,7 +17,7 @@ ROOT=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 CLI=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-cam-machine-controllers.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-cam-machine-controllers.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${WORK:?}"' EXIT
 export MITCAD_TEST_WORK=$WORK
 export MITCAD_TEST_INPUT=$here/ui-scripts/cam-machine-controllers.mitcad-ui

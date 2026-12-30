@@ -138,6 +138,31 @@ pub fn take_broken_curves(feature: &mut FeatureDef, sketch: FeatureUid, broken: 
                 set(s);
             }
         }
+        // A box Envelope of the curve holds its pieces too (mitcad#7911),
+        // each a pick of its own.
+        FeatureDef::Envelope(envelope) => {
+            for (curve, pieces) in broken {
+                let held = |c: &EntityUid| {
+                    envelope.geometry.iter().any(|picked| {
+                        matches!(picked, GeomRef::SketchCurves { sketch: of, curves }
+                            if *of == sketch && curves.contains(c))
+                    })
+                };
+                if !held(curve) {
+                    continue;
+                }
+                let new: Vec<GeomRef> = pieces
+                    .iter()
+                    .filter(|piece| !held(piece))
+                    .map(|piece| GeomRef::SketchCurves {
+                        sketch,
+                        curves: vec![*piece],
+                    })
+                    .collect();
+                changed |= !new.is_empty();
+                envelope.geometry.extend(new);
+            }
+        }
         FeatureDef::IntersectionCurve(curve) => {
             for side in [&mut curve.first, &mut curve.second] {
                 if let CurveSide::Sketch(s) = side {

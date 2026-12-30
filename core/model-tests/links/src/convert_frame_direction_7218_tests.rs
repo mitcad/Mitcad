@@ -20,7 +20,6 @@ use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
 use mitcad_model::{Document, FeatureStatus};
-use mitcad_model_api::DocumentApi;
 use mitcad_model_commands::prelude::ConvertDerivedCommands;
 
 use super::convert_frame_links_6940_tests::{FILE, add, fitting, run, turned, written};

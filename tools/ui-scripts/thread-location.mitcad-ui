@@ -18,9 +18,7 @@
 #      left-hand and modeled.
 #   4. The bore's thread edited to High End is saved without a location,
 #      and opens as High End.
-# Run by tools/ui-thread-location-test.sh (Linux),
-# tools/ui-windows-thread-location-test.ps1 (Windows) and
-# tools/ui-macos-thread-location-test.sh (macOS).
+# Run by tools/ui-thread-location-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 command view.fit

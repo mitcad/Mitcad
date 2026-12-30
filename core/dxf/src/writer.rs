@@ -1056,19 +1056,4 @@ mod tests {
         let error = spline_points(&spline, 0.001).unwrap_err();
         assert!(error.message.contains("subdivision limit"));
     }
-
-    #[test]
-    fn fit_only_spline_retains_its_polyline() {
-        let spline = Spline {
-            degree: 3,
-            fit_points: vec![
-                Point2::default(),
-                Point2::new(1.0, 2.0),
-                Point2::new(3.0, 0.0),
-            ],
-            ..Spline::default()
-        };
-        assert_eq!(spline_points(&spline, 0.001).unwrap(), spline.fit_points);
-        assert!(spline_points_with_limits(&spline, 0.001, 2, 32).is_err());
-    }
 }

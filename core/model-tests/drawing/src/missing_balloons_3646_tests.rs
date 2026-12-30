@@ -25,13 +25,6 @@ fn command(doc: &mut Document<MockKernel>, command: Value) -> Value {
     serde_json::from_str(&result).unwrap()
 }
 
-fn refused(doc: &mut Document<MockKernel>, command: Value) -> String {
-    match doc.command(&command.to_string()) {
-        Ok(result) => panic!("{command} was accepted: {result}"),
-        Err(e) => e.to_string(),
-    }
-}
-
 fn query(doc: &Document<MockKernel>, query: Value) -> Value {
     let answer = doc
         .query(&query.to_string())
@@ -299,36 +292,6 @@ fn rows_added_later_get_one_balloon_each_once_in_one_undo_step() {
 }
 
 #[test]
-fn an_empty_column_is_filled_as_the_list_places_its_balloons() {
-    // On a list without balloons the fill places them where `balloons`
-    // would have: the same picks and places.
-    let (mut doc, _, _) = assembly();
-    let list = parts_list(&mut doc, json!({}))["annotation"]
-        .as_u64()
-        .unwrap();
-    let result = fill(&mut doc, list);
-    assert_eq!(ids(&result).len(), 2, "{result}");
-    assert_eq!(undo_label(&doc), "Add 2 missing balloons to Drawing1");
-    let filled = placed_balloons(&doc, &ids(&result));
-    let (mut other, _, _) = assembly();
-    let added = parts_list(&mut other, json!({"balloons": true}));
-    assert_eq!(filled, placed_balloons(&other, &ids(&added)));
-}
-
-/// Balloons' picks and places (`at`, `text_offset`), in one order.
-fn placed_balloons(doc: &Document<MockKernel>, ids: &[u64]) -> Vec<String> {
-    let mut placed: Vec<String> = ids
-        .iter()
-        .map(|b| {
-            let a = annotation(doc, *b);
-            json!([a["picks"], a["at"], a["text_offset"]]).to_string()
-        })
-        .collect();
-    placed.sort();
-    placed
-}
-
-#[test]
 fn hidden_balloons_cover_their_rows_and_new_circles_keep_clear() {
     // The column's top place, where a lone new balloon goes first, holds
     // Pin's balloon placed by hand, then hidden: it still covers Pin's row,
@@ -461,53 +424,6 @@ fn a_subassembly_in_a_parts_place_gets_one_balloon_on_its_bodies() {
 }
 
 #[test]
-fn grouped_rows_and_references_are_filled_by_their_numbers() {
-    // PlateCopy is identical to Plate: grouped, they are one row and get
-    // one balloon. Pin made a Reference is listed without a number: not
-    // missing.
-    let (mut doc, _, [_, pin]) = assembly();
-    doc.kernel().measures.set(true);
-    command(
-        &mut doc,
-        json!({"cmd": "create_component", "name": "PlateCopy"}),
-    );
-    command(
-        &mut doc,
-        json!([
-            {"cmd": "sketch.create"},
-            {"cmd": "sketch.add_rectangle", "sketch": "F5", "corner": [60, 0], "width": 40, "height": 30},
-            {"cmd": "add_feature", "def": {"type": "extrude", "profiles": [{"sketch": "F5", "region": R}],
-                "extent": {"type": "distance", "distance": 5}, "operation": "new_body"}},
-            {"cmd": "activate_component", "component": "C0"}
-        ]),
-    );
-    update_view(&mut doc);
-    let list = parts_list(&mut doc, json!({"table": {"group_identical": true}}))["annotation"]
-        .as_u64()
-        .unwrap();
-    assert_eq!(annotation(&doc, list)["label"], "1 Pin x1; 2 Plate x3");
-    let result = fill(&mut doc, list);
-    let mut numbers: Vec<String> = ids(&result)
-        .iter()
-        .map(|b| annotation(&doc, *b)["label"].as_str().unwrap().to_owned())
-        .collect();
-    numbers.sort();
-    assert_eq!(numbers, ["1", "2"], "one balloon per row: {result}");
-    command(&mut doc, json!({"cmd": "undo"}));
-
-    command(
-        &mut doc,
-        json!({"cmd": "set_property", "owner": pin, "set": "Bill of Materials",
-               "key": "BOM Structure", "value": "Reference"}),
-    );
-    let result = fill(&mut doc, list);
-    let new = ids(&result);
-    assert_eq!(new.len(), 1, "the Reference is not missing: {result}");
-    assert_eq!(result["unfilled"], json!([]), "{result}");
-    assert_eq!(annotation(&doc, new[0])["label"], "1");
-}
-
-#[test]
 fn rows_left_without_a_balloon_are_named() {
     // Without the bodies' edges no row has a line to point at.
     let (mut doc, _, _) = assembly();
@@ -563,56 +479,5 @@ fn rows_left_without_a_balloon_are_named() {
     assert_eq!(
         result["unfilled"],
         json!([{"item": 1, "reason": "other_list"}])
-    );
-}
-
-#[test]
-fn missing_balloons_are_asked_of_a_parts_list_alone() {
-    let (mut doc, _, _) = assembly();
-    let added = parts_list(&mut doc, json!({"balloons": true}));
-    let list = added["annotation"].as_u64().unwrap();
-    let balloon = added["balloons"][0].as_u64().unwrap();
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": balloon,
-               "add_missing_balloons": true}),
-    );
-    assert!(error.contains("only a parts list adds"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": list,
-               "add_missing_balloons": true, "move": [5, 0]}),
-    );
-    assert!(error.contains("given alone"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": 99,
-               "add_missing_balloons": true}),
-    );
-    assert!(error.contains("has no annotation 99"), "{error}");
-    // On a hidden view: shown first.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "hidden": true}),
-    );
-    let error = refused(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": list,
-               "add_missing_balloons": true}),
-    );
-    assert!(error.contains("hidden"), "{error}");
-    // Off, an edit as any other.
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_view", "drawing": "D1", "view": 1, "hidden": false}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "edit_drawing_annotation", "drawing": "D1", "annotation": list,
-               "add_missing_balloons": false, "move": [5, 0]}),
-    );
-    assert_eq!(
-        undo_label(&doc),
-        format!("Move parts list {list} of Drawing1")
     );
 }

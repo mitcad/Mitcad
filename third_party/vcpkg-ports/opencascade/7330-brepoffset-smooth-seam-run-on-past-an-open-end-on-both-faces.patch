@@ -1,0 +1,1085 @@
+Mitcad's patch to OCCT 8.0.1, under OCCT's licence:
+SPDX-License-Identifier: LGPL-2.1-only WITH OCCT-exception-1.0
+
+Offsets: a seam between two smooth faces is run on past an open end on both
+of its faces (mitcad#7330, follow-up of mitcad#7243).
+
+The case: a ruled loft (BRepOffsetAPI_ThruSections) from a rounded rectangle
+to a circle, cut in eight at the same angles, both caps removed, its thick
+solid 1 and 2 inside. The faces go on smoothly in each other along the
+rulings between them. With arc joins the wall was not valid (edges up to
+0.196 and 0.918 wide, parameters out of an edge's range); with sharp joins it
+had 14 faces for 18 and more than the solid's volume. So was the wall of a
+loft to a copy of its outline 1.3 times as large, turned by 20 degrees.
+
+A loft's two faces run along their common ruling at rates of their own (their
+rational surfaces take each section's piece over one range), so its curve on
+one of them is a line and on the other a spline at one U. Four steps took the
+rates for equal:
+
+- EnlargeGeometry ran a face on by GeomLib::ExtendSurfByLength, which moves
+  every pole of the end by one length. Past the end the two faces were no
+  longer tangent, nor at one place at one parameter, and their offsets came
+  apart. ContinuedLinearly (new) runs a surface of degree 1 in that direction
+  on as the same polynomials, every ruling at its own rate and by the length
+  asked for at least. Where the rulings run towards an apex, where they would
+  cross, it does so up to a margin from that: until a weight or the distance of
+  two neighbouring poles is a tenth of what it is at the end. The old extension
+  goes the rest of the length. (Left to the old one altogether, one face of a
+  narrowing loft ran on so and the next did not: a sharp wall was lost.) Only
+  where the seam runs on past an opening: with arc joins the faces extended to
+  a cap, with sharp ones a face ruled along a tangential side that has an edge
+  with a face taken away (BRepOffset_Inter3d::SetOpenings, BordersOpening, new).
+- ExtentFace (arc joins) ran the seam on with its first face and gave the
+  second one the curve it had, which ends where the loft does, over the longer
+  range. CurveRunOn (new) gives that face a curve over all of the range.
+- ContextIntByInt (sharp joins) enlarged the faces beside an opening at C1,
+  where patch 1200 asks for C2 across a tangential side, and that patch's
+  ContinuityAcrossTangentialSides knew such a side by a line only. Both take it
+  now for those faces, a spline at one U too (RunsAtOneU, new).
+- BRepOffset_Inter2d::ExtentEdge (sharp joins) ran an edge on over its first
+  face's range, which may end past the other's surface: the projection there
+  failed, and the extension was halved until the old curve came near, short of
+  the end plane. The range now ends where the first of the two surfaces does
+  (ParameterOfEnd, new), a curve that follows the edge over it is kept, and a
+  projected one gets the edge's own parameters (BRepOffset_Tool::AtParametersOf,
+  new), 1.3e-3 off before and 1.1e-6 then. Only where all of its points lie on
+  the edge, and it is nearer then: the offsets of a rounding and a twisted side
+  lie apart along theirs, by 2.5 past the face, and the 1 mm wall of 3984's cup
+  was lost with the parameters changed there. Other parameters leave a curve's
+  points where they are, and on a pot of spline faces Approx_SameParameter did
+  not end within 13 minutes on a curve with points off its edge.
+
+All other faces are extended as before. With the first and the third rule
+everywhere, a sharp offset of a plate under a loft in one surface (6614's) and
+one across a crease that fades out (mitcad#7333's) were lost.
+
+The two limits (mitcad#7724):
+- aLeastPart, a tenth, how far ContinuedLinearly runs a face on. A wall needs a
+  face as far past the end as its offset takes to reach the end's plane. On a
+  cone whose rulings lean by b from the plane's normal, the offset by t of an
+  end of radius r does so where the radius is still 1 - t sin2(b) / (r cos(b))
+  of r. The wall leaves an opening there while t < r cos(b), so that it is over
+  cos2(b), for every such wall; with straight sides in the outline, farther.
+  cos2(b) is a tenth at a lean of 71.6 degrees. Measured on lofts of a nearly
+  round outline to 0.15 of it, 8 to 3 high, sharp joins: a wall that needs 0.63
+  is lost with 0.9 for the tenth, one that needs 0.44 has edges 1.5e-3 wide with
+  0.5, and from 0.3 to 0.001 they are the same: a margin of 4. Walls that leave
+  a thinner opening need the face down to less than 0.44, and come out with one
+  value and not with the next, in no order: what they lose is not here. At 0 the
+  surface has no normal to offset it by.
+- aLiesOnCurve, twice the tolerance AtParametersOf is given, which is what the
+  edge's 3D curve may lie off the face it was made on, or 1e-7: as much again
+  for the projection on the other face. Measured on lofts from 0.3 to 30 times
+  the reported one: 0.94 of the tolerance for both, whatever the size; off the
+  edge, 2.2 times it on a slightly twisted loft with rounded edges and 36 times
+  on 3984's cup. The limit was 1e-5, for the curve with its new parameters. That
+  is how well these are approximated, 1.1e-5 on a loft ten times as large and
+  3.2e-5 on one thirty times: the curve was left as it was, and the wall had
+  edges 0.012 and 0.037 wide for 4e-5 and 1.6e-4.
+
+No exception handler is added. A loft open at one end only is not this
+patch's: up to a circle it gives no wall with it or without.
+
+The patch's test and its before/after proof:
+third_party/vcpkg-ports/docs/opencascade-patch-tests.md, section 7330.
+
+Upstream: new.
+
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+index 1976e2d1..177e7def 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter2d.cxx
+@@ -1655,6 +1655,35 @@ static double CurvesApart(const TopoDS_Edge& theE, const double theF, const doub
+   return aMax;
+ }
+ 
++//=======================================================================
++// function : ParameterOfEnd
++// purpose  : (mitcad#7330) The parameter on the edge's 3D curve <theC3d>,
++//            between <theF> and <theL>, of the point its curve <theC2d> on
++//            the surface <theS> has at <theEnd>, where that surface ends;
++//            infinite where the point does not lie on the edge within
++//            <theTol>.
++//=======================================================================
++static double ParameterOfEnd(const occ::handle<Geom2d_Curve>& theC2d,
++                             const double                     theEnd,
++                             const occ::handle<Geom_Surface>& theS,
++                             const occ::handle<Geom_Curve>&   theC3d,
++                             const double                     theF,
++                             const double                     theL,
++                             const double                     theTol)
++{
++  if (Precision::IsInfinite(theEnd))
++  {
++    return Precision::Infinite();
++  }
++  const gp_Pnt2d              aUV = theC2d->Value(theEnd);
++  GeomAPI_ProjectPointOnCurve aNearest(theS->Value(aUV.X(), aUV.Y()), theC3d, theF, theL);
++  if (aNearest.NbPoints() == 0 || aNearest.LowerDistance() > theTol)
++  {
++    return Precision::Infinite();
++  }
++  return aNearest.LowerDistanceParameter();
++}
++
+ //=======================================================================
+ // function : ShortOfRange
+ // purpose  : Whether theC, an open curve that is not periodic, ends before
+@@ -2452,6 +2481,45 @@ bool BRepOffset_Inter2d::ExtentEdge(const TopoDS_Edge& E, TopoDS_Edge& NE, const
+                   }
+                 }
+               }
++              // (mitcad#7330) A curve that lies on the edge all along the
++              // new range is kept: the enlarged surface runs on with the
++              // same parameters there (a ruled surface along its rulings).
++              if (!C3d.IsNull() && FirstParOnPC < LastParOnPC
++                  && theCurve->FirstParameter() <= FirstParOnPC + Precision::PConfusion()
++                  && theCurve->LastParameter() >= LastParOnPC - Precision::PConfusion()
++                  && PCurveFollowsCurve(theCurve,
++                                        theSurf,
++                                        C3d,
++                                        FirstParOnPC,
++                                        LastParOnPC,
++                                        std::max(max_deviation, Precision::Confusion())))
++              {
++                continue;
++              }
++              // (mitcad#7330) The two surfaces were enlarged by other lengths,
++              // at other rates along the edge: this one may end before the
++              // edge's new range does, and a projection past its end fails.
++              // The extension then stopped where the curve the edge had,
++              // straight on past its end, still came near the edge, and no
++              // longer reached the end of a loft open there. It ends where
++              // the first of the two surfaces does.
++              if (!C3d.IsNull() && FirstParOnPC < LastParOnPC)
++              {
++                const double anOnEdge =
++                  std::max(max_deviation, BRep_Tool::Tolerance(E)) + 10. * Precision::Confusion();
++                const double aCommonF =
++                  ParameterOfEnd(theCurve, FirstPar, theSurf, C3d, FirstParOnPC, LastParOnPC, anOnEdge);
++                const double aCommonL =
++                  ParameterOfEnd(theCurve, LastPar, theSurf, C3d, FirstParOnPC, LastParOnPC, anOnEdge);
++                if (!Precision::IsInfinite(aCommonF) && aCommonF <= anEf)
++                {
++                  FirstParOnPC = std::max(FirstParOnPC, aCommonF);
++                }
++                if (!Precision::IsInfinite(aCommonL) && aCommonL >= anEl)
++                {
++                  LastParOnPC = std::min(LastParOnPC, aCommonL);
++                }
++              }
+               if (!C3d.IsNull() && FirstParOnPC < LastParOnPC)
+               {
+                 occ::handle<Geom2d_Curve> ProjPCurve =
+@@ -2483,7 +2551,17 @@ bool BRepOffset_Inter2d::ExtentEdge(const TopoDS_Edge& E, TopoDS_Edge& NE, const
+                 }
+                 else
+                 {
+-                  CurveRep->PCurve(ProjPCurve);
++                  // (mitcad#7330) at the edge's own parameters: projected
++                  // on the offsets of a loft's rational faces it strayed
++                  // from the edge by up to 1.3 micrometres
++                  double anApart = 0.;
++                  CurveRep->PCurve(BRepOffset_Tool::AtParametersOf(C3d,
++                                                                   FirstParOnPC,
++                                                                   LastParOnPC,
++                                                                   theSurf,
++                                                                   ProjPCurve,
++                                                                   std::max(max_deviation, Precision::Confusion()),
++                                                                   anApart));
+                 }
+               }
+               else
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+index 0e8f226e..4e31e387 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.cxx
+@@ -65,6 +65,8 @@
+ #include <Standard_Failure.hxx>
+ #include <BRepTools.hxx>
+ #include <Geom2d_Curve.hxx>
++#include <Geom2d_BSplineCurve.hxx>
++#include <Geom2d_BezierCurve.hxx>
+ #include <Geom2d_Line.hxx>
+ #include <Geom2d_TrimmedCurve.hxx>
+ #include <Geom_BSplineSurface.hxx>
+@@ -472,6 +474,44 @@ static double LeastExtension(const TopoDS_Face&        theF,
+   return aLen;
+ }
+ 
++//=======================================================================
++// function : RunsAtOneU
++// purpose  : Whether a curve on a surface runs along an iso-line of U, and
++//            at which: a line, or (mitcad#7330) a B-spline or Bezier curve
++//            whose poles have one U (the side of a loft's face whose
++//            rational surface runs along it at another rate than the face
++//            beside it does).
++//=======================================================================
++static bool RunsAtOneU(const occ::handle<Geom2d_Curve>& theC, double& theU)
++{
++  const occ::handle<Geom2d_Line> aLine = occ::down_cast<Geom2d_Line>(theC);
++  if (!aLine.IsNull())
++  {
++    theU = aLine->Location().X();
++    return aLine->Direction().IsParallel(gp::DY2d(), Precision::Angular());
++  }
++  const occ::handle<Geom2d_BSplineCurve> aSpline = occ::down_cast<Geom2d_BSplineCurve>(theC);
++  const occ::handle<Geom2d_BezierCurve>  aBezier = occ::down_cast<Geom2d_BezierCurve>(theC);
++  if (aSpline.IsNull() && aBezier.IsNull())
++  {
++    return false;
++  }
++  const int aNb = aSpline.IsNull() ? aBezier->NbPoles() : aSpline->NbPoles();
++  for (int i = 1; i <= aNb; ++i)
++  {
++    const double aX = (aSpline.IsNull() ? aBezier->Pole(i) : aSpline->Pole(i)).X();
++    if (i == 1)
++    {
++      theU = aX;
++    }
++    else if (std::abs(aX - theU) > Precision::PConfusion())
++    {
++      return false;
++    }
++  }
++  return true;
++}
++
+ //=======================================================================
+ // function : ContinuityAcrossTangentialSides
+ // purpose  : The continuity to extend theF's B-spline or Bezier surface at
+@@ -483,13 +523,20 @@ static double LeastExtension(const TopoDS_Face&        theF,
+ //            offsets cut it end on that edge's offset, just at the crease,
+ //            and their approximations running across it came out up to
+ //            1e-3 mm off there (mitcad#1202). At C2 the offset is smooth
+-//            across the junction.
++//            across the junction. theRunOn (mitcad#7330): the face is ruled
++//            along such a side towards an opening it borders
++//            (theBesideOpening), and is to run on there as it is
++//            (BRepOffset_Tool::EnLargeFace); its side may be a spline along
++//            the iso-line too.
+ //=======================================================================
+ static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
+                                             const BRepOffset_Analyse& theAnalyse,
++                                            const bool                theBesideOpening,
+                                             int&                      theContUfirst,
+-                                            int&                      theContUlast)
++                                            int&                      theContUlast,
++                                            bool&                     theRunOn)
+ {
++  theRunOn      = false;
+   theContUfirst = 1;
+   theContUlast  = 1;
+   occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theF);
+@@ -502,6 +549,11 @@ static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
+   {
+     return;
+   }
++  const occ::handle<Geom_BSplineSurface> aSpline  = occ::down_cast<Geom_BSplineSurface>(aS);
++  const int                              aVDegree = aSpline.IsNull()
++                                                      ? occ::down_cast<Geom_BezierSurface>(aS)->VDegree()
++                                                      : aSpline->VDegree();
++  const bool isRuledToOpening = theBesideOpening && aVDegree == 1;
+   double aU1, aU2, aV1, aV2;
+   BRepTools::UVBounds(theF, aU1, aU2, aV1, aV2);
+   for (TopExp_Explorer anExp(theF, TopAbs_EDGE); anExp.More(); anExp.Next())
+@@ -522,12 +574,11 @@ static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
+     {
+       aC = occ::down_cast<Geom2d_TrimmedCurve>(aC)->BasisCurve();
+     }
+-    occ::handle<Geom2d_Line> aLine = occ::down_cast<Geom2d_Line>(aC);
+-    if (aLine.IsNull() || !aLine->Direction().IsParallel(gp::DY2d(), Precision::Angular()))
++    double aU = 0.;
++    if (!RunsAtOneU(aC, aU) || (!isRuledToOpening && aC->DynamicType() != STANDARD_TYPE(Geom2d_Line)))
+     {
+       continue;
+     }
+-    const double aU = aLine->Location().X();
+     if (std::abs(aU - aU1) <= Precision::PConfusion())
+     {
+       theContUfirst = 2;
+@@ -537,6 +588,7 @@ static void ContinuityAcrossTangentialSides(const TopoDS_Face&        theF,
+       theContUlast = 2;
+     }
+   }
++  theRunOn = isRuledToOpening && (theContUfirst == 2 || theContUlast == 2);
+ }
+ 
+ //=================================================================================================
+@@ -553,6 +605,34 @@ BRepOffset_Inter3d::BRepOffset_Inter3d(const occ::handle<BRepAlgo_AsDes>& AsDes,
+ 
+ //=================================================================================================
+ 
++void BRepOffset_Inter3d::SetOpenings(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theFaces)
++{
++  myOpeningEdges.Clear();
++  for (int i = 1; i <= theFaces.Extent(); ++i)
++  {
++    for (TopExp_Explorer anExp(theFaces(i), TopAbs_EDGE); anExp.More(); anExp.Next())
++    {
++      myOpeningEdges.Add(anExp.Current());
++    }
++  }
++}
++
++//=================================================================================================
++
++bool BRepOffset_Inter3d::BordersOpening(const TopoDS_Face& theFace) const
++{
++  for (TopExp_Explorer anExp(theFace, TopAbs_EDGE); anExp.More(); anExp.Next())
++  {
++    if (myOpeningEdges.Contains(anExp.Current()))
++    {
++      return true;
++    }
++  }
++  return false;
++}
++
++//=================================================================================================
++
+ static void ExtentEdge(const TopoDS_Face& /*F*/, const TopoDS_Edge& E, TopoDS_Edge& NE)
+ {
+   TopoDS_Shape aLocalShape = E.EmptyCopied();
+@@ -4166,8 +4246,9 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         bool enlargeU      = true;
+         bool enlargeVfirst = true, enlargeVlast = true;
+         BRepOffset_Tool::CheckBounds(F1, Analyse, enlargeU, enlargeVfirst, enlargeVlast);
+-        int aContUfirst, aContUlast;
+-        ContinuityAcrossTangentialSides(F1, Analyse, aContUfirst, aContUlast);
++        int  aContUfirst, aContUlast;
++        bool isRunOn;
++        ContinuityAcrossTangentialSides(F1, Analyse, BordersOpening(F1), aContUfirst, aContUlast, isRunOn);
+         BRepOffset_Tool::EnLargeFace(OF1,
+                                      NF1,
+                                      true,
+@@ -4182,7 +4263,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+                                      -1.,
+                                      aContUfirst,
+                                      aContUlast,
+-                                     LeastExtension(F1, OF1, Analyse));
++                                     LeastExtension(F1, OF1, Analyse),
++                                     isRunOn);
+         if (aTipTry)
+         {
+           aNew1 = true;
+@@ -4202,8 +4284,9 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+         bool enlargeU      = true;
+         bool enlargeVfirst = true, enlargeVlast = true;
+         BRepOffset_Tool::CheckBounds(F2, Analyse, enlargeU, enlargeVfirst, enlargeVlast);
+-        int aContUfirst, aContUlast;
+-        ContinuityAcrossTangentialSides(F2, Analyse, aContUfirst, aContUlast);
++        int  aContUfirst, aContUlast;
++        bool isRunOn;
++        ContinuityAcrossTangentialSides(F2, Analyse, BordersOpening(F2), aContUfirst, aContUlast, isRunOn);
+         BRepOffset_Tool::EnLargeFace(OF2,
+                                      NF2,
+                                      true,
+@@ -4218,7 +4301,8 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+                                      -1.,
+                                      aContUfirst,
+                                      aContUlast,
+-                                     LeastExtension(F2, OF2, Analyse));
++                                     LeastExtension(F2, OF2, Analyse),
++                                     isRunOn);
+         if (aTipTry)
+         {
+           aNew2 = true;
+@@ -5190,11 +5274,13 @@ void BRepOffset_Inter3d::ConnexIntByInt(
+             {
+               bool enlargeU = true, enlargeVfirst = true, enlargeVlast = true;
+               BRepOffset_Tool::CheckBounds(aFD, Analyse, enlargeU, enlargeVfirst, enlargeVlast);
+-              int aContUfirst, aContUlast;
+-              ContinuityAcrossTangentialSides(aFD, Analyse, aContUfirst, aContUlast);
++              int  aContUfirst, aContUlast;
++              bool isRunOn;
++              ContinuityAcrossTangentialSides(aFD, Analyse, BordersOpening(aFD), aContUfirst, aContUlast, isRunOn);
+               TopoDS_Face aNewFace;
+               BRepOffset_Tool::EnLargeFace(TopoDS::Face(aOF), aNewFace, true, true, enlargeU, enlargeVfirst,
+-                                           enlargeVlast, 1, -1., -1., -1., -1., aContUfirst, aContUlast);
++                                           enlargeVlast, 1, -1., -1., -1., -1., aContUfirst, aContUlast, 0.,
++                                           isRunOn);
+               MES.Bind(aOF, aNewFace);
+             }
+             const TopoDS_Face aNFD = TopoDS::Face(MES(aOF));
+@@ -5360,8 +5446,9 @@ void BRepOffset_Inter3d::ConnexIntAcrossVanished(
+         bool enlargeU      = true;
+         bool enlargeVfirst = true, enlargeVlast = true;
+         BRepOffset_Tool::CheckBounds(F[k], Analyse, enlargeU, enlargeVfirst, enlargeVlast);
+-        int aContUfirst, aContUlast;
+-        ContinuityAcrossTangentialSides(F[k], Analyse, aContUfirst, aContUlast);
++        int  aContUfirst, aContUlast;
++        bool isRunOn;
++        ContinuityAcrossTangentialSides(F[k], Analyse, BordersOpening(F[k]), aContUfirst, aContUlast, isRunOn);
+         BRepOffset_Tool::EnLargeFace(OF,
+                                      NF[k],
+                                      true,
+@@ -5375,7 +5462,9 @@ void BRepOffset_Inter3d::ConnexIntAcrossVanished(
+                                      -1.,
+                                      -1.,
+                                      aContUfirst,
+-                                     aContUlast);
++                                     aContUlast,
++                                     0.,
++                                     isRunOn);
+         MES.Bind(OF, NF[k]);
+       }
+       else
+@@ -6272,7 +6361,31 @@ void BRepOffset_Inter3d::ContextIntByInt(
+         }
+         if (!MES.IsBound(OF))
+         {
+-          BRepOffset_Tool::EnLargeFace(OF, NF, true, true);
++          // (mitcad#7330) A face ruled along a tangential side to the opening
++          // runs on as it is, at C2 across that side.
++          int  aContUfirst, aContUlast;
++          bool isRunOn;
++          ContinuityAcrossTangentialSides(F, Analyse, BordersOpening(F), aContUfirst, aContUlast, isRunOn);
++          if (!isRunOn)
++          {
++            aContUfirst = aContUlast = 1;
++          }
++          BRepOffset_Tool::EnLargeFace(OF,
++                                       NF,
++                                       true,
++                                       true,
++                                       true,
++                                       true,
++                                       true,
++                                       1,
++                                       -1.,
++                                       -1.,
++                                       -1.,
++                                       -1.,
++                                       aContUfirst,
++                                       aContUlast,
++                                       0.,
++                                       isRunOn);
+           MES.Bind(OF, NF);
+         }
+         else
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+index 2a5c1dd6..5939d4dd 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Inter3d.hxx
+@@ -176,6 +176,11 @@ public:
+     myTowardApart = theEdges;
+   }
+ 
++  //! Sets the faces taken away (mitcad#7330). A face with an edge on one of
++  //! them runs on past its end there, where it is smooth across a side, as
++  //! the same surface as the face beside it does.
++  Standard_EXPORT void SetOpenings(const NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>& theFaces);
++
+   //! Sets the caps met only tangentially that the offsets of faces past
+   //! their edges cross, with strips along their edges as caps too
+   //! (BRepOffset_MakeOffset, mitcad#4166): the edges of such caps, which the
+@@ -360,5 +365,10 @@ private:
+   // (CuspTipsByArc, mitcad#5510)
+   NCollection_DataMap<TopoDS_Shape, NCollection_List<TopoDS_Shape>, TopTools_ShapeMapHasher>
+     myGivenMeetings;
++  // The edges of the faces taken away (SetOpenings)
++  NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> myOpeningEdges;
++
++  //! Whether a face has an edge on a face taken away (SetOpenings).
++  bool BordersOpening(const TopoDS_Face& theFace) const;
+ };
+ #endif // _BRepOffset_Inter3d_HeaderFile
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+index b9103a17..482a6167 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_MakeOffset.cxx
+@@ -8090,6 +8090,8 @@ void BRepOffset_MakeOffset::BuildOffsetByInter(
+   BRepOffset_Inter3d Inter3(AsDes, Side, myTol);
+   // (the caps' edges toward faces put aside, mitcad#2968)
+   Inter3.SetEdgesTowardApart(myEdgesTowardApart);
++  // (the faces beside an opening run on past their end there, mitcad#7330)
++  Inter3.SetOpenings(myFaces);
+   // (mitcad#3880) The vertices where faces met only there, moved apart by
+   // their own offsets, got an edge between them.
+   NCollection_Map<TopoDS_Shape, TopTools_ShapeMapHasher> aStepVertices;
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+index b8238efe..8ca65b7f 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.cxx
+@@ -35,7 +35,9 @@
+ #include <BRepLib_MakeFace.hxx>
+ #include <BRepLib_MakeVertex.hxx>
+ #include <BRepLib_ValidateEdge.hxx>
++#include <BRep_CurveRepresentation.hxx>
+ #include <Adaptor3d_CurveOnSurface.hxx>
++#include <Approx_SameParameter.hxx>
+ #include <BRepOffset_Analyse.hxx>
+ #include <BRepOffset_Interval.hxx>
+ #include <ChFi3d.hxx>
+@@ -10044,6 +10046,152 @@ static void MakeFace(const occ::handle<Geom_Surface>& S,
+   }
+ }
+ 
++//=======================================================================
++// function : ContinuedLinearly
++// purpose  : (mitcad#7330) A B-spline or Bezier surface of degree 1 in the
++//            direction it is to be enlarged in (a ruled loft's faces along
++//            their rulings) continued there as it is: its last span runs on,
++//            the same polynomials over a longer range, so that every ruling
++//            runs on at its own rate and by theLength at least.
++//            GeomLib::ExtendSurfByLength moves each pole of the end by
++//            theLength instead, at a rate of its own on each face. Past the
++//            end, two faces that go on smoothly in each other along a ruling
++//            were then no longer tangent there, nor at one place at one
++//            parameter, and their offsets came apart. Where two rulings
++//            would cross, toward an apex past the end, or a weight would
++//            vanish, the span runs on only up to a margin from that: a tenth
++//            of what the poles' distances and the weights are at the end.
++//            Returns the length still to go, theLength where nothing is done.
++//=======================================================================
++static double ContinuedLinearly(occ::handle<Geom_BoundedSurface>& theS,
++                              const double                      theLength,
++                              const bool                        theInU,
++                              const bool                        theAfter)
++{
++  occ::handle<Geom_BSplineSurface>        aBS     = occ::down_cast<Geom_BSplineSurface>(theS);
++  const occ::handle<Geom_BezierSurface>   aBezier = occ::down_cast<Geom_BezierSurface>(theS);
++  if (!aBezier.IsNull() && (theInU ? aBezier->UDegree() : aBezier->VDegree()) == 1)
++  {
++    const occ::handle<Geom_Surface>& aSurface = theS; // (to resolve the ambiguity)
++    aBS = GeomConvert::SurfaceToBSplineSurface(aSurface);
++  }
++  if (aBS.IsNull() || (theInU ? aBS->UDegree() : aBS->VDegree()) != 1
++      || (theInU ? aBS->IsUPeriodic() : aBS->IsVPeriodic()))
++  {
++    return theLength;
++  }
++  const int aNbAlong  = theInU ? aBS->NbUPoles() : aBS->NbVPoles();
++  const int aNbAcross = theInU ? aBS->NbVPoles() : aBS->NbUPoles();
++  if ((theInU ? aBS->NbUKnots() : aBS->NbVKnots()) != aNbAlong)
++  {
++    return theLength;
++  }
++  const int    anEnd   = theAfter ? aNbAlong : 1;
++  const int    aBefore = theAfter ? aNbAlong - 1 : 2;
++  const double aKnot   = theInU ? aBS->UKnot(anEnd) : aBS->VKnot(anEnd);
++  const double aSpan   = std::abs(aKnot - (theInU ? aBS->UKnot(aBefore) : aBS->VKnot(aBefore)));
++
++  const auto aPole = [&](const int theAlong, const int theAcross) {
++    return (theInU ? aBS->Pole(theAlong, theAcross) : aBS->Pole(theAcross, theAlong)).XYZ();
++  };
++  const auto aWeight = [&](const int theAlong, const int theAcross) {
++    return theInU ? aBS->Weight(theAlong, theAcross) : aBS->Weight(theAcross, theAlong);
++  };
++
++  // The slowest ruling gets the length asked for.
++  double aSlowest = RealLast();
++  for (int i = 1; i <= aNbAcross; ++i)
++  {
++    const double aSpeed = (aPole(anEnd, i) - aPole(aBefore, i)).Modulus() * aWeight(aBefore, i)
++                          / (aWeight(anEnd, i) * aSpan);
++    aSlowest = std::min(aSlowest, aSpeed);
++  }
++  if (aSlowest * aSpan <= Precision::Confusion())
++  {
++    return theLength;
++  }
++  // How far a wall needs a face past an end: where its offset has reached the
++  // end's plane, the distances are still the square of the cosine of the
++  // rulings' lean from the plane's normal, or more, as long as the wall leaves
++  // an opening at the end (a cone; with straight sides in the outline, more).
++  // That is a tenth at a lean of 71.6 degrees; the walls of flat lofts that came
++  // out whatever this value is needed 0.44 and more. At 0 the surface has no
++  // normal.
++  constexpr double           aLeastPart = 0.1;
++  NCollection_Array1<gp_XYZ> aPoles(1, aNbAcross);
++  NCollection_Array1<double> aWeights(1, aNbAcross);
++  // The end's poles and weights with the span longer by <theRate> of itself;
++  // whether they keep the margin.
++  const auto isRunOn = [&](const double theRate) {
++    for (int i = 1; i <= aNbAcross; ++i)
++    {
++      const double aW1 = aWeight(anEnd, i);
++      const double aW0 = aWeight(aBefore, i);
++      aWeights(i)      = aW1 + theRate * (aW1 - aW0);
++      if (aWeights(i) < aLeastPart * aW1)
++      {
++        return false;
++      }
++      const gp_XYZ aH1 = aPole(anEnd, i) * aW1;
++      const gp_XYZ aH0 = aPole(aBefore, i) * aW0;
++      aPoles(i)        = (aH1 + (aH1 - aH0) * theRate) / aWeights(i);
++      if (i > 1)
++      {
++        const gp_XYZ aWas = aPole(anEnd, i) - aPole(anEnd, i - 1);
++        const gp_XYZ aIs  = aPoles(i) - aPoles(i - 1);
++        if (aWas.Modulus() > Precision::Confusion() && aIs.Dot(aWas) < aLeastPart * aWas.SquareModulus())
++        {
++          return false;
++        }
++      }
++    }
++    return true;
++  };
++  double aRate = theLength / (aSlowest * aSpan);
++  if (!isRunOn(aRate))
++  {
++    double aKept = 0.;
++    for (int i = 0; i < 40; ++i)
++    {
++      const double aMiddle              = 0.5 * (aKept + aRate);
++      (isRunOn(aMiddle) ? aKept : aRate) = aMiddle;
++    }
++    aRate = aKept;
++    if (!isRunOn(aRate) || aRate * aSlowest * aSpan <= Precision::Confusion())
++    {
++      return theLength;
++    }
++  }
++  const double aStep = aRate * aSpan;
++
++  const occ::handle<Geom_BSplineSurface> aNew = occ::down_cast<Geom_BSplineSurface>(aBS->Copy());
++  const bool                             aRational = aBS->IsURational() || aBS->IsVRational();
++  for (int i = 1; i <= aNbAcross; ++i)
++  {
++    const int aU = theInU ? anEnd : i;
++    const int aV = theInU ? i : anEnd;
++    if (aRational)
++    {
++      aNew->SetPole(aU, aV, gp_Pnt(aPoles(i)), aWeights(i));
++    }
++    else
++    {
++      aNew->SetPole(aU, aV, gp_Pnt(aPoles(i)));
++    }
++  }
++  const double aNewKnot = theAfter ? aKnot + aStep : aKnot - aStep;
++  if (theInU)
++  {
++    aNew->SetUKnot(anEnd, aNewKnot);
++  }
++  else
++  {
++    aNew->SetVKnot(anEnd, aNewKnot);
++  }
++  theS = aNew;
++  return std::max(0., theLength - aStep * aSlowest);
++}
++
+ //=================================================================================================
+ 
+ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+@@ -10067,7 +10215,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                             const double               theLenAfterVlast,
+                             const int                  theContinuityUfirst = 1,
+                             const int                  theContinuityUlast  = 1,
+-                            const double               theLeastLength      = 0.)
++                            const double               theLeastLength      = 0.,
++                            const bool                 theRunOn            = false)
+ {
+   const double TolApex = 1.e-5;
+ 
+@@ -10097,7 +10246,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                     theLenAfterVlast,
+                     theContinuityUfirst,
+                     theContinuityUlast,
+-                    theLeastLength);
++                    theLeastLength,
++                    theRunOn);
+     if (!theGlobalEnlargeVfirst)
+     {
+       V1 = vf1;
+@@ -10141,7 +10291,8 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+                                     theLenAfterVlast,
+                                     theContinuityUfirst,
+                                     theContinuityUlast,
+-                                    theLeastLength);
++                                    theLeastLength,
++                                    theRunOn);
+     occ::down_cast<Geom_OffsetSurface>(S)->SetBasisSurface(Surf);
+   }
+   else if (S->DynamicType() == STANDARD_TYPE(Geom_SurfaceOfLinearExtrusion)
+@@ -10324,22 +10475,38 @@ static bool EnlargeGeometry(occ::handle<Geom_Surface>& S,
+     {
+       if (enlargeUfirst && uf1 - u1 < duf && du_first != 0.)
+       {
+-        GeomLib::ExtendSurfByLength(aSurf, du_first, theContinuityUfirst, true, false);
++        const double aRest = theRunOn ? ContinuedLinearly(aSurf, du_first, true, false) : du_first;
++        if (aRest > Precision::Confusion())
++        {
++          GeomLib::ExtendSurfByLength(aSurf, aRest, theContinuityUfirst, true, false);
++        }
+       }
+       if (enlargeUlast && u2 - uf2 < duf && du_last != 0.)
+       {
+-        GeomLib::ExtendSurfByLength(aSurf, du_last, theContinuityUlast, true, true);
++        const double aRest = theRunOn ? ContinuedLinearly(aSurf, du_last, true, true) : du_last;
++        if (aRest > Precision::Confusion())
++        {
++          GeomLib::ExtendSurfByLength(aSurf, aRest, theContinuityUlast, true, true);
++        }
+       }
+     }
+     if (enlargeV)
+     {
+       if (enlargeVfirst && vf1 - v1 < dvf && dv_first != 0.)
+       {
+-        GeomLib::ExtendSurfByLength(aSurf, dv_first, 1, false, false);
++        const double aRest = theRunOn ? ContinuedLinearly(aSurf, dv_first, false, false) : dv_first;
++        if (aRest > Precision::Confusion())
++        {
++          GeomLib::ExtendSurfByLength(aSurf, aRest, 1, false, false);
++        }
+       }
+       if (enlargeVlast && v2 - vf2 < dvf && dv_last != 0.)
+       {
+-        GeomLib::ExtendSurfByLength(aSurf, dv_last, 1, false, true);
++        const double aRest = theRunOn ? ContinuedLinearly(aSurf, dv_last, false, true) : dv_last;
++        if (aRest > Precision::Confusion())
++        {
++          GeomLib::ExtendSurfByLength(aSurf, aRest, 1, false, true);
++        }
+       }
+     }
+     S = aSurf;
+@@ -10745,7 +10912,8 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+                                   const double       theLenAfterVlast,
+                                   const int          theContinuityUfirst,
+                                   const int          theContinuityUlast,
+-                                  const double       theLeastLength)
++                                  const double       theLeastLength,
++                                  const bool         theRunOn)
+ {
+   //---------------------------
+   // extension de la geometrie.
+@@ -10813,7 +10981,8 @@ bool BRepOffset_Tool::EnLargeFace(const TopoDS_Face& F,
+                                     theLenAfterVlast,
+                                     theContinuityUfirst,
+                                     theContinuityUlast,
+-                                    theLeastLength);
++                                    theLeastLength,
++                                    theRunOn);
+   }
+   else
+   {
+@@ -11540,6 +11709,222 @@ static void PieceOverEdgeAtClosure(const TopoDS_Edge& theE,
+   theU2 = aU2;
+ }
+ 
++//=======================================================================
++// function : ApartAlong
++// purpose  : (mitcad#7330) How far a curve on a surface lies from a 3D curve
++//            at the same parameters, 33 of them from theF to theL; infinite
++//            where the curve does not run over all of that range.
++//=======================================================================
++static double ApartAlong(const occ::handle<Geom_Curve>&   theC3d,
++                         const double                     theF,
++                         const double                     theL,
++                         const occ::handle<Geom_Surface>& theS,
++                         const occ::handle<Geom2d_Curve>& theC2d)
++{
++  if (!theC2d->IsPeriodic()
++      && (theC2d->FirstParameter() > theF + Precision::PConfusion()
++          || theC2d->LastParameter() < theL - Precision::PConfusion()))
++  {
++    return Precision::Infinite();
++  }
++  double aMax = 0.;
++  for (int i = 0; i <= 32; ++i)
++  {
++    const double   aT  = theF + (theL - theF) * i / 32.;
++    const gp_Pnt2d aUV = theC2d->Value(aT);
++    aMax = std::max(aMax, theS->Value(aUV.X(), aUV.Y()).Distance(theC3d->Value(aT)));
++  }
++  return aMax;
++}
++
++//=================================================================================================
++
++occ::handle<Geom2d_Curve> BRepOffset_Tool::AtParametersOf(const occ::handle<Geom_Curve>&   theC3d,
++                                                          const double                     theF,
++                                                          const double                     theL,
++                                                          const occ::handle<Geom_Surface>& theS,
++                                                          const occ::handle<Geom2d_Curve>& theC2d,
++                                                          const double                     theTol,
++                                                          double&                          theApart)
++{
++  theApart = ApartAlong(theC3d, theF, theL, theS, theC2d);
++  if (theApart <= theTol || Precision::IsInfinite(theApart))
++  {
++    return theC2d;
++  }
++  // Other parameters leave a curve's points where they are: they were at fault
++  // only where all of these lie on theC3d. That is within twice theTol: theC3d
++  // may lie that far from the face it was made on, and the projection on the
++  // other face adds no more (0.94 of it at most on lofts of all sizes, both
++  // together). Where the faces' offsets lie apart along theC3d (a rounding's
++  // and a twisted side's), a point is farther off and no parameters help;
++  // Approx_SameParameter does not see that, and on the offsets of spline faces
++  // it did not end within minutes. How near the curve lies with the new
++  // parameters says nothing of this: their approximation is less exact the
++  // larger the body is.
++  const double aLiesOnCurve = 2. * theTol;
++  for (int i = 0; i <= 32; ++i)
++  {
++    const gp_Pnt2d              aUV = theC2d->Value(theF + (theL - theF) * i / 32.);
++    const gp_Pnt                aP  = theS->Value(aUV.X(), aUV.Y());
++    GeomAPI_ProjectPointOnCurve aNearest(aP, theC3d, theF, theL);
++    double                      aD = std::min(aP.Distance(theC3d->Value(theF)), aP.Distance(theC3d->Value(theL)));
++    if (aNearest.NbPoints() > 0)
++    {
++      aD = std::min(aD, aNearest.LowerDistance());
++    }
++    if (aD > aLiesOnCurve)
++    {
++      return theC2d;
++    }
++  }
++  const occ::handle<Adaptor3d_Curve>   aC3d = new GeomAdaptor_Curve(theC3d, theF, theL);
++  const occ::handle<Adaptor2d_Curve2d> aC2d = new Geom2dAdaptor_Curve(theC2d, theF, theL);
++  const occ::handle<Adaptor3d_Surface> aS   = new GeomAdaptor_Surface(theS);
++  const Approx_SameParameter           aSame(aC3d, aC2d, aS, theTol);
++  if (!aSame.IsDone() || aSame.Curve2d().IsNull())
++  {
++    return theC2d;
++  }
++  const double anApart = ApartAlong(theC3d, theF, theL, theS, aSame.Curve2d());
++  if (anApart >= theApart)
++  {
++    return theC2d;
++  }
++  theApart = anApart;
++  return aSame.Curve2d();
++}
++
++//=======================================================================
++// function : CurveRunOn
++// purpose  : (mitcad#7330) An edge between two faces extended to a cap is
++//            run on past its end on the first of them (ExtentEdge) and then
++//            taken for the other one, whose curve theC2 of the edge as it
++//            was ends where the edge did. The curve on that face over the
++//            range theF..theL of the edge run on, theExtended: theC2 as it
++//            is where it lies on theExtended all along; run on straight
++//            where it is straight and lies on theExtended so; or else the
++//            projection of theExtended on the face. theC2 where none of them
++//            lies nearer to theExtended than it does.
++//=======================================================================
++static occ::handle<Geom2d_Curve> CurveRunOn(const TopoDS_Edge&               theExtended,
++                                            const TopoDS_Face&               theFace,
++                                            const occ::handle<Geom2d_Curve>& theC2,
++                                            const double                     theF,
++                                            const double                     theL)
++{
++  const occ::handle<BRep_TEdge> aTE = occ::down_cast<BRep_TEdge>(theExtended.TShape());
++  occ::handle<Geom2d_Curve>     aOther;
++  occ::handle<Geom_Surface>     aOtherS;
++  for (NCollection_List<occ::handle<BRep_CurveRepresentation>>::Iterator aIt(aTE->Curves()); aIt.More(); aIt.Next())
++  {
++    const occ::handle<BRep_CurveRepresentation>& aRep = aIt.Value();
++    if (aRep->IsCurveOnSurface() && !aRep->IsCurveOnClosedSurface())
++    {
++      aOther  = aRep->PCurve();
++      aOtherS = occ::down_cast<Geom_Surface>(
++        aRep->Surface()->Transformed((theExtended.Location() * aRep->Location()).Transformation()));
++      break;
++    }
++  }
++  if (aOther.IsNull() || !(theF < theL))
++  {
++    return theC2;
++  }
++  const occ::handle<Geom_Surface> aS = BRep_Tool::Surface(theFace);
++  // How far a curve on the face lies from the edge, at 33 parameters.
++  const auto aApart = [&](const occ::handle<Geom2d_Curve>& theC) {
++    if (!theC->IsPeriodic()
++        && (theC->FirstParameter() > theF + Precision::PConfusion()
++            || theC->LastParameter() < theL - Precision::PConfusion()))
++    {
++      return RealLast();
++    }
++    double aMax = 0.;
++    for (int i = 0; i <= 32; ++i)
++    {
++      const double   aT   = theF + (theL - theF) * i / 32.;
++      const gp_Pnt2d aUV  = theC->Value(aT);
++      const gp_Pnt2d aUV0 = aOther->Value(aT);
++      aMax = std::max(aMax, aS->Value(aUV.X(), aUV.Y()).Distance(aOtherS->Value(aUV0.X(), aUV0.Y())));
++    }
++    return aMax;
++  };
++  const double aTol = std::max(BRep_Tool::Tolerance(theExtended), Precision::Confusion());
++
++  occ::handle<Geom2d_Curve> aBest  = theC2;
++  double                    aLeast = aApart(theC2);
++  if (aLeast <= aTol)
++  {
++    return aBest;
++  }
++  // straight: of degree 1 in one span, or a stretch of a line
++  occ::handle<Geom2d_Curve> aBasis = theC2;
++  if (const occ::handle<Geom2d_TrimmedCurve> aTrimmed = occ::down_cast<Geom2d_TrimmedCurve>(aBasis); !aTrimmed.IsNull())
++  {
++    aBasis = aTrimmed->BasisCurve();
++  }
++  const occ::handle<Geom2d_BSplineCurve> aSpline = occ::down_cast<Geom2d_BSplineCurve>(aBasis);
++  const occ::handle<Geom2d_BezierCurve>  aBezier = occ::down_cast<Geom2d_BezierCurve>(aBasis);
++  occ::handle<Geom2d_Curve>              aStraight;
++  if (aBasis->IsKind(STANDARD_TYPE(Geom2d_Line)))
++  {
++    aStraight = aBasis;
++  }
++  if ((!aSpline.IsNull() && aSpline->NbPoles() == 2) || (!aBezier.IsNull() && aBezier->NbPoles() == 2))
++  {
++    const double   aP0 = aBasis->FirstParameter();
++    const double   aP1 = aBasis->LastParameter();
++    const gp_Pnt2d aQ0 = aBasis->Value(aP0);
++    const gp_Vec2d aV  = gp_Vec2d(aQ0, aBasis->Value(aP1)) / (aP1 - aP0);
++    if (aV.Magnitude() > gp::Resolution())
++    {
++      const double               aLo = std::min(theF, aP0);
++      const double               aHi = std::max(theL, aP1);
++      NCollection_Array1<gp_Pnt2d> aPoles(1, 2);
++      aPoles(1) = aQ0.Translated(aV * (aLo - aP0));
++      aPoles(2) = aQ0.Translated(aV * (aHi - aP0));
++      NCollection_Array1<double> aKnots(1, 2);
++      aKnots(1) = aLo;
++      aKnots(2) = aHi;
++      NCollection_Array1<int> aMults(1, 2);
++      aMults.Init(2);
++      aStraight = new Geom2d_BSplineCurve(aPoles, aKnots, aMults, 1);
++    }
++  }
++  if (!aStraight.IsNull())
++  {
++    const double aGap = aApart(aStraight);
++    if (aGap < aLeast)
++    {
++      aBest  = aStraight;
++      aLeast = aGap;
++    }
++    if (aLeast <= aTol)
++    {
++      return aBest;
++    }
++  }
++  Adaptor3d_CurveOnSurface aCons(new Geom2dAdaptor_Curve(aOther, theF, theL), new GeomAdaptor_Surface(aOtherS));
++  occ::handle<Geom_Curve>  aC3d;
++  double                   aMaxDev = 0., anAverage = 0.;
++  GeomLib::BuildCurve3d(Precision::Confusion(), aCons, theF, theL, aC3d, aMaxDev, anAverage);
++  if (!aC3d.IsNull())
++  {
++    occ::handle<Geom2d_Curve> aProjected = GeomProjLib::Curve2d(aC3d, theF, theL, aS);
++    if (!aProjected.IsNull())
++    {
++      double aGap = 0.;
++      aProjected  = BRepOffset_Tool::AtParametersOf(aC3d, theF, theL, aS, aProjected, aTol, aGap);
++      if (aGap < aLeast)
++      {
++        aBest = aProjected;
++      }
++    }
++  }
++  return aBest;
++}
++
+ //=================================================================================================
+ 
+ void BRepOffset_Tool::ExtentFace(
+@@ -11569,7 +11954,23 @@ void BRepOffset_Tool::ExtentFace(
+   //}
+ 
+   bool SurfaceChange;
+-  SurfaceChange = EnLargeFace(F, EF, true);
++  // (mitcad#7330) ruled faces run on as they are to the opening
++  SurfaceChange = EnLargeFace(F,
++                              EF,
++                              true,
++                              false,
++                              true,
++                              true,
++                              true,
++                              1,
++                              -1.,
++                              -1.,
++                              -1.,
++                              -1.,
++                              1,
++                              1,
++                              0.,
++                              true);
+ 
+   TopoDS_Shape aLocalShape = EF.EmptyCopied();
+   NF                       = TopoDS::Face(aLocalShape);
+@@ -11594,6 +11995,7 @@ void BRepOffset_Tool::ExtentFace(
+       occ::handle<Geom2d_Curve> C2 = BRep_Tool::CurveOnSurface(CE, Fforward, f, l);
+       if (!C2.IsNull())
+       {
++        const double aOwnF = f, aOwnL = l;
+         if (ConstShapes.IsBound(CE))
+         {
+           Ecs = TopoDS::Edge(ConstShapes(CE));
+@@ -11617,7 +12019,14 @@ void BRepOffset_Tool::ExtentFace(
+           B.UpdateEdge(CE, C2, EF, BRep_Tool::Tolerance(CE));
+           if (!Ecs.IsNull())
+           {
+-            B.UpdateEdge(Ecs, C2, EF, BRep_Tool::Tolerance(CE));
++            // (mitcad#7330) made longer with the face beside: C2 ends where
++            // the edge did
++            occ::handle<Geom2d_Curve> aC2 = C2;
++            if (f < aOwnF - Precision::PConfusion() || l > aOwnL + Precision::PConfusion())
++            {
++              aC2 = CurveRunOn(Ecs, EF, C2, f, l);
++            }
++            B.UpdateEdge(Ecs, aC2, EF, BRep_Tool::Tolerance(CE));
+           }
+         }
+         B.Range(CE, f, l);
+diff --git a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+index 0be8207e..f81ef588 100644
+--- a/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
++++ b/src/ModelingAlgorithms/TKOffset/BRepOffset/BRepOffset_Tool.hxx
+@@ -39,6 +39,8 @@ class TopoDS_Shape;
+ class BRepAlgo_AsDes;
+ class BRepAlgo_Image;
+ class Geom_Curve;
++class Geom_Surface;
++class Geom2d_Curve;
+ class gp_Pnt;
+ 
+ class BRepOffset_Tool
+@@ -121,6 +123,19 @@ public:
+                                         const TopAbs_State              Side,
+                                         const gp_Pnt*                   theFrom = nullptr);
+ 
++  //! (mitcad#7330) <theC2d>, a curve on <theS> along <theC3d> from <theF>
++  //! to <theL>, as it is where it lies within <theTol> of it at the same
++  //! parameters, else with the parameters of <theC3d> where all of its points
++  //! lie within twice <theTol> of it and it is nearer then. <theApart> is how
++  //! far the curve returned lies from <theC3d> at the same parameters.
++  Standard_EXPORT static occ::handle<Geom2d_Curve> AtParametersOf(const occ::handle<Geom_Curve>&   theC3d,
++                                                                  const double                     theF,
++                                                                  const double                     theL,
++                                                                  const occ::handle<Geom_Surface>& theS,
++                                                                  const occ::handle<Geom2d_Curve>& theC2d,
++                                                                  const double                     theTol,
++                                                                  double&                          theApart);
++
+   //! (mitcad#4311) Where the curves cross more than once and <theNear>
+   //! is given, the crossing nearest to it is kept.
+   Standard_EXPORT static void Inter2d(const TopoDS_Face&              F,
+@@ -162,6 +177,8 @@ public:
+   //! B-spline or Bezier surface is extended before its first and after its last U.
+   //! <theLeastLength>: the least length a B-spline or Bezier surface is extended by where its
+   //! default enlargement is used (mitcad#3879).
++  //! <theRunOn>: a B-spline or Bezier surface of degree 1 in the direction it is extended in is
++  //! continued there as the same polynomials, as far as its rulings stay apart (mitcad#7330).
+   Standard_EXPORT static bool EnLargeFace(const TopoDS_Face& F,
+                                           TopoDS_Face&       NF,
+                                           const bool         ChangeGeom,
+@@ -176,7 +193,8 @@ public:
+                                           const double       theLenAfterVlast   = -1.,
+                                           const int          theContinuityUfirst = 1,
+                                           const int          theContinuityUlast  = 1,
+-                                          const double       theLeastLength      = 0.);
++                                          const double       theLeastLength      = 0.,
++                                          const bool         theRunOn            = false);
+ 
+   Standard_EXPORT static void ExtentFace(
+     const TopoDS_Face&                                                        F,

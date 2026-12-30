@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: MIT
-//! Tests of the user coordinate systems (mitcad#4902): a UCS's own
-//! coordinates, each place's current UCS with Previous, the named ones read
-//! from a DXF `UCS` table and the header's `$UCS…` variables and given
-//! back, the UCS each entity kind gives, and the command `ucs` by origin,
-//! by two points, by an entity, to the view, Previous, World, Rotate and
-//! the named ones, typed coordinates in the UCS and in the world's, ortho
-//! in a turned UCS, a viewport's own UCS and the icon's setting.
+//! Tests of the user coordinate systems (mitcad#4902): each place's
+//! current UCS with Previous, the named ones read from a DXF `UCS` table
+//! and the header's `$UCS…` variables and given back, the UCS each entity
+//! kind gives, and the command `ucs` by an entity, to the view, Previous,
+//! World, Rotate and the named ones. By origin and two points, typed
+//! coordinates, ortho and a viewport's own UCS are tested in
+//! `drafting_ucs_4902_tests.rs` of the api tests.
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI};
 
@@ -16,7 +16,6 @@ use crate::command::{CommandLine, Input, Registry};
 use crate::entity::{Arc, Circle, Common, InfiniteLine, Line, Point, Polyline, Vertex};
 use crate::header::Header;
 use crate::kinds::Solid;
-use crate::snap::{Guide, SnapAsk, SnapSettings, snap};
 
 fn near(a: P2, b: P2) -> bool {
     dist(a, b) < 1e-9
@@ -32,24 +31,6 @@ fn g(code: i32, value: &str) -> RawGroup {
 
 fn entity(kind: EntityKind) -> Entity {
     Entity::new(Handle(0x99), Common::on(Handle(0x10)), kind)
-}
-
-#[test]
-fn a_ucs_reads_points_both_ways() {
-    let ucs = Ucs::new([10.0, 5.0], 3.0 * FRAC_PI_2);
-    assert!(near_angle(ucs.angle, -FRAC_PI_2));
-    let p = [3.0, -7.0];
-    assert!(near(ucs.point_from_world(ucs.point_to_world(p)), p));
-    assert!(near(ucs.point_to_world([1.0, 0.0]), [10.0, 4.0]));
-    assert!(near(ucs.x_axis(), [0.0, -1.0]));
-    assert!(near(ucs.y_axis(), [1.0, 0.0]));
-    let two = Ucs::through([1.0, 1.0], [2.0, 2.0]).unwrap();
-    assert!(near_angle(two.angle, FRAC_PI_4));
-    assert!(Ucs::through([1.0, 1.0], [1.0, 1.0]).is_none());
-    assert!(Ucs::WORLD.is_world() && Ucs::new([0.0, 0.0], 2.0 * PI).is_world());
-    assert!(!two.is_world());
-    assert!(near_angle(two.turned(FRAC_PI_4).angle, FRAC_PI_2));
-    assert!(near(two.moved_to([4.0, 4.0]).origin, [4.0, 4.0]));
 }
 
 #[test]
@@ -436,80 +417,4 @@ fn ucs_by_entity_view_previous_world_rotate_and_names() {
     give(&mut line, &mut fresh, &model, text("ucs"));
     let message = give(&mut line, &mut fresh, &model, text("p")).unwrap();
     assert!(message.contains("no earlier UCS"));
-}
-
-#[test]
-fn ortho_and_polar_follow_a_turned_ucs() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    type_all(&mut line, &mut d, &model, &["ucs", "5,5", "@10<30"]);
-    let ucs = d.ucs(&UcsPlace::Model);
-    assert!(near_angle(ucs.angle, 30f64.to_radians()));
-    let settings = SnapSettings {
-        object_snaps: false,
-        tracking: false,
-        ortho: true,
-        ..SnapSettings::default()
-    };
-    let ask = SnapAsk {
-        cursor: [10.0, 3.0],
-        aperture: 0.5,
-        base: Some([0.0, 0.0]),
-        only: None,
-        acquired: &[],
-        ucs,
-        settings: &settings,
-    };
-    let r = snap(&d.model, &ask);
-    assert_eq!(r.guide, Some(Guide::Ortho));
-    let x = ucs.x_axis();
-    let along = 10.0 * x[0] + 3.0 * x[1];
-    assert!(near(r.point, [along * x[0], along * x[1]]), "{r:?}");
-}
-
-#[test]
-fn a_viewport_and_a_paper_space_have_their_own_ucs() {
-    let mut d = Drafting::new();
-    d.papers
-        .insert("P1".to_string(), crate::store::Store::new());
-    let model = SpaceId::Model;
-    let paper = SpaceId::Paper("P1".to_string());
-    let mut line = CommandLine::new(Registry::standard());
-    line.set_viewport(Some(3));
-    type_all(&mut line, &mut d, &model, &["ucs", "10,0", ""]);
-    assert!(near(d.ucs(&UcsPlace::Viewport(3)).origin, [10.0, 0.0]));
-    assert!(d.ucs(&UcsPlace::Model).is_world());
-    // A line typed in the viewport is drawn in the model space, in its UCS.
-    type_all(&mut line, &mut d, &model, &["line", "0,0", "1,0", ""]);
-    assert_eq!(last_line(&d), ([10.0, 0.0], [11.0, 0.0]));
-    // A paper space has no viewport: its own UCS.
-    type_all(&mut line, &mut d, &paper, &["ucs", "0,20", ""]);
-    assert!(near(
-        d.ucs(&UcsPlace::Paper("P1".to_string())).origin,
-        [0.0, 20.0]
-    ));
-    line.set_viewport(None);
-    assert!(d.ucs(&UcsPlace::Model).is_world());
-}
-
-#[test]
-fn the_ucs_icon_is_shown_or_not_at_the_origin_or_in_the_corner() {
-    let mut d = Drafting::new();
-    let model = SpaceId::Model;
-    let mut line = CommandLine::new(Registry::standard());
-    assert_eq!(d.header.ucs.icon, UcsIcon::default());
-    type_all(&mut line, &mut d, &model, &["ucsicon", "off"]);
-    assert!(!d.header.ucs.icon.shown);
-    type_all(&mut line, &mut d, &model, &["ucs_icon", "corner"]);
-    assert!(!d.header.ucs.icon.at_origin);
-    // Transparent: during a line, which goes on.
-    type_all(
-        &mut line,
-        &mut d,
-        &model,
-        &["line", "0,0", "'ucs_icon", "on", "5,0", ""],
-    );
-    assert!(d.header.ucs.icon.shown);
-    assert_eq!(last_line(&d), ([0.0, 0.0], [5.0, 0.0]));
 }

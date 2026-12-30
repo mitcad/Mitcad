@@ -15,7 +15,7 @@ here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 CLI=${UI_CLI:-$(dirname "$UI_APP")/../tools/cli/mitcad-cli}
 ROOT=$(cd "$here/.." && pwd)
 mkdir -p "$ROOT/build"
-WORK=$(mktemp -d "$ROOT/build/ui-processes-by-printer.XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-$ROOT/build}/ui-processes-by-printer.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf "$WORK"' EXIT
 "$CLI" run "$here/ui-scripts/processes-by-printer.json" --save "$WORK/processes.mitcad" > "$WORK/setup.log" 2>&1 || {
   cat "$WORK/setup.log" >&2

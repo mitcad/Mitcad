@@ -279,8 +279,9 @@ void menuFamilyTests() {
       // component's box), and a mesh or imported body's menu with Find
       // Repeated Parts beside Create Components from Bodies and Move to
       // Component…, both new icons also against the component's box of Show
-      // in Full and Replace Component… (mitcad#5938).
-      {"envelope", "component", "update", "choose-linked-parts"},
+      // in Full and Replace Component… (mitcad#5938). Use Source Name stands
+      // between Update All Links and Choose Linked Parts… (mitcad#7917).
+      {"envelope", "component", "update", "link", "choose-linked-parts"},
       {"component", "find-repeated-parts", "components-from-bodies", "move-to-component", "choose-linked-parts"},
       // The Sheet Parts tab's Create group, where Insert Sheet Parts… stands
       // after Convert to Sheet and before Lofted Flange (mitcad#6109).

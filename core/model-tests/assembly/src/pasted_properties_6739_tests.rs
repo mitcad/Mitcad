@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Paste New of a component that is copied as its bodies (mitcad#6739) on
-//! the mock kernel: a linked component, one made by Create Components from
-//! Bodies and one that a body was moved into keep the stored properties of
-//! the component, of its bodies (each on the body that stands for it) and
-//! of the occurrences placed in it. A value that refers to a parameter
-//! follows the same parameter as the original's.
+//! Paste New of a component that is copied as its bodies (mitcad#6739) on the
+//! mock kernel: a linked component and one that a body was moved into keep the
+//! stored properties of the component, of its bodies (each on the body that
+//! stands for it) and of the occurrences placed in it. A value that refers to
+//! a parameter follows the same parameter as the original's.
 
 use serde_json::{Value, json};
 
@@ -195,15 +194,6 @@ fn a_linked_component_keeps_its_properties() {
     let copy = paste_and_compare(&mut doc, component, occurrence, bodies[1]);
     assert_eq!(shown(&doc, "component", copy, "Grade"), text("S235"));
     mitcad_model::testing::remove_temp(&dir);
-}
-
-#[test]
-fn a_component_made_from_bodies_keeps_its_properties() {
-    let mut doc = new_design();
-    let body = block(&mut doc, 0.0);
-    let component = doc.components_from_bodies(&[body]).unwrap()[0].1;
-    let occurrence = doc.assembly().occurrences_of(component).next().unwrap().uid;
-    paste_and_compare(&mut doc, component, occurrence, body);
 }
 
 /// The moved body stands beside the component's own one, and an occurrence

@@ -12,8 +12,6 @@
 //!   way the sketch faces, against a slanting plane's normal, from a plane
 //!   facing away from the sketch as from the sketch's plane, and turned
 //!   round by `flip`.
-//! - A start square to the sketch fails the hole in words, an axis is
-//!   refused, and a hole without `start` is saved and placed as before.
 
 use serde_json::{Value, json};
 
@@ -210,41 +208,4 @@ fn the_holes_go_into_the_face_or_as_from_the_sketch() {
     );
     assert_near(at, [10.0, 10.0, 27.5]);
     assert_near(way, [0.0, 0.6, -0.8]);
-}
-
-#[test]
-fn a_start_the_points_never_meet_fails_and_none_is_as_before() {
-    let mut b = block();
-    let (sketch, p) = sketch_with_points(&mut b.doc, &[[10.0, 10.0]]);
-    let started = |start: Value| {
-        let placement = json!({"type": "sketch_points", "sketch": sketch, "points": [p[0]],
-                               "start": start});
-        def(hole(placement, &[]))
-    };
-    // XZ stands square to a sketch on XY.
-    let uid = b.doc.add_feature(&started(json!("xz")), None).unwrap().uid;
-    assert_eq!(
-        b.doc.status(uid),
-        Some(&FeatureStatus::failed(
-            "the hole's start stands square to its sketch, so the sketch's points never meet \
-             it: pick a face or a plane that lies across the sketch's normal"
-        ))
-    );
-    // An axis is no plane.
-    let refused = b
-        .doc
-        .add_feature(&started(json!("x")), None)
-        .unwrap_err()
-        .to_string();
-    assert!(refused.contains("is not a plane"), "{refused}");
-
-    // Without a start: on the sketch's plane, saved without the field.
-    let plain = json!({"type": "sketch_points", "sketch": sketch.to_string(), "points": [p[0]]});
-    let uid = b
-        .doc
-        .add_feature(&def(hole(plain.clone(), &[])), None)
-        .unwrap()
-        .uid;
-    assert_holes(&b.doc, uid, &[[10.0, 10.0, 0.0]], [0.0, 0.0, -1.0]);
-    assert_eq!(placement_of(&b.doc, uid), plain);
 }

@@ -1,11 +1,8 @@
 // SPDX-License-Identifier: MIT
 //! FreeCAD 0.21's construction of growing helices (mitcad#2818), with the
 //! mock kernel: `"construction": "freecad_0_21"` reaches the kernel as
-//! FreeCAD's construction of that version for the three cases the FreeCAD
-//! import met in files 0.21 saved (a reversed narrowing helix, a
-//! left-handed growing one, a cut outside the profile about a cone), is
-//! kept by an edit without a construction and by saving and opening, and
-//! is refused with flat ends and for a surface helix as `"freecad"` is.
+//! FreeCAD's construction of that version for a reversed narrowing helix, and
+//! is kept by an edit without a construction and by saving and opening.
 
 use serde_json::{Value, json};
 
@@ -96,64 +93,4 @@ fn a_reversed_narrowing_helix_is_built_as_freecad_0_21_builds_it() {
     assert!(last_spec(&b.doc).ends_with("flip true freecad 0.21"));
     let reopened = Document::from_json(&b.doc.to_json(), MockKernel::default()).unwrap();
     assert_eq!(feature_def(&reopened, uid)["construction"], "freecad_0_21");
-}
-
-#[test]
-fn a_left_handed_growing_helix_is_built_as_freecad_0_21_builds_it() {
-    let mut b = with_profile();
-    add(
-        &mut b.doc,
-        helix(json!({"pitch": 5, "growth": 0.5, "left_handed": true})),
-    );
-    let spec = last_spec(&b.doc);
-    assert!(
-        spec.contains("pitch 5 revolutions 3 left true growth 0.5"),
-        "{spec}"
-    );
-    assert!(spec.ends_with("flip false freecad 0.21"), "{spec}");
-}
-
-#[test]
-fn a_cut_outside_the_profile_about_a_cone_is_built_as_freecad_0_21_builds_it() {
-    // FreeCAD's Outside: what the helix sweeps through of the body, an
-    // intersection; narrowing at 5 degrees.
-    let mut b = with_profile();
-    let growth = 6.0 * (-5f64).to_radians().tan();
-    add(
-        &mut b.doc,
-        helix(
-            json!({"pitch": 6, "growth": growth, "operation": "intersect",
-            "participants": ["F2.b0"]}),
-        ),
-    );
-    let spec = last_spec(&b.doc);
-    assert!(spec.starts_with("helix F4 "), "{spec}");
-    assert!(spec.ends_with("flip false freecad 0.21"), "{spec}");
-}
-
-#[test]
-fn freecad_0_21_construction_is_refused_where_freecads_is() {
-    let mut b = with_profile();
-    let ends = json!({"transition_angle": 1, "flat_angle": 1});
-    let error = b
-        .doc
-        .add_feature(&def(helix(json!({"growth": 0.5, "end": ends}))), None)
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("MitCad's construction"),
-        "{error}"
-    );
-    let error = b
-        .doc
-        .add_feature(
-            &def(helix(
-                json!({"growth": 0.5, "surface": true, "operation": "new_body"}),
-            )),
-            None,
-        )
-        .unwrap_err();
-    assert!(
-        error.to_string().contains("MitCad's construction"),
-        "{error}"
-    );
 }

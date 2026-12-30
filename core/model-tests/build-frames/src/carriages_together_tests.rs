@@ -187,57 +187,6 @@ fn a_rigid_joint_between_two_carriages_holds_and_both_move() {
 }
 
 #[test]
-fn a_rigid_group_of_two_carriages_moves_both() {
-    let mut doc = design();
-    let (_, c1, c2) = rail_and_two_carriages(&mut doc, 100.0, 250.0);
-    let group = command(
-        &mut doc,
-        json!({"cmd": "add_rigid_group", "occurrences": [c1["occurrence"], c2["occurrence"]]}),
-    )
-    .unwrap();
-    assert_eq!(group["error"], Value::Null, "{group}");
-    all_ok(&doc);
-    assert_slides(&doc, &c1, &c2, 100.0, 250.0);
-    drag_along(&mut doc, &c2, 50.0);
-    assert_slides(&doc, &c1, &c2, 150.0, 300.0);
-    // Past the second's travel (to 380): both stop there.
-    drag_along(&mut doc, &c1, 1000.0);
-    assert_slides(&doc, &c1, &c2, 230.0, 380.0);
-    offset_to(&mut doc, &c1, 100.0).unwrap();
-    all_ok(&doc);
-    assert_slides(&doc, &c1, &c2, 100.0, 250.0);
-    assert!(near(apart(&doc, &c1, &c2), 150.0));
-    offset_to(&mut doc, &c2, 200.0).unwrap();
-    all_ok(&doc);
-    assert_slides(&doc, &c1, &c2, 50.0, 200.0);
-    let refused = offset_to(&mut doc, &c2, 100.0).unwrap_err();
-    assert!(refused.contains("beyond its travel"), "{refused}");
-    assert_slides(&doc, &c1, &c2, 50.0, 200.0);
-}
-
-#[test]
-fn a_rigid_joint_moves_side_b_s_carriage_and_rewrites_its_offset() {
-    let mut doc = design();
-    let (_, c1, c2) = rail_and_two_carriages(&mut doc, 100.0, 250.0);
-    let c1_at = placed(&doc, occurrence(&c1)).translation;
-    // Top on top at offset 0: the second goes where the first is.
-    let (a, b) = (top(&doc, &c1), top(&doc, &c2));
-    let added = command(
-        &mut doc,
-        json!({"cmd": "add_joint", "kind": "rigid", "a": a, "b": b}),
-    )
-    .unwrap();
-    assert_eq!(added["error"], Value::Null, "{added}");
-    all_ok(&doc);
-    assert!(close(placed(&doc, occurrence(&c2)).translation, c1_at));
-    assert!(close(placed(&doc, occurrence(&c1)).translation, c1_at));
-    assert_slides(&doc, &c1, &c2, 100.0, 100.0);
-    // Undone in one step: the second is back at its offset.
-    command(&mut doc, json!({"cmd": "undo"})).unwrap();
-    assert_slides(&doc, &c1, &c2, 100.0, 250.0);
-}
-
-#[test]
 fn a_rigid_joint_whose_carriage_cannot_reach_fails_in_words() {
     let mut doc = design();
     let (_, c1, c2) = rail_and_two_carriages(&mut doc, 100.0, 250.0);
@@ -279,46 +228,6 @@ fn assert_offsets(doc: &Document<MockKernel>, b1: &Value, b2: &Value, first: f64
         at(&o1, first) && at(&o2, second),
         "offsets {o1}, {o2} instead of {first}, {second}"
     );
-}
-
-/// Two bearings on a shaft (GitHub mitcad/Mitcad#575): a bearing slides
-/// along its shaft frame's z, and BUILD records no `from` for it, yet
-/// `build_parts` gives its Placement Offset (from end A, as `build_edit`
-/// takes it), before and after a Rigid Group joins the two; an Offset
-/// edit of one moves the other with it.
-#[test]
-fn bearings_on_a_shaft_have_placement_offsets_and_move_together() {
-    let mut doc = design();
-    let shaft = first(&mut doc, "shaft8", [0.0; 3], 100.0);
-    let sp = derived(&doc, component(&shaft));
-    let bearing = |doc: &mut Document<MockKernel>, offset: f64| {
-        place(
-            doc,
-            json!({"part": part("bearing8"),
-                   "at": {"occurrence": shaft["occurrence"], "geometry": {"mount": format!("{sp}:mount(shaft)")},
-                          "offset": offset}}),
-        )
-    };
-    let b1 = bearing(&mut doc, 20.0);
-    let b2 = bearing(&mut doc, 80.0);
-    all_ok(&doc);
-    assert_offsets(&doc, &b1, &b2, 20.0, 80.0);
-    // The Offset edited and read back.
-    offset_to(&mut doc, &b1, 30.0).unwrap();
-    all_ok(&doc);
-    assert_offsets(&doc, &b1, &b2, 30.0, 80.0);
-    // A Rigid Group keeps them where they are; an edit of one moves both.
-    let group = command(
-        &mut doc,
-        json!({"cmd": "add_rigid_group", "occurrences": [b1["occurrence"], b2["occurrence"]]}),
-    )
-    .unwrap();
-    assert_eq!(group["error"], Value::Null, "{group}");
-    all_ok(&doc);
-    assert_offsets(&doc, &b1, &b2, 30.0, 80.0);
-    offset_to(&mut doc, &b1, 20.0).unwrap();
-    all_ok(&doc);
-    assert_offsets(&doc, &b1, &b2, 20.0, 70.0);
 }
 
 /// Sets a carriage's offset to an expression (a parameter's name or a

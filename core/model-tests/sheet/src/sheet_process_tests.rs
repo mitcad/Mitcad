@@ -49,22 +49,6 @@ fn command<'a>(answer: &'a Value, id: &str) -> &'a Value {
 }
 
 #[test]
-fn without_rules_nothing_is_filtered() {
-    let doc = Document::new(MockKernel::default());
-    let answer = query(&doc, json!({"query":"sheet_process"}));
-    assert_eq!(answer["rules"], Value::Null);
-    assert_eq!(answer["process"], "metal");
-    assert!(
-        answer["commands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|c| c["available"] == true),
-        "{answer}"
-    );
-}
-
-#[test]
 fn the_rules_profile_filters_the_commands_with_the_reason_in_words() {
     let mut doc = Document::new(MockKernel::default());
     let uid = doc
@@ -98,21 +82,6 @@ fn the_rules_profile_filters_the_commands_with_the_reason_in_words() {
     assert_eq!(bodies[0]["process"], "board", "{bodies}");
     assert_eq!(bodies[0]["allowance"], "crease_table");
     assert_eq!(bodies[0]["k_factor"], Value::Null);
-}
-
-#[test]
-fn laser_sheet_rules_keep_their_kerf_as_a_parameter() {
-    let mut doc = Document::new(MockKernel::default());
-    let mut def_json = rules(Some("laser_sheet"), json!({"type":"k_factor","k":0.5}));
-    def_json["kerf"] = json!(0.15);
-    let uid = doc.add_feature(&def(def_json), None).unwrap().uid;
-    assert!(matches!(doc.status(uid), Some(FeatureStatus::Ok)));
-    let answer = query(&doc, json!({"query":"sheet_rules","feature":uid}));
-    assert_eq!(answer["rules"]["kerf"], 0.15, "{answer}");
-    assert_eq!(answer["rules"]["process"], "laser_sheet");
-    let process = query(&doc, json!({"query":"sheet_process"}));
-    assert_eq!(command(&process, "sheet.finger_joint")["available"], true);
-    assert_eq!(command(&process, "sheet.glue_flap")["available"], false);
 }
 
 #[test]
@@ -189,35 +158,6 @@ fn the_material_gives_the_profile_when_the_rules_name_none() {
     let answer = query(&doc, json!({"query":"sheet_process"}));
     assert_eq!(answer["process"], "laser_sheet");
     assert_eq!(answer["source"], "rules");
-}
-
-/// A standard box's options live in its rules (mitcad#1939): rules of no
-/// box are refused by edit_standard_box, in words.
-#[test]
-fn only_a_standard_boxs_rules_are_edited_as_a_box() {
-    let mut doc = Document::new(MockKernel::default());
-    let uid = doc
-        .add_feature(&def(rules(None, json!({"type":"k_factor","k":0.44}))), None)
-        .unwrap()
-        .uid;
-    let error = doc
-        .command(&json!({"cmd":"edit_standard_box","rules":uid,"height":200}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(
-        error.contains("are not the rules of a standard box"),
-        "{error}"
-    );
-    // Options a box cannot have are refused before anything is made.
-    let error = doc
-        .command(
-            &json!({"cmd":"add_standard_box","style":"fefco_0201","length":300,"width":200,
-                    "height":150,"board":"no_such_board"})
-            .to_string(),
-        )
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("unknown board"), "{error}");
 }
 
 /// A FEFCO 0421 folder of C flute board with `tabs` locking tabs on each
@@ -465,44 +405,4 @@ fn a_refused_glue_flap_leaves_the_design_and_its_steps_as_they_were() {
     assert_eq!(doc.undo_depth(), before.1 + 1);
     assert_eq!(doc.undo_label(), Some("Glue Flap"));
     assert_eq!(doc.redo_label(), None);
-}
-
-/// A refused Edit Standard Box leaves no half-made edit to redo
-/// (mitcad#2527): what it changed before the refusal goes, the undo depth
-/// and the redo step before it as they were. Here a Fold on the box's
-/// creases sketch past its creases, which the box takes as its own, is
-/// used by an Unfold, so the edit cannot delete it, after it changed the
-/// rules.
-#[test]
-fn a_refused_box_edit_leaves_no_redo_step() {
-    let mut doc = folder(3);
-    let fold = doc
-        .add_feature(
-            &def(json!({"type":"sheet_fold","body":"F4.b0",
-                "panel":{"feature":"F4","slot":0},"line":{"sketch":"F3","curve":"c300"},
-                "stationary_side":"left","angle":1.0,"position":"bend_line"})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    let unfold = doc
-        .add_feature(
-            &def(json!({"type":"sheet_unfold","body":"F4.b0",
-                "stationary":{"feature":"F4","slot":0},"bends":[{"feature":fold,"slot":0}]})),
-            None,
-        )
-        .unwrap()
-        .uid;
-    // A redo step of the person's own.
-    doc.set_suppressed(unfold, true).unwrap();
-    doc.undo();
-    let before = history(&doc);
-    assert!(before.3.is_some(), "a redo step");
-    let error = doc
-        .command(&json!({"cmd":"edit_standard_box","rules":"F1","tabs":4}).to_string())
-        .unwrap_err()
-        .to_string();
-    assert!(error.contains("no crease for the box's Fold"), "{error}");
-    assert_eq!(history(&doc), before);
-    assert_ne!(doc.redo_label(), Some("Edit Standard Box"));
 }

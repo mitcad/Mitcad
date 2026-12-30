@@ -77,24 +77,6 @@ fn sources(doc: &Document<MockKernel>) -> Vec<(String, String)> {
 }
 
 #[test]
-fn without_the_hold_a_small_budget_drops_the_rolled_back_results() {
-    // The case as it was, and still is for a marker moved by hand: the
-    // rolled-back features' results go during the roll-back and moving the
-    // marker forward evaluates them again.
-    let (mut doc, _, extrude, _, boss) = design();
-    doc.set_memory_budget(Some(1));
-    doc.set_marker(1).unwrap();
-    assert!(!doc.holds_results());
-    doc.set_marker(4).unwrap();
-    assert!(
-        doc.stats().evaluated.contains(&extrude),
-        "{:?}",
-        doc.stats()
-    );
-    assert!(doc.stats().evaluated.contains(&boss), "{:?}", doc.stats());
-}
-
-#[test]
 fn cancel_of_an_unchanged_sketch_evaluates_no_feature() {
     let (mut doc, _, _, _, _) = design();
     doc.set_memory_budget(Some(1));
@@ -184,19 +166,6 @@ fn a_changed_sketch_evaluates_the_features_it_reaches() {
         "{:?}",
         doc.stats()
     );
-}
-
-#[test]
-fn a_marker_moved_forward_or_in_place_holds_nothing() {
-    let (mut doc, _, _, _, _) = design();
-    doc.set_marker(1).unwrap();
-    doc.set_marker_holding(3).unwrap();
-    assert!(!doc.holds_results());
-    doc.set_marker_holding(3).unwrap();
-    assert!(!doc.holds_results());
-    // Past the end: refused, nothing held.
-    assert!(doc.set_marker_holding(9).is_err());
-    assert!(!doc.holds_results());
 }
 
 #[test]

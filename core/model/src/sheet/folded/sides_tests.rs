@@ -111,6 +111,8 @@ fn sheet(edges: Vec<MaterialEdge>, origins: &[(bool, Vec<CurvePieceRef>)]) -> Sh
         overlays: Vec::new(),
         gaps: Vec::new(),
         invalidated: None,
+        cut_walls: Vec::new(),
+        copiers: Vec::new(),
         blockers: Vec::new(),
         approximation: None,
     }

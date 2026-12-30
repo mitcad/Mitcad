@@ -16,8 +16,7 @@
 #      marks Part:1, its Bodies folder, folded or open, and the body's row.
 #   6. A profile of Part's sketch marks Part:1, its Sketches folder and the
 #      sketch's row; Esc clears them.
-# Run by tools/ui-owner-marks-test.sh (Linux) and
-# tools/ui-windows-owner-marks-test.ps1 (Windows), Docked and Floating.
+# Run by tools/ui-owner-marks-test.sh (Linux), Docked and Floating.
 expect-ever 'View area'
 wait-idle
 expect-model-bodies 2 5000

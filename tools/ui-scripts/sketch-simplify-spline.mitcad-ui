@@ -16,10 +16,7 @@
 #   4. Undo brings the points back, Redo takes them again.
 # The wrapper replaces ENTER_SKETCH with the frontend's ordinary timeline
 # activation. ASCII only: the Windows wrapper writes it as ASCII, so the
-# "..." of the command's name is matched by ".?". Run by
-# tools/ui-sketch-simplify-spline-test.sh (Linux, in the Floating and the
-# Docked layout), tools/ui-windows-sketch-simplify-spline-test.ps1
-# (Windows) and tools/ui-macos-sketch-simplify-spline-test.sh (macOS).
+# "..." of the command's name is matched by ".?".
 wait-idle
 ENTER_SKETCH
 expect-log '^Editing sketch F1 \(Sketch1\)'

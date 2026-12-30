@@ -10,22 +10,19 @@
 # check-all sources: tools/ui-scripts/docked-workspaces.mitcad-ui tools/ui-scripts/workspaces.json
 # The Docked layout of Windows and Linux (mitcad#2082, GitHub
 # mitcad/Mitcad#476) through the real UI, the shared input script
-# tools/ui-scripts/docked-workspaces.mitcad-ui (also run by
-# tools/ui-windows-docked-workspaces-test.ps1) on a box with one drawing
-# that mitcad-cli makes (tools/ui-scripts/workspaces.json): the Floating
-# layout's top bar at the window's top (no menu bar row; ☰, Home, File,
-# Save, Undo, Redo, the design's tab, Boost, the indicators, Chat,
-# Preferences, ? and the version, in that order) and the toolbar panel
-# under it (the workspace block, the tabs, the search field at the card's
-# row's right end); the Projects panel hidden at the start although the
-# old Docked choice says shown; Make's three tabs alone; Render's tab,
-# docks and rendered view, Design bringing the tabs, the docks and the view
-# mode back; none of Render's docks in the panels' menu outside it; a
-# drawing hiding Command, Timeline, Projects and Configuration (the
-# Browser stays; not saved as the user's Projects choice) and Close
-# Drawing showing exactly those again; Home showing the Start page without
-# the panel, the design's tab leading back; the selector locked while
-# sketching. (macOS: tools/ui-macos-docked-workspaces-test.sh.)
+# tools/ui-scripts/docked-workspaces.mitcad-ui on a box with one drawing that
+# mitcad-cli makes (tools/ui-scripts/workspaces.json): the Floating layout's
+# top bar at the window's top (no menu bar row; ☰, Home, File, Save, Undo,
+# Redo, the design's tab, Boost, the indicators, Chat, Preferences, ? and the
+# version, in that order) and the toolbar panel under it (the workspace block,
+# the tabs, the search field at the card's row's right end); the Projects panel
+# hidden at the start although the old Docked choice says shown; Make's three
+# tabs alone; Render's tab, docks and rendered view, Design bringing the tabs,
+# the docks and the view mode back; none of Render's docks in the panels' menu
+# outside it; a drawing hiding Command, Timeline, Projects and Configuration
+# (the Browser stays; not saved as the user's Projects choice) and Close
+# Drawing showing exactly those again; Home showing the Start page without the
+# panel, the design's tab leading back; the selector locked while sketching.
 #
 # Runs headless on Xvfb (see ui-test-lib.sh).
 # Usage: tools/ui-docked-workspaces-test.sh
@@ -35,7 +32,7 @@ root=$(cd "$here/.." && pwd)
 . "$here/ui-test-lib.sh"
 cli=${UI_CLI:-$(cd "$(dirname "$UI_APP")/.." && pwd)/tools/cli/mitcad-cli}
 mkdir -p "$root/build"
-work=$(mktemp -d "$root/build/ui-docked-workspaces.XXXXXX")
+work=$(mktemp -d "${TMPDIR:-$root/build}/ui-docked-workspaces.XXXXXX") || exit 2
 trap 'ui_cleanup; rm -rf -- "${work:?}"' EXIT
 export MITCAD_TEST_INPUT=$here/ui-scripts/docked-workspaces.mitcad-ui
 "$cli" run "$here/ui-scripts/workspaces.json" --save "$work/workspaces.mitcad" || exit 1
@@ -59,7 +56,7 @@ ui_expect_log 'Docked top bar: window 1280x800' "the top bar's parts in the Floa
 grep -qE '^(Quick access group: flat|Boost button row: |Ribbon tab row end: )' "$UI_LOG" &&
   ui_fail "a stand-in of the old Docked toolbar: $(grep -E '^(Quick access group: flat|Boost button row: |Ribbon tab row end: )' "$UI_LOG" | head -1)"
 echo "ok   no quick-access group, Boost or search field in a tab row or menu bar"
-ui_expect_log 'Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_CNC)' "Make: its three tabs alone"
+ui_expect_log 'Ribbon workspace: MAKE (tabs MAKE_PRINT, MAKE_LASER, MAKE_SAW, MAKE_CNC)' "Make: its four tabs alone"
 ui_expect_log 'Ribbon workspace: RENDER (tabs RENDER)' "Render: its tab alone"
 ui_expect_log 'Workspace RENDER left: the rendered view off' "Design: the view mode of before"
 ui_expect_log 'Workspace DRAWING: opened D1' "Drawing: the design's drawing opened"

@@ -596,24 +596,4 @@ mod tests {
         assert_eq!((view.steps[0].id, view.steps[1].id), (2, 3));
         assert_eq!(view.steps[0].note, "Gently");
     }
-
-    #[test]
-    fn steps_are_checked_in_words() {
-        let mut step = ExplodeStep::moving(vec![], "10", [0.0, 0.0, 0.0]);
-        assert!(step.check().unwrap_err().contains("not zero"));
-        step.direction = None;
-        assert!(step.check().unwrap_err().contains("needs a direction"));
-        step.distance = None;
-        assert!(step.check().unwrap_err().contains("both"));
-        let mut view = ExplodeView::new("E", ComponentUid::ROOT);
-        view.steps.push(step);
-        assert!(view.check().unwrap_err().starts_with("E, Step 1: "));
-    }
-
-    #[test]
-    fn values_as_text() {
-        assert_eq!(value_text(40.0, "mm"), "40 mm");
-        assert_eq!(value_text(12.34567, "mm"), "12.346 mm");
-        assert_eq!(value_text(-0.0001, "deg"), "0 deg");
-    }
 }

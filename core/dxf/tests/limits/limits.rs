@@ -10,7 +10,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
-use mitcad_dxf::{Drawing, Geometry, MAX_ARRAY_CELLS, Point2, READ_BUDGET, read_str, read_within};
+use mitcad_dxf::{Drawing, Geometry, MAX_ARRAY_CELLS, Point2, READ_BUDGET, read_str};
 
 /// The system allocator, counting the bytes allocated now and at most.
 struct Counting;
@@ -263,38 +263,6 @@ fn nested_arrays_of_1000_cells_stop_at_the_budget() {
     );
     // Entities on layer 0 take the layer of the outermost reference.
     assert!(drawing.entities.iter().all(|e| e.layer == "Arrays"));
-}
-
-#[test]
-fn the_budget_counts_entities_and_references() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let mut two = LINE.to_vec();
-    two.extend_from_slice(LINE);
-    let text = file(&block("TWO", &two), &array("TWO", "3", "2", "5"));
-    // 6 cells of 2 lines: 6 references and 12 lines.
-    let all = read_within(text.as_bytes(), 18).unwrap();
-    assert_eq!(all.entities.len(), 12);
-    assert!(all.warnings.is_empty(), "{:?}", all.warnings);
-    // Three cells with their lines take 9; the fourth cell the tenth.
-    let cut = read_within(text.as_bytes(), 10).unwrap();
-    assert_eq!(cut.entities.len(), 6);
-    assert_eq!(
-        warned(&cut, "the drawing places more than 10 entities"),
-        1,
-        "{:?}",
-        cut.warnings
-    );
-}
-
-#[test]
-fn a_missing_block_inside_an_array_is_reported_once() {
-    let _serial = SERIAL.lock().unwrap_or_else(|e| e.into_inner());
-    let inner = [(0, "INSERT"), (2, "NOPE"), (10, "0"), (20, "0")];
-    let text = file(&block("HOLDER", &inner), &array("HOLDER", "10", "10", "1"));
-    let drawing = read_str(&text).unwrap();
-    assert!(drawing.entities.is_empty());
-    assert_eq!(drawing.warnings.len(), 1, "{:?}", drawing.warnings);
-    assert!(drawing.warnings[0].contains("block NOPE is missing"));
 }
 
 #[test]

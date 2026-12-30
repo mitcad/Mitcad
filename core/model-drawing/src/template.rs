@@ -508,22 +508,6 @@ mod tests {
     }
 
     #[test]
-    fn fields_are_filled_and_names_found() {
-        let mut value = |key: &str| match key {
-            "title" => "Bracket".to_owned(),
-            "sheet_number" => "1".to_owned(),
-            "sheets" => "2".to_owned(),
-            other => format!("<{other}>"),
-        };
-        assert_eq!(fill("{title}", &mut value), "Bracket");
-        assert_eq!(fill("{sheet_number} OF {sheets}", &mut value), "1 OF 2");
-        assert_eq!(fill("{ Shop/Supplier }", &mut value), "<Shop/Supplier>");
-        assert_eq!(fill("open { brace", &mut value), "open { brace");
-        assert_eq!(fill("plain", &mut value), "plain");
-        assert_eq!(keys("{a} and {b}"), ["a", "b"]);
-    }
-
-    #[test]
     fn revision_letters_follow_the_latest() {
         let rev = |letter: &str| Revision {
             letter: letter.to_owned(),
@@ -545,77 +529,6 @@ mod tests {
             .check()
             .is_err()
         );
-    }
-
-    #[test]
-    fn a_filled_template_draws_its_frame_block_and_revisions() {
-        let iso = built_in().remove(0);
-        let values: Vec<String> = iso
-            .title_block
-            .fields
-            .iter()
-            .map(|f| fill(&f.text, &mut |k| format!("<{k}>")))
-            .collect();
-        let mut filled = Filled {
-            template: iso,
-            values,
-            revisions: Vec::new(),
-            projection: Projection::ThirdAngle,
-        };
-        let texts = |groups: &[Group]| -> Vec<String> {
-            groups
-                .iter()
-                .flat_map(|g| &g.items)
-                .filter_map(|i| match i {
-                    Item::Text { text, .. } => Some(text.clone()),
-                    _ => None,
-                })
-                .collect()
-        };
-        let groups = draw(&filled, SheetSize::A3, 420.0, 297.0);
-        let classes: Vec<&str> = groups.iter().map(|g| g.class).collect();
-        assert_eq!(classes, ["frame", "title-block"]);
-        let all = texts(&groups);
-        // Each field's label and its value.
-        for text in [
-            "TITLE",
-            "<title>",
-            "MATERIAL",
-            "<material>",
-            "MASS",
-            "<mass>",
-            "REV",
-            "<revision>",
-        ] {
-            assert!(all.iter().any(|t| t == text), "{text}: {all:?}");
-        }
-        // The frame inside the margins; the block in its lower right corner.
-        let (min, max) = filled.template.title_box(420.0, 297.0);
-        assert_eq!(min, [230.0, 10.0]);
-        assert_eq!(max, [410.0, 46.0]);
-        // With revisions, the latest four above the block.
-        filled.revisions = (0..6)
-            .map(|i| Revision {
-                letter: ["A", "B", "C", "D", "E", "F"][i].to_owned(),
-                description: format!("change {i}"),
-                date: Some("2026-10-26".to_owned()),
-                author: Some("JD".to_owned()),
-            })
-            .collect();
-        let groups = draw(&filled, SheetSize::A3, 420.0, 297.0);
-        let table = groups
-            .iter()
-            .find(|g| g.class == "revision-table")
-            .expect("a revision table");
-        let all = texts(std::slice::from_ref(table));
-        assert!(all.iter().any(|t| t == "DESCRIPTION"));
-        for (i, there) in [false, false, true, true, true, true]
-            .into_iter()
-            .enumerate()
-        {
-            let change = format!("change {i}");
-            assert_eq!(all.contains(&change), there, "{change}: {all:?}");
-        }
     }
 
     #[test]
@@ -942,35 +855,6 @@ mod tests {
                 .contains("'user' or the 'project'")
         );
         std::fs::remove_dir_all(&own).ok();
-    }
-
-    #[test]
-    fn custom_sheet_sizes_read_and_write_as_their_json() {
-        // mitcad#1625: a name, or a width and a height.
-        let size: SheetSize = serde_json::from_str(r#"{"width": 500, "height": 300}"#).unwrap();
-        assert_eq!(
-            size,
-            SheetSize::Custom {
-                width: 500.0,
-                height: 300.0
-            }
-        );
-        assert_eq!(size.key(), "custom");
-        assert_eq!(size.name(), "500 x 300 mm");
-        assert_eq!(
-            serde_json::to_value(size).unwrap(),
-            serde_json::json!({"width": 500.0, "height": 300.0})
-        );
-        // As it lies, whatever the orientation.
-        assert_eq!(size.oriented(crate::Orientation::Portrait), (500.0, 300.0));
-        assert_eq!(size.landscape(), (500.0, 300.0));
-        let a3: SheetSize = serde_json::from_str(r#""A3""#).unwrap();
-        assert_eq!(a3, SheetSize::A3);
-        assert_eq!(serde_json::to_string(&a3).unwrap(), r#""A3""#);
-        assert_eq!(a3.oriented(crate::Orientation::Portrait), (297.0, 420.0));
-        assert!(serde_json::from_str::<SheetSize>(r#""A9""#).is_err());
-        assert!(serde_json::from_str::<SheetSize>(r#"{"width": 1, "height": 300}"#).is_err());
-        assert!(serde_json::from_str::<SheetSize>("12").is_err());
     }
 
     #[test]

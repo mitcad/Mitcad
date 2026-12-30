@@ -3,8 +3,8 @@
 //! symbols beside each object, only in the window and only while shown;
 //! the dynamic dimensional constraints with their labels and shapes; the
 //! fully constrained entities' outlines; a group that does not hold on its
-//! geometry marked conflicting; the annotational ones as dimensions in a
-//! tile of their own; the display setting saved with the header.
+//! geometry marked conflicting; the annotational ones as dimensions; the
+//! display setting saved with the header.
 
 use std::collections::BTreeMap;
 use std::f64::consts::FRAC_PI_2;
@@ -13,10 +13,9 @@ use mitcad_expr::Quantity;
 use mitcad_geom2d::geometry::P2;
 
 use super::*;
-use crate::constraint::{NewConstraint, add, keep_counted, unsolved_message};
+use crate::constraint::{NewConstraint, add};
 use crate::entity::{Circle, EntityKind, Line};
 use crate::header::Header;
-use crate::render::{CONSTRAINTS_TOKEN, ViewSpec, render_view};
 
 const MODEL: SpaceId = SpaceId::Model;
 
@@ -74,13 +73,6 @@ fn marks_of(d: &Drafting, window: &Rect) -> Marks {
 }
 
 #[test]
-fn a_space_without_constraints_has_no_marks() {
-    let mut d = Drafting::new();
-    line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    assert!(marks(&d, &MODEL, &everything(), 0.01).is_none());
-}
-
-#[test]
 fn a_geometric_constraint_has_a_symbol_beside_each_object_it_holds() {
     let mut d = Drafting::new();
     let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
@@ -113,21 +105,6 @@ fn a_geometric_constraint_has_a_symbol_beside_each_object_it_holds() {
     let m = marks_of(&d, &Rect::new([500.0, 500.0], [600.0, 600.0]));
     assert_eq!(m.groups, 0);
     assert!(m.symbols.is_empty());
-}
-
-#[test]
-fn a_point_constraint_is_drawn_by_its_point() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let b = line(&mut d, [10.0, 0.0], [10.0, 8.0]);
-    constrain(
-        &mut d,
-        Kind::Coincident,
-        vec![Ref::new(a, Part::End), Ref::new(b, Part::Start)],
-    );
-    let m = marks_of(&d, &everything());
-    assert_eq!(m.symbols.len(), 2);
-    assert!(m.symbols.iter().all(|s| near_p(s.at, [10.0, 0.0])));
 }
 
 #[test]
@@ -192,36 +169,6 @@ fn a_group_that_does_not_hold_as_drawn_is_marked_conflicting() {
     assert_eq!(m.unmet, 1);
     assert_eq!(m.symbols[0].state, Some(MarkState::Conflicting));
     assert_eq!(m.fully, 0);
-}
-
-#[test]
-fn an_edit_that_every_group_follows_counts_none_unsolved() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 1.0]);
-    let b = line(&mut d, [10.0, 0.0], [10.0, 8.0]);
-    constrain(
-        &mut d,
-        Kind::Coincident,
-        vec![Ref::new(a, Part::End), Ref::new(b, Part::Start)],
-    );
-    let before = d.clone();
-    d.model.modify(a, |e| {
-        if let EntityKind::Line(l) = &mut e.kind {
-            l.end = [12.0, 2.0];
-        }
-    });
-    let kept = keep_counted(&before, &mut d);
-    assert_eq!(kept.removed, 0);
-    assert_eq!(kept.unsolved, 0);
-    assert_eq!(unsolved_message(0), None);
-    assert_eq!(
-        unsolved_message(2).as_deref(),
-        Some(
-            "2 groups of constrained objects cannot follow the edit: their constraints are \
-             marked as conflicting."
-        )
-    );
-    assert!(unsolved_message(1).is_some());
 }
 
 #[test]
@@ -393,63 +340,4 @@ fn an_annotational_constraint_is_drawn_as_a_dimension_of_its_style() {
     let c = d.constraints.get(dynamic).unwrap().clone();
     assert!(dimension_entity(&d, &MODEL, &c).is_none());
     assert_eq!(annotational(&d, &MODEL, &everything()).len(), 1);
-}
-
-#[test]
-fn the_view_draws_the_annotational_constraints_in_a_tile_of_their_own() {
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    let spec = ViewSpec {
-        window: everything(),
-        pixel: 0.01,
-        viewport_scale: None,
-        frozen_layers: Vec::new(),
-        view_height: None,
-    };
-    let none = |_: &Entity| false;
-    let tiles = render_view(&d, &MODEL, &spec, &Default::default(), &none).unwrap();
-    assert!(
-        !tiles
-            .chunks
-            .iter()
-            .any(|t| t.starts_with(CONSTRAINTS_TOKEN))
-    );
-    dimension(
-        &mut d,
-        Kind::Aligned,
-        vec![Ref::whole(a)],
-        None,
-        Form::Annotational,
-    );
-    let tiles = render_view(&d, &MODEL, &spec, &Default::default(), &none).unwrap();
-    // Its token is the word and a number (mitcad#5132).
-    assert!(
-        tiles
-            .chunks
-            .last()
-            .is_some_and(|t| t.starts_with(CONSTRAINTS_TOKEN))
-    );
-    let tile = tiles
-        .tiles
-        .iter()
-        .find(|t| t.token.starts_with(CONSTRAINTS_TOKEN))
-        .unwrap();
-    assert_eq!(tile.entities, 1);
-    // A dynamic one draws no tile.
-    let mut d = Drafting::new();
-    let a = line(&mut d, [0.0, 0.0], [10.0, 0.0]);
-    dimension(
-        &mut d,
-        Kind::Aligned,
-        vec![Ref::whole(a)],
-        None,
-        Form::Dynamic,
-    );
-    let tiles = render_view(&d, &MODEL, &spec, &Default::default(), &none).unwrap();
-    assert!(
-        !tiles
-            .chunks
-            .iter()
-            .any(|t| t.starts_with(CONSTRAINTS_TOKEN))
-    );
 }

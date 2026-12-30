@@ -22,9 +22,7 @@
 #      the holes again, one mount listed. While the face is asked for the
 #      view shows the replacement alone, 45 degrees to its top face; the
 #      face picked, the camera is where it was (mitcad#7326).
-# Run by tools/ui-build-mount-tools-test.sh (Linux),
-# tools/ui-windows-build-mount-tools-test.ps1 (Windows) and
-# tools/ui-macos-build-mount-tools-test.sh (macOS).
+# Run by tools/ui-build-mount-tools-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 window-resize 1400 990
@@ -52,7 +50,7 @@ button '^Insert$' libraryPrimary
 wait-log '^Mount Component: library part bracket inserted as ' 60
 focus-main
 wait-log '^Mount Component: .* has its mount setup' 30
-wait-log '^Message band: hint Mount Component: Click a side of a profile' 30
+wait-log '^Message band: hint Mount Component: Click a flat face or a side of a profile' 30
 wait-idle
 # Nothing is hidden for a part with its mount setup (mitcad#6698).
 expect-no-log '^Message band: hint Only |isolated for its mount setup'
@@ -122,14 +120,14 @@ expect-model-text '{"query": "build_mounts"}' 'mounts.0.out_of_date' '^false$'
 mark
 context-menu-logged '^Browser Root/Bracket[^/]* at ' 'Replace Component'
 wait-log '^Replace Component dialog opened: ' 30
-focus-dialog '^Replace Component$' 20
+focus-dialog '^Replace Bracket' 20
 qt-choice replaceComponentWith 'Plate'
 wait-log '^Replace Component preview: .* needs its mount setup$' 60
 wait-idle
 capture-view-orientation way
 capture-view-target middle
 capture-view-height height
-focus-dialog '^Replace Component$' 20
+focus-dialog '^Replace Bracket' 20
 mark
 button '^OK$'
 focus-main

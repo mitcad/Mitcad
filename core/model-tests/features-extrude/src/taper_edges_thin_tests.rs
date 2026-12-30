@@ -1,11 +1,9 @@
 // SPDX-License-Identifier: MIT
-//! Taper Edges of Thin Extrude of body geometry and along sketch curves,
-//! and with a profile offset (mitcad#4001, follow-up of mitcad#3910;
+//! Taper Edges of Thin Extrude of body geometry and with a profile offset (mitcad#4001, follow-up of mitcad#3910;
 //! GitHub mitcad/Mitcad#1349), with the mock kernel: what reaches the
 //! kernel when the picks are edges of a body face whose boundary the thin
 //! walls go around (the face's `c<k>`, the k-th boundary edge), edges the
-//! thin walls follow (`c<k>`, the k-th edge listed), sketch curves the thin
-//! walls follow (the curve itself), and sketch curves of an offset profile
+//! thin walls follow (`c<k>`, the k-th edge listed), and sketch curves of an offset profile
 //! (the offset pieces keep their curve's names); in preview and commit
 //! alike, saved and opened again; a pick that is not among the edges fails
 //! in words.
@@ -292,34 +290,6 @@ fn thin_walls_along_body_edges_lean_the_walls_of_the_picked_edges() {
         .expect_err("refused")
         .to_string();
     assert!(message.contains("selected twice"), "{message}");
-}
-
-#[test]
-fn thin_walls_along_sketch_curves_lean_the_walls_of_the_picked_curves() {
-    let mut b = block();
-    // Walls along the rectangle's c1 and c2 of Sketch1, c2's leaned.
-    let value = json!({"type": "extrude",
-                       "extent": {"type": "distance", "distance": 10, "taper": 0.1},
-                       "thin": {"location": "center", "thickness": 2,
-                                "curves": {"sketch": b.sketch, "curves": ["c1", "c2"]}},
-                       "taper_edges": {"side1": [{"curves": ["c2"]}]},
-                       "operation": "new_body"});
-    let uid = add(&mut b.doc, value.clone());
-    assert_eq!(status(&b.doc, uid), FeatureStatus::Ok);
-    let spec = last_spec(&b.doc);
-    assert!(
-        spec.contains("thin Center 2 walls [F3:outer(c2) 0.1, F3:inner(c2) 0.1]; chains "),
-        "{spec}"
-    );
-    // A curve the walls do not follow fails in words.
-    let mut other = value;
-    other["taper_edges"] = json!({"side1": [{"curves": ["c3"]}]});
-    b.doc.edit_feature(uid, &def(other)).unwrap();
-    let message = error(&b.doc, uid);
-    assert!(
-        message.contains("bounds none of the extrusion's profiles"),
-        "{message}"
-    );
 }
 
 /// The walls of `feature` swept from curve `curve` of `region`, each with

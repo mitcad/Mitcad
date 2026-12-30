@@ -271,8 +271,13 @@ BoundingBox bounding_box(const Shape& shape) {
       return result;
     }
     // The trimmed faces' box, not their surfaces' over the parameters
-    // their boundaries span (mitcad#2020); faces on all cores.
-    Bnd_Box box = trimmed_box(shape.occt());
+    // their boundaries span (mitcad#2020); faces on all cores, none after a
+    // request to stop (mitcad#7744: a sketch's read of the bodies that gives
+    // way to the user's next action).
+    const CancelSource* const source = cancel_source();
+    Bnd_Box box = trimmed_box(shape.occt(), nullptr,
+                              [source] { return source != nullptr && source->cancel_requested(); });
+    throw_if_cancelled();
     if (box.IsVoid()) {
       // A mesh body has only triangulations.
       BRepBndLib::Add(shape.occt(), box, true);

@@ -20,8 +20,7 @@
 // that its other pages show them.
 //
 // The box checked without Turn on Sync… turns nothing on: a line under it
-// says so, and Preferences asks when it is closed with OK then
-// (askNotTurnedOn).
+// says so, and Preferences asks at OK and Apply then (askNotTurnedOn).
 //
 // Object names for the UI tests: preferencesSync… (below). Nothing is
 // asked of the service before the page is shown and sync is on or being
@@ -64,9 +63,12 @@ public:
   // Sync this computer's settings is checked, but Turn on Sync… was not
   // clicked: sync is off.
   bool notTurnedOn() const;
-  // What OK does then.
+  // What OK and Apply do then.
   enum class NotTurnedOn { TurnOn, LeaveOff, Cancel };
   NotTurnedOn askNotTurnedOn();
+  // Leave Sync Off: the box unchecked, so that a page left open by Apply
+  // shows sync as it is and the next save does not ask again.
+  void leaveOff();
   // As Turn on Sync… clicked, once the page shows.
   void turnOnSync();
 

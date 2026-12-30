@@ -680,13 +680,7 @@ fn follow_kept<K: Kernel>(
         def: followed,
         reports,
     } = project::follow_links_with(&shell, frame, &mut |projection| {
-        let curves = super::sketch::source_curves(projection, frame, ctx)?;
-        let successors = if curves.is_empty() {
-            super::sketch::successor_curves(projection, ctx)
-        } else {
-            Vec::new()
-        };
-        Ok(project::Found { curves, successors })
+        super::sketch::found_source(projection, frame, ctx)
     })?;
     for report in &reports {
         let Some(projection) = shell.projections.get(report.projection) else {
@@ -758,7 +752,8 @@ fn planar_output<K: Kernel>(
             .map(|(id, curve)| RegionCurve::new(*id, curve.clone())),
     );
     let shell = support_shell(def);
-    let boundary = super::sketch::face_boundary(&shell, &frames.plane, &frames.frame, ctx)?;
+    let boundary =
+        super::sketch::face_boundary(&shell, &frames.plane, &frames.frame, &curves, ctx)?;
     // The face's edges (and an automatic outline) do not split an area of
     // the user's curves, as in a planar sketch (mitcad#2197).
     let (own_curves, mut automatic) = planar.split_automatic(curves.clone());
@@ -953,7 +948,7 @@ fn source_geometry<K: Kernel>(
         }
         SpatialSource::Vertex { body, vertex, link } => {
             let (shape, transform) = linked_body(ctx, *body, link.as_ref())?;
-            let found = super::renamed::vertex_for(ctx, &shape, vertex)?;
+            let found = super::renamed::vertex_for(ctx, (*body, &shape), vertex)?;
             let at = ctx.kernel.vertex_point(&shape, &found).map_err(|e| {
                 about_source(
                     About::Source,
@@ -968,7 +963,7 @@ fn source_geometry<K: Kernel>(
             body, edge, link, ..
         } => {
             let (shape, transform) = linked_body(ctx, *body, link.as_ref())?;
-            let found = super::renamed::edge_for(ctx, &shape, edge)?;
+            let found = super::renamed::edge_for(ctx, (*body, &shape), edge)?;
             let count = ctx.kernel.count_edges(&shape, &found);
             if count == 0 {
                 // The edge that took its place when edges were merged or
@@ -1156,7 +1151,7 @@ fn found_face<K: Kernel>(
         ));
     };
     let (shape, transform) = linked_body(ctx, *body, link.as_ref())?;
-    let found = super::renamed::face_for(ctx, &shape, face)?;
+    let found = super::renamed::face_for(ctx, (*body, &shape), face)?;
     if let Ok(0) = ctx.kernel.count_faces(&shape, &found) {
         return Err(said_at(
             "the face does not exist at this point of the timeline",

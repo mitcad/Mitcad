@@ -83,4 +83,13 @@ std::optional<BooleanResult> glued_join(const Shape& body, const Shape& tool, bo
 // joined afterwards.
 BooleanResult fuzzy_first_join(const Shape& body, const Shape& tool, double fuzzy);
 
+// (mitcad#7449) `shape` on surfaces and curves of its own: exact copies, the
+// same geometry, names, faces and edges in the same order. A piece cut by a
+// body has the body's very surface objects on the faces the cut made, and an
+// edge holds one curve on a surface, so a later boolean of the two may take
+// one's curve for the other's (mitcad#5992). A piece that is to be joined
+// with or cut by the body afterwards is cut by such a copy of it. Throws
+// where the shape cannot be copied face by face.
+ShapePtr own_surfaces(const Shape& shape);
+
 } // namespace mitcad::geometry

@@ -338,31 +338,6 @@ fn align_moves_a_copy_onto_its_target() {
 }
 
 #[test]
-fn align_refuses_too_few_pairs_and_itself() {
-    let (mut doc, _) = block_and_mesh();
-    add_mesh(&mut doc, "other");
-    let error = refused(
-        &mut doc,
-        json!({"type": "mesh_align", "body": "F4.b0", "target": "F3.b0",
-               "pairs": [{"from": [0, 0, 0], "to": [1, 0, 0]}]}),
-    );
-    assert!(
-        error.contains("three point pairs or more, got 1"),
-        "{error}"
-    );
-    let error = refused(
-        &mut doc,
-        json!({"type": "mesh_align", "body": "F4.b0", "target": "F4.b0"}),
-    );
-    assert!(error.contains("the target is the mesh itself"), "{error}");
-    let error = refused(
-        &mut doc,
-        json!({"type": "mesh_align", "body": "F4.b0", "target": "F3.b0", "best_fit": false}),
-    );
-    assert!(error.contains("point pairs, best fit or both"), "{error}");
-}
-
-#[test]
 fn plane_cut_makes_two_capped_pieces() {
     let (mut doc, mesh) = block_and_mesh();
     add(

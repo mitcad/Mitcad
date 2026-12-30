@@ -10,9 +10,7 @@
 #   3. The conversion edited from the timeline loads its face and its four
 #      bend edges (its preview ok, which a plate of the box is not); Esc
 #      cancels.
-# Run by tools/ui-sheet-convert-test.sh (Linux),
-# tools/ui-windows-sheet-convert-test.ps1 (Windows) and
-# tools/ui-macos-sheet-convert-test.sh (macOS).
+# Run by tools/ui-sheet-convert-test.sh (Linux).
 expect-ever 'View area'
 wait-idle
 key F6

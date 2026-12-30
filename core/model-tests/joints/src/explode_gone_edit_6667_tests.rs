@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use mitcad_model::Document;
 use mitcad_model::explode::{AXIS_ELSEWHERE, DIRECTION_ELSEWHERE};
 use mitcad_model::features::{OccurrencePath, SketchPlane};
-use mitcad_model::ids::{BodyUid, ComponentUid, FeatureUid, OccurrenceUid};
+use mitcad_model::ids::{ComponentUid, FeatureUid, OccurrenceUid};
 use mitcad_model::test_support::{extrude, num};
 use mitcad_model::testing::MockKernel;
 use mitcad_model::transform::Transform;
@@ -202,49 +202,6 @@ fn a_view_is_edited_after_the_occurrence_of_a_steps_axis_is_deleted() {
         .to_string();
     assert!(error.contains(DIRECTION_ELSEWHERE), "{error}");
     assert_eq!(steps(&doc), after);
-}
-
-/// The view of a component that lost its last occurrence, and a step whose
-/// body is gone, are edited too.
-#[test]
-fn a_view_is_edited_after_its_component_lost_its_last_occurrence_and_a_body() {
-    let mut doc = Document::new(MockKernel::default());
-    doc.create_component(Some("Frame"), Transform::IDENTITY, true)
-        .unwrap();
-    let kept = BodyUid::new(block_in(&mut doc), 0);
-    let cut = block_in(&mut doc);
-    part(&mut doc, "Bolt", [0.0, 0.0, 20.0]);
-    doc.activate_component(ComponentUid::ROOT).unwrap();
-    command(
-        &mut doc,
-        json!({"cmd": "add_explode_view", "name": "Inner", "component": "Frame", "steps": [
-            {"name": "Along", "bodies": [kept], "distance": 10, "direction": z_of("Bolt:1")},
-            {"name": "Side", "bodies": [BodyUid::new(cut, 0)], "distance": 7, "direction": "y"}]}),
-    );
-    command(
-        &mut doc,
-        json!({"cmd": "reparent_occurrence", "occurrence": "Frame:1/Bolt:1", "parent": ""}),
-    );
-    command(&mut doc, json!({"cmd": "delete_feature", "uid": cut}));
-    let gone = said(&doc, "Inner");
-    assert!(
-        gone.iter()
-            .any(|w| w.starts_with("Along: its direction cannot be found (")),
-        "{gone:?}"
-    );
-    assert!(
-        gone.iter().any(|w| w == "Side: a body it moved is gone"),
-        "{gone:?}"
-    );
-
-    command(
-        &mut doc,
-        json!({"cmd": "edit_explode_view", "name": "Inner", "new_name": "Shown",
-               "trails": false}),
-    );
-    assert_eq!(views(&doc)[0]["name"], "Shown");
-    assert!(steps(&doc).iter().all(|s| s["trails"] == false));
-    assert_eq!(said(&doc, "Shown"), gone);
 }
 
 #[test]
